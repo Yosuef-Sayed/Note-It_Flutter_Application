@@ -50,6 +50,10 @@ abstract interface class NoteRepository {
   Future<void> deleteForever(String id);
   Future<int> emptyTrash();
   Future<List<NoteRevision>> revisions(String noteId);
+
+  /// Saves the current content as a history entry right now (before a
+  /// destructive edit such as an AI rewrite).
+  Future<void> snapshot(String noteId);
   Future<List<Note>> byIds(List<String> ids);
   Stream<int> watchCount();
 }

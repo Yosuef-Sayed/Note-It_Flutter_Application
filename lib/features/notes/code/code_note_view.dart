@@ -1,0 +1,494 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:get/get.dart';
+import 'package:path/path.dart' as p;
+import 'package:re_editor/re_editor.dart';
+import 'package:re_highlight/styles/atom-one-dark.dart';
+import 'package:re_highlight/styles/atom-one-light.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../core/di/injector.dart';
+import '../../../core/services/file_storage.dart';
+import '../../../core/services/settings_service.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_tokens.dart';
+import '../../../core/widgets/common.dart';
+import '../../../core/widgets/pickers.dart';
+import '../../../domain/entities/entities.dart';
+import '../../../domain/repositories/repositories.dart';
+import '../note_actions.dart';
+import 'code_languages.dart';
+
+class CodeNoteController extends GetxController {
+  CodeNoteController(this.initial);
+  final Note initial;
+
+  final _repo = sl<NoteRepository>();
+  late final CodeLineEditingController code = CodeLineEditingController.fromText(initial.plainText);
+  late final find = CodeFindController(code);
+  late final title = TextEditingController(text: initial.title);
+  late final language = RxnString(initial.codeLanguage);
+  final autoDetected = false.obs;
+  final suggestions = <String>[].obs;
+  late final fontSize = (initial.fontSize ?? Get.find<SettingsService>().codeFontSize.value).obs;
+  Timer? _debounce;
+  late Note _note = initial;
+
+  @override
+  void onInit() {
+    super.onInit();
+    code.addListener(_onCode);
+    title.addListener(_schedule);
+    if (language.value == null) _detect();
+  }
+
+  void _onCode() {
+    _updateSuggestions();
+    if (language.value == null || autoDetected.value) _detect();
+    _schedule();
+  }
+
+  void _detect() {
+    final d = detectLanguage(code.text);
+    if (d != null && d != language.value) {
+      language.value = d;
+      autoDetected.value = true;
+    }
+  }
+
+  /// Word prefix before the cursor → matching keywords and identifiers.
+  void _updateSuggestions() {
+    final sel = code.selection;
+    if (!sel.isCollapsed || sel.baseIndex >= code.codeLines.length) {
+      suggestions.clear();
+      return;
+    }
+    final line = code.codeLines[sel.baseIndex].text;
+    final before = line.substring(0, sel.baseOffset.clamp(0, line.length));
+    final m = RegExp(r'[#\w.]+$').firstMatch(before);
+    final prefix = m?.group(0) ?? '';
+    if (prefix.length < 2) {
+      suggestions.clear();
+      return;
+    }
+    final lang = languageById(language.value);
+    final idents = RegExp(r'[A-Za-z_][\w]{2,}').allMatches(code.text).map((e) => e.group(0)!).toSet();
+    final pool = {...lang.keywords, ...idents};
+    suggestions.assignAll(
+      pool
+          .where((w) => w != prefix && w.toLowerCase().startsWith(prefix.toLowerCase()))
+          .take(8)
+          .toList()
+        ..sort((a, b) => a.length.compareTo(b.length)),
+    );
+  }
+
+  void complete(String word) {
+    final sel = code.selection;
+    final line = code.codeLines[sel.baseIndex].text;
+    final before = line.substring(0, sel.baseOffset.clamp(0, line.length));
+    final prefix = RegExp(r'[#\w.]+$').firstMatch(before)?.group(0) ?? '';
+    code.replaceSelection(word.substring(prefix.length.clamp(0, word.length)));
+    suggestions.clear();
+  }
+
+  void insert(String text) {
+    // Paired symbols place the cursor between them.
+    const pairs = {'()': 1, '[]': 1, '{}': 1, '""': 1, "''": 1, '<>': 1};
+    code.replaceSelection(text);
+    if (pairs.containsKey(text)) code.moveCursor(AxisDirection.left);
+  }
+
+  void setLanguage(String id) {
+    language.value = id;
+    autoDetected.value = false;
+    _schedule();
+  }
+
+  void _schedule() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 600), save);
+  }
+
+  Future<void> save() async {
+    _debounce?.cancel();
+    final n = _note.copyWith(
+      title: title.text.trim(),
+      plainText: code.text,
+      body: '',
+      kind: NoteKind.code,
+      codeLanguage: language.value,
+      fontSize: fontSize.value,
+    );
+    if (n.title == _note.title && n.plainText == _note.plainText && n.codeLanguage == _note.codeLanguage && n.fontSize == _note.fontSize) {
+      return;
+    }
+    _note = n;
+    await _repo.save(n);
+  }
+
+  /// JSON is fully re-indented; other languages get safe whitespace cleanup.
+  void format() {
+    final lang = language.value ?? 'plaintext';
+    if (lang == 'json') {
+      try {
+        code.text = const JsonEncoder.withIndent('  ').convert(jsonDecode(code.text));
+        Toast.success('code_formatted'.tr);
+      } on FormatException catch (e) {
+        Toast.error('${'code_json_invalid'.tr}: ${e.message}');
+      }
+      return;
+    }
+    code.text = formatCode(code.text, lang);
+    Toast.success('code_formatted'.tr);
+  }
+
+  Future<File> exportFile() async {
+    final lang = languageById(language.value);
+    final dir = await sl<FileStorage>().exportsDir();
+    final base = FileStorage.sanitizeFileName(title.text.trim().isEmpty ? 'code' : title.text.trim());
+    // Exact bytes of the code — no re-encoding of line endings.
+    final f = File(p.join(dir.path, '$base.${lang.extension}'));
+    await f.writeAsString(code.text);
+    return f;
+  }
+
+  @override
+  void onClose() {
+    // A code note opened and left empty is not kept.
+    if (title.text.trim().isEmpty && code.text.trim().isEmpty) {
+      _repo.deleteForever(initial.id);
+    } else {
+      save();
+    }
+    code.removeListener(_onCode);
+    find.dispose();
+    code.dispose();
+    title.dispose();
+    super.onClose();
+  }
+}
+
+class CodeNoteView extends StatelessWidget {
+  const CodeNoteView({super.key, required this.note});
+  final Note note;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Get.put(CodeNoteController(note), tag: 'code-${note.id}');
+    final t = context.tokens;
+    final dark = t.isDark;
+    final mono = Platform.isIOS ? 'Menlo' : 'monospace';
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: TextField(
+          controller: c.title,
+          style: context.text.titleLarge,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(
+            hintText: 'note_title_hint'.tr,
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+          ),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'search'.tr,
+            icon: const Icon(Icons.manage_search_rounded),
+            onPressed: () => c.find.findMode(),
+          ),
+          IconButton(
+            tooltip: 'run_online'.tr,
+            icon: const Icon(Icons.play_circle_outline_rounded),
+            onPressed: () => _runOnline(c),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'more'.tr,
+            onSelected: (v) async {
+              switch (v) {
+                case 'format':
+                  c.format();
+                case 'copy':
+                  await Clipboard.setData(ClipboardData(text: c.code.text));
+                  Toast.success('copied'.tr, icon: Icons.copy_rounded);
+                case 'export':
+                  await c.save();
+                  final f = await c.exportFile();
+                  await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
+                case 'replace':
+                  c.find.replaceMode();
+                case 'more':
+                  await c.save();
+                  final fresh = await sl<NoteRepository>().getNote(note.id);
+                  if (fresh != null) await NoteActions.sheet(fresh, fromEditor: true);
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'format', child: ListTile(leading: const Icon(Icons.auto_fix_high_rounded), title: Text('code_format'.tr))),
+              PopupMenuItem(value: 'replace', child: ListTile(leading: const Icon(Icons.find_replace_rounded), title: Text('find_replace'.tr))),
+              PopupMenuItem(value: 'copy', child: ListTile(leading: const Icon(Icons.copy_all_rounded), title: Text('copy_code'.tr))),
+              PopupMenuItem(value: 'export', child: ListTile(leading: const Icon(Icons.ios_share_rounded), title: Text('export_code'.tr))),
+              PopupMenuItem(value: 'more', child: ListTile(leading: const Icon(Icons.more_horiz_rounded), title: Text('more'.tr))),
+            ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Obx(
+            () => Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.sm),
+              child: Row(
+                children: [
+                  ActionChip(
+                    avatar: const Icon(Icons.code_rounded, size: 16),
+                    label: Text(
+                      c.language.value == null
+                          ? 'code_language'.tr
+                          : '${languageById(c.language.value).label}${c.autoDetected.value ? ' · ${'auto'.tr}' : ''}',
+                    ),
+                    onPressed: () async {
+                      final v = await OptionSheet.pick<String>(
+                        title: 'code_language'.tr,
+                        selected: c.language.value,
+                        options: [for (final l in codeLanguages) Option(l.id, l.label, subtitle: '.${l.extension}')],
+                      );
+                      if (v != null) c.setLanguage(v);
+                    },
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'text_smaller'.tr,
+                    icon: const Icon(Icons.text_decrease_rounded),
+                    onPressed: () {
+                      c.fontSize.value = (c.fontSize.value - 1).clamp(10, 26);
+                      c.save();
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'text_larger'.tr,
+                    icon: const Icon(Icons.text_increase_rounded),
+                    onPressed: () {
+                      c.fontSize.value = (c.fontSize.value + 1).clamp(10, 26);
+                      c.save();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Directionality(
+              // Code is always left-to-right, even in the Arabic UI.
+              textDirection: TextDirection.ltr,
+              child: Obx(
+                () => CodeEditor(
+                  controller: c.code,
+                  findController: c.find,
+                  wordWrap: false,
+                  autofocus: note.plainText.isEmpty,
+                  padding: const EdgeInsets.fromLTRB(4, 8, 16, 120),
+                  style: CodeEditorStyle(
+                    fontSize: c.fontSize.value,
+                    fontFamily: mono,
+                    fontHeight: 1.45,
+                    backgroundColor: dark ? const Color(0xFF1B1D23) : const Color(0xFFFFFDF8),
+                    cursorColor: t.accent,
+                    selectionColor: t.accent.withValues(alpha: 0.25),
+                    cursorLineColor: t.ink.withValues(alpha: 0.04),
+                    codeTheme: CodeHighlightTheme(
+                      languages: {
+                        for (final l in codeLanguages) l.id: CodeHighlightThemeMode(mode: l.mode),
+                      },
+                      theme: dark ? atomOneDarkTheme : atomOneLightTheme,
+                    ),
+                  ),
+                  indicatorBuilder: (context, editing, chunk, notifier) => Row(
+                    children: [
+                      DefaultCodeLineNumber(
+                        controller: editing,
+                        notifier: notifier,
+                        textStyle: TextStyle(color: t.inkFaint, fontSize: c.fontSize.value * 0.8, fontFamily: mono),
+                        focusedTextStyle: TextStyle(color: t.accent, fontSize: c.fontSize.value * 0.8, fontFamily: mono),
+                      ),
+                      DefaultCodeChunkIndicator(width: 18, controller: chunk, notifier: notifier),
+                    ],
+                  ),
+                  findBuilder: (context, controller, readOnly) => _FindPanel(controller: controller),
+                  // Highlight only the chosen language (keys must match ids).
+                  key: ValueKey(c.language.value),
+                ),
+              ),
+            ),
+          ),
+          _CodeToolbar(controller: c),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _runOnline(CodeNoteController c) async {
+    final lang = languageById(c.language.value);
+    if (lang.id == 'json') {
+      c.format();
+      return;
+    }
+    final url = lang.onlineUrl;
+    if (url == null) {
+      Toast.show('run_unsupported'.tr);
+      return;
+    }
+    final ok = await Dialogs.confirm(
+      title: 'run_online'.tr,
+      message: 'run_online_warning'.trParams({'service': url.host, 'lang': lang.label}),
+      confirmLabel: 'run_copy_open'.tr,
+    );
+    if (!ok) return;
+    // Explicit hand-off: nothing is uploaded by the app itself.
+    await Clipboard.setData(ClipboardData(text: c.code.text));
+    await launchUrl(url, mode: LaunchMode.externalApplication);
+    Toast.show('run_paste_hint'.tr);
+  }
+}
+
+class _FindPanel extends StatelessWidget implements PreferredSizeWidget {
+  const _FindPanel({required this.controller});
+  final CodeFindController controller;
+
+  @override
+  Size get preferredSize => Size.fromHeight(controller.value == null ? 0 : (controller.value!.replaceMode ? 104 : 56));
+
+  @override
+  Widget build(BuildContext context) {
+    final v = controller.value;
+    if (v == null) return const SizedBox.shrink();
+    final t = context.tokens;
+    final result = v.result;
+    Widget field(TextEditingController ctrl, FocusNode focus, String hint) => Expanded(
+      child: SizedBox(
+        height: 40,
+        child: TextField(
+          controller: ctrl,
+          focusNode: focus,
+          style: context.text.bodyMedium,
+          decoration: InputDecoration(hintText: hint, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 12)),
+        ),
+      ),
+    );
+    return Material(
+      color: t.raised,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.sm, Gap.xs, Gap.sm, Gap.xs),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                field(controller.findInputController, controller.findInputFocusNode, 'find'.tr),
+                const SizedBox(width: 4),
+                Text(
+                  result == null || result.matches.isEmpty ? '0/0' : '${result.index + 1}/${result.matches.length}',
+                  style: context.text.labelSmall,
+                ),
+                IconButton(icon: const Icon(Icons.keyboard_arrow_up_rounded), onPressed: controller.previousMatch),
+                IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: controller.nextMatch),
+                IconButton(icon: const Icon(Icons.close_rounded), onPressed: controller.close),
+              ],
+            ),
+            if (v.replaceMode)
+              Row(
+                children: [
+                  field(controller.replaceInputController, controller.replaceInputFocusNode, 'replace'.tr),
+                  TextButton(onPressed: controller.replaceMatch, child: Text('replace'.tr)),
+                  TextButton(onPressed: controller.replaceAllMatches, child: Text('replace_all'.tr)),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Contextual coding bar above the native keyboard: symbols, Tab and
+/// suggestions. It complements the system keyboard rather than replacing it.
+class _CodeToolbar extends StatelessWidget {
+  const _CodeToolbar({required this.controller});
+  final CodeNoteController controller;
+
+  static const _keys = ['⇥', '()', '{}', '[]', '""', "''", ';', ':', '=', '<>', '/', '\\', '_', '-', '+', '*', '&', '|', '!', '#', r'$', '%'];
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = controller;
+    return Container(
+      decoration: BoxDecoration(color: t.raised, border: Border(top: BorderSide(color: t.line))),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Obx(
+              () => c.suggestions.isEmpty
+                  ? const SizedBox.shrink()
+                  : SizedBox(
+                      height: 40,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 4),
+                        children: [
+                          for (final s in c.suggestions)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ActionChip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text(s, style: const TextStyle(fontFamily: 'monospace')),
+                                onPressed: () => c.complete(s),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+            ),
+            SizedBox(
+              height: 46,
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
+                  children: [
+                    IconButton(icon: const Icon(Icons.undo_rounded, size: 20), onPressed: c.code.undo, tooltip: 'undo'.tr),
+                    IconButton(icon: const Icon(Icons.redo_rounded, size: 20), onPressed: c.code.redo, tooltip: 'redo'.tr),
+                    for (final k in _keys)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(Radii.sm),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          k == '⇥' ? c.code.applyIndent() : c.insert(k);
+                        },
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 40),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(k, style: TextStyle(fontFamily: 'monospace', fontSize: 16, color: t.ink)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -184,16 +184,35 @@ abstract final class DateResolver {
     const next = '(الجاي|الجاى|القادم|المقبل)';
     final candidates = <(LocalDate, (int, int))?>[
       // Parts of months/weeks; the earliest, longest match in the text wins.
-      hit(RegExp('\\b(the )?(middle|mid) of (the )?next month\\b|\\bmid[- ]next month\\b|(نص|منتصف) الشهر $next').firstMatch(s), (_) => monthDay(1, 15)),
-      hit(RegExp('\\b(the )?(middle|mid) of (the |this )?month\\b|(نص|منتصف) (هذا )?الشهر(?! $next)').firstMatch(s), (_) {
+      hit(
+        RegExp('\\b(the )?(middle|mid) of (the )?next month\\b|\\bmid[- ]next month\\b|(نص|منتصف) الشهر $next')
+            .firstMatch(s),
+        (_) => monthDay(1, 15),
+      ),
+      hit(RegExp('\\b(the )?(middle|mid) of (the |this )?month\\b|(نص|منتصف) (هذا )?الشهر(?! $next)').firstMatch(s), (
+        _,
+      ) {
         final d = monthDay(0, 15);
         return d.isBefore(today) ? monthDay(1, 15) : d;
       }),
-      hit(RegExp('\\b(the )?(beginning|start) of next month\\b|(أول|اول|بداية) الشهر $next').firstMatch(s), (_) => monthDay(1, 1)),
+      hit(
+        RegExp('\\b(the )?(beginning|start) of next month\\b|(أول|اول|بداية) الشهر $next').firstMatch(s),
+        (_) => monthDay(1, 1),
+      ),
       hit(RegExp('\\b(the )?end of next month\\b|(آخر|اخر|نهاية) الشهر $next').firstMatch(s), (_) => monthDay(1, 31)),
-      hit(RegExp('\\b(the )?end of (the |this )?month\\b|(آخر|اخر|نهاية) (هذا )?الشهر(?! $next)').firstMatch(s), (_) => monthDay(0, 31)),
-      hit(RegExp('\\b(the )?end of next week\\b|(آخر|اخر|نهاية) (الأسبوع|الاسبوع) $next').firstMatch(s), (_) => endOfWeek(today).addDays(7)),
-      hit(RegExp('\\b(the )?end of (the |this )?week\\b|(آخر|اخر|نهاية) (هذا )?(الأسبوع|الاسبوع)(?! $next)').firstMatch(s), (_) => endOfWeek(today)),
+      hit(
+        RegExp('\\b(the )?end of (the |this )?month\\b|(آخر|اخر|نهاية) (هذا )?الشهر(?! $next)').firstMatch(s),
+        (_) => monthDay(0, 31),
+      ),
+      hit(
+        RegExp('\\b(the )?end of next week\\b|(آخر|اخر|نهاية) (الأسبوع|الاسبوع) $next').firstMatch(s),
+        (_) => endOfWeek(today).addDays(7),
+      ),
+      hit(
+        RegExp('\\b(the )?end of (the |this )?week\\b|(آخر|اخر|نهاية) (هذا )?(الأسبوع|الاسبوع)(?! $next)')
+            .firstMatch(s),
+        (_) => endOfWeek(today),
+      ),
       // ISO 2026-12-24
       hit(RegExp(r'\b(\d{4})-(\d{1,2})-(\d{1,2})\b').firstMatch(s), (m) {
         final r = LocalDate.tryParse('${m[1]}-${m[2]!.padLeft(2, '0')}-${m[3]!.padLeft(2, '0')}');

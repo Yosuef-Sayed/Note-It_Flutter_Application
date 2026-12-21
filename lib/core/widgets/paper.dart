@@ -4,6 +4,7 @@ import 'dart:ui' show PointMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:vibration/vibration.dart';
 
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
@@ -49,8 +50,7 @@ class _DotGridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DotGridPainter old) =>
-      old.color != color || old.spacing != spacing;
+  bool shouldRepaint(_DotGridPainter old) => old.color != color || old.spacing != spacing;
 }
 
 /// A heading with a hand-drawn highlighter swash behind its lower half —
@@ -69,10 +69,7 @@ class HighlightTitle extends StatelessWidget {
       alignment: AlignmentDirectional.centerStart,
       widthFactor: 1,
       child: CustomPaint(
-        painter: _SwashPainter(
-          color: color ?? context.tokens.highlighter,
-          rtl: context.isRtl,
-        ),
+        painter: _SwashPainter(color: color ?? context.tokens.highlighter, rtl: context.isRtl),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2),
           child: Text(text, style: s),
@@ -144,22 +141,14 @@ class MarginCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: color ?? t.raised,
           borderRadius: Radii.card,
-          border: Border.all(
-            color: selected ? t.accent : t.line,
-            width: selected ? 1.6 : 1,
-          ),
+          border: Border.all(color: selected ? t.accent : t.line, width: selected ? 1.6 : 1),
           boxShadow: t.softShadow,
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
           children: [
             if (railColor != null)
-              PositionedDirectional(
-                start: 0,
-                top: 0,
-                bottom: 0,
-                child: Container(width: 4, color: railColor),
-              ),
+              PositionedDirectional(start: 0, top: 0, bottom: 0, child: Container(width: 4, color: railColor)),
             Padding(padding: padding, child: child),
           ],
         ),
@@ -229,32 +218,85 @@ class _PressableState extends State<Pressable> {
   }
 }
 
+/// Haptic feedback that follows the user's vibration preset:
+/// * normal — subtle system haptics;
+/// * important — stronger, longer pulses (counters, completions, alarms);
+/// * off — nothing.
+/// Uses platform haptic APIs, which already respect silent/DND rules.
 abstract final class Haptics {
-  static bool get _on =>
-      !Get.isRegistered<SettingsService>() ||
-      Get.find<SettingsService>().haptics.value;
+  static String get _mode {
+    if (!Get.isRegistered<SettingsService>()) return 'normal';
+    final s = Get.find<SettingsService>();
+    return s.haptics.value ? s.vibration.value : 'off';
+  }
+
+  static bool? _hasVibrator;
+
   static void light() {
-    if (_on) HapticFeedback.selectionClick();
+    switch (_mode) {
+      case 'off':
+        return;
+      case 'important':
+        HapticFeedback.lightImpact();
+      default:
+        HapticFeedback.selectionClick();
+    }
   }
 
   static void medium() {
-    if (_on) HapticFeedback.mediumImpact();
+    if (_mode == 'off') return;
+    _mode == 'important' ? HapticFeedback.heavyImpact() : HapticFeedback.mediumImpact();
   }
 
   static void success() {
-    if (_on) HapticFeedback.lightImpact();
+    if (_mode == 'off') return;
+    _mode == 'important' ? _pulse(70, 255) : HapticFeedback.lightImpact();
+  }
+
+  /// A deliberate tap the person should feel (counter increments, timers).
+  static void tick() {
+    if (_mode == 'off') return;
+    _mode == 'important' ? _pulse(45, 220) : HapticFeedback.selectionClick();
+  }
+
+  /// Goal reached / session finished.
+  static void celebrate() {
+    if (_mode == 'off') return;
+    _pattern(_mode == 'important' ? const [0, 90, 70, 90, 70, 160] : const [0, 40, 60, 40]);
+  }
+
+  static Future<void> _pulse(int ms, int amplitude) async {
+    try {
+      _hasVibrator ??= await Vibration.hasVibrator();
+      if (_hasVibrator!) {
+        await Vibration.vibrate(duration: ms, amplitude: amplitude);
+        return;
+      }
+    } catch (_) {}
+    await HapticFeedback.heavyImpact();
+  }
+
+  static Future<void> _pattern(List<int> pattern) async {
+    try {
+      _hasVibrator ??= await Vibration.hasVibrator();
+      if (_hasVibrator!) {
+        await Vibration.vibrate(pattern: pattern);
+        return;
+      }
+    } catch (_) {}
+    await HapticFeedback.heavyImpact();
   }
 }
 
+/// Whether decorative animation should be reduced (system setting or the
+/// in-app "Reduce motion" switch).
+bool reduceMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context) ||
+    (Get.isRegistered<SettingsService>() && Get.find<SettingsService>().reduceMotion.value);
+
 /// Round checkbox whose tick is drawn like a pen stroke.
 class InkCheck extends StatelessWidget {
-  const InkCheck({
-    super.key,
-    required this.value,
-    required this.onChanged,
-    this.color,
-    this.size = 26,
-  });
+  const InkCheck({super.key, required this.value, required this.onChanged, this.color, this.size = 26});
   final bool value;
   final ValueChanged<bool> onChanged;
   final Color? color;
@@ -299,12 +341,7 @@ class InkCheck extends StatelessWidget {
 }
 
 class _InkCheckPainter extends CustomPainter {
-  _InkCheckPainter({
-    required this.progress,
-    required this.color,
-    required this.border,
-    required this.fillBg,
-  });
+  _InkCheckPainter({required this.progress, required this.color, required this.border, required this.fillBg});
   final double progress;
   final Color color;
   final Color border;
@@ -314,11 +351,7 @@ class _InkCheckPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final r = size.width / 2;
     final center = Offset(r, r);
-    canvas.drawCircle(
-      center,
-      r - 1,
-      Paint()..color = Color.lerp(fillBg, color, progress)!,
-    );
+    canvas.drawCircle(center, r - 1, Paint()..color = Color.lerp(fillBg, color, progress)!);
     canvas.drawCircle(
       center,
       r - 1,
@@ -333,10 +366,7 @@ class _InkCheckPainter extends CustomPainter {
       ..lineTo(size.width * 0.44, size.height * 0.67)
       ..lineTo(size.width * 0.74, size.height * 0.36);
     final metric = path.computeMetrics().first;
-    final drawn = metric.extractPath(
-      0,
-      metric.length * math.min(1, progress * 1.1),
-    );
+    final drawn = metric.extractPath(0, metric.length * math.min(1, progress * 1.1));
     canvas.drawPath(
       drawn,
       Paint()
@@ -349,8 +379,7 @@ class _InkCheckPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_InkCheckPainter o) =>
-      o.progress != progress || o.color != color || o.border != border;
+  bool shouldRepaint(_InkCheckPainter o) => o.progress != progress || o.color != color || o.border != border;
 }
 
 /// Shimmering placeholder block for loading states.
@@ -364,12 +393,8 @@ class Skeleton extends StatefulWidget {
   State<Skeleton> createState() => _SkeletonState();
 }
 
-class _SkeletonState extends State<Skeleton>
-    with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1300),
-  )..repeat();
+class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300))..repeat();
 
   @override
   void dispose() {
@@ -446,10 +471,7 @@ class SectionHeader extends StatelessWidget {
             const SizedBox(width: Gap.sm),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-              decoration: BoxDecoration(
-                color: t.sunken,
-                borderRadius: BorderRadius.circular(Radii.pill),
-              ),
+              decoration: BoxDecoration(color: t.sunken, borderRadius: BorderRadius.circular(Radii.pill)),
               child: Text('$count', style: context.text.labelSmall),
             ),
           ],

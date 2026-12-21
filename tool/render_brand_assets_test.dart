@@ -32,7 +32,12 @@ void _sheet(Canvas c, Rect rect) {
   c.translate(rect.left, rect.top);
   c.scale(rect.width / 100);
   // Draw the full mark at 100x100 but with a transparent tile.
-  BrandMarkPainter(accent: const Color(0x00000000), paper: paper, ink: ink, dotColor: accent).paint(c, const Size(100, 100));
+  BrandMarkPainter(
+    accent: const Color(0x00000000),
+    paper: paper,
+    ink: ink,
+    dotColor: accent,
+  ).paint(c, const Size(100, 100));
   c.restore();
 }
 
@@ -60,7 +65,12 @@ void main() {
       c.save();
       c.translate(r.left, r.top);
       c.scale(r.width / 100);
-      BrandMarkPainter(accent: const Color(0x00000000), paper: Colors.white, ink: const Color(0x00000000), dotColor: const Color(0x00000000)).paint(c, const Size(100, 100));
+      BrandMarkPainter(
+        accent: const Color(0x00000000),
+        paper: Colors.white,
+        ink: const Color(0x00000000),
+        dotColor: const Color(0x00000000),
+      ).paint(c, const Size(100, 100));
       c.restore();
     });
     // Splash logo (transparent background).

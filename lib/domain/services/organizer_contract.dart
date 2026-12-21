@@ -43,7 +43,18 @@ const Map<String, dynamic> organizerSchema = {
             'items': {'type': 'string', 'maxLength': 140},
           },
         },
-        'required': ['kind', 'title', 'details', 'when', 'remind', 'priority', 'urgent', 'category', 'tags', 'subtasks'],
+        'required': [
+          'kind',
+          'title',
+          'details',
+          'when',
+          'remind',
+          'priority',
+          'urgent',
+          'category',
+          'tags',
+          'subtasks',
+        ],
       },
     },
   },
@@ -116,21 +127,26 @@ class OrganizedItem {
 
   bool get hasUnresolvedTiming => whenPhrase.isNotEmpty && date == null;
 
-  OrganizedItem copyWith({String? title, String? details, List<String>? subtasks, List<String>? tags, String? category}) =>
-      OrganizedItem(
-        kind: kind,
-        title: title ?? this.title,
-        details: details ?? this.details,
-        whenPhrase: whenPhrase,
-        date: date,
-        minute: minute,
-        remind: remind,
-        priority: priority,
-        urgent: urgent,
-        category: category ?? this.category,
-        tags: tags ?? this.tags,
-        subtasks: subtasks ?? this.subtasks,
-      );
+  OrganizedItem copyWith({
+    String? title,
+    String? details,
+    List<String>? subtasks,
+    List<String>? tags,
+    String? category,
+  }) => OrganizedItem(
+    kind: kind,
+    title: title ?? this.title,
+    details: details ?? this.details,
+    whenPhrase: whenPhrase,
+    date: date,
+    minute: minute,
+    remind: remind,
+    priority: priority,
+    urgent: urgent,
+    category: category ?? this.category,
+    tags: tags ?? this.tags,
+    subtasks: subtasks ?? this.subtasks,
+  );
 
   Map<String, Object?> toJson() => {
     'kind': kind.name,

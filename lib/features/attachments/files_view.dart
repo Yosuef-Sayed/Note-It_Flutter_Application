@@ -27,11 +27,7 @@ class _FilesViewState extends State<FilesView> {
     'image' => a.isImage,
     'audio' => a.isAudio,
     'video' => a.isVideo,
-    'doc' =>
-      a.isPdf ||
-          a.isText ||
-          a.mimeType.contains('document') ||
-          a.mimeType.contains('sheet'),
+    'doc' => a.isPdf || a.isText || a.mimeType.contains('document') || a.mimeType.contains('sheet'),
     _ => true,
   };
 
@@ -47,17 +43,14 @@ class _FilesViewState extends State<FilesView> {
             Text('files'.tr),
             StreamBuilder<int>(
               stream: repo.watchTotalBytes(),
-              builder: (_, s) => Text(
-                'storage_used'.trWith({'size': Fmt.bytes(s.data ?? 0)}),
-                style: context.text.labelSmall,
-              ),
+              builder: (_, s) =>
+                  Text('storage_used'.trWith({'size': Fmt.bytes(s.data ?? 0)}), style: context.text.labelSmall),
             ),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () =>
-            AttachmentStrip.pickAndAttach(AttachmentOwner.none, null),
+        onPressed: () => AttachmentStrip.pickAndAttach(AttachmentOwner.none, null),
         icon: const Icon(Icons.upload_file_rounded),
         label: Text('import_file'.tr),
       ),
@@ -71,10 +64,7 @@ class _FilesViewState extends State<FilesView> {
               SizedBox(
                 height: 52,
                 child: ListView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Gap.xl,
-                    vertical: Gap.sm,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.sm),
                   scrollDirection: Axis.horizontal,
                   children: [
                     for (final f in const [
@@ -111,15 +101,9 @@ class _FilesViewState extends State<FilesView> {
                         body: 'files_empty_body'.tr,
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(
-                          Gap.xl,
-                          Gap.sm,
-                          Gap.xl,
-                          120,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.sm, Gap.xl, 120),
                         itemCount: items.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: Gap.sm),
+                        separatorBuilder: (_, _) => const SizedBox(height: Gap.sm),
                         itemBuilder: (_, i) {
                           final a = items[i];
                           return Material(
@@ -129,21 +113,10 @@ class _FilesViewState extends State<FilesView> {
                               side: BorderSide(color: t.line),
                             ),
                             child: ListTile(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(Radii.md),
-                              ),
-                              leading: Icon(
-                                iconForMime(a.mimeType),
-                                color: t.accent,
-                              ),
-                              title: Text(
-                                a.fileName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                '${Fmt.bytes(a.sizeBytes)} · ${Fmt.ago(a.createdAt)}',
-                              ),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
+                              leading: Icon(iconForMime(a.mimeType), color: t.accent),
+                              title: Text(a.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              subtitle: Text('${Fmt.bytes(a.sizeBytes)} · ${Fmt.ago(a.createdAt)}'),
                               onTap: () => AttachmentPreview.open(a),
                               trailing: IconButton(
                                 icon: const Icon(Icons.more_vert_rounded),

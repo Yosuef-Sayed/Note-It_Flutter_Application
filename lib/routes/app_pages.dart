@@ -4,7 +4,7 @@ import '../features/attachments/files_view.dart';
 import '../features/authentication/account_view.dart';
 import '../features/data_portability/backup_view.dart';
 import '../features/model_management/models_view.dart';
-import '../features/notes/note_editor_view.dart';
+import '../features/notes/note_router.dart';
 import '../features/notes/trash_archive_view.dart';
 import '../features/notifications/reminders_view.dart';
 import '../features/onboarding/onboarding_view.dart';
@@ -23,7 +23,7 @@ abstract final class AppPages {
   static final pages = <GetPage<dynamic>>[
     GetPage(name: Routes.onboarding, page: () => const OnboardingView()),
     GetPage(name: Routes.home, page: () => const HomeShell()),
-    GetPage(name: Routes.note, page: () => const NoteEditorView(), transition: Transition.cupertino),
+    GetPage(name: Routes.note, page: () => const NoteRouter(), transition: Transition.cupertino),
     GetPage(name: Routes.task, page: () => const TaskDetailView(), transition: Transition.cupertino),
     GetPage(name: Routes.routines, page: () => const RoutinesView()),
     GetPage(

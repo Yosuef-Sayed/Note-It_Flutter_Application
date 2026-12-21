@@ -115,14 +115,27 @@ class CapturePipeline extends GetxService {
         final lang = _settings.captureLanguage.value;
         final r = await transcriber.transcribe(path, language: lang, onProgress: (p) => progress.value = p);
         transcript = r.text;
-        await sl<AppDatabase>().customStatement('UPDATE captures SET original_transcript = ? WHERE id = ?', [r.text, c.id]);
+        await sl<AppDatabase>().customStatement('UPDATE captures SET original_transcript = ? WHERE id = ?', [
+          r.text,
+          c.id,
+        ]);
         if (transcript.trim().isEmpty) {
-          await _captures.update(c.id, status: CaptureStatus.completed, transcript: '', resultJson: jsonEncode({'items': []}));
+          await _captures.update(
+            c.id,
+            status: CaptureStatus.completed,
+            transcript: '',
+            resultJson: jsonEncode({'items': []}),
+          );
           return;
         }
         if (!_settings.autoAnalyze.value) {
           // Stop here: the person reviews/edits before anything is created.
-          await _captures.update(c.id, status: CaptureStatus.awaitingReview, transcript: transcript, language: r.language);
+          await _captures.update(
+            c.id,
+            status: CaptureStatus.awaitingReview,
+            transcript: transcript,
+            language: r.language,
+          );
           await _notify(c.id, 'notif_transcript_ready'.tr, transcript);
           return;
         }
@@ -134,7 +147,12 @@ class CapturePipeline extends GetxService {
       await _captures.update(c.id, status: CaptureStatus.analyzing);
       final items = await organizeText(transcript!);
       final created = await createEntries(c.id, items);
-      await _captures.update(c.id, status: CaptureStatus.completed, resultJson: jsonEncode({'items': created}), clearError: true);
+      await _captures.update(
+        c.id,
+        status: CaptureStatus.completed,
+        resultJson: jsonEncode({'items': created}),
+        clearError: true,
+      );
       await _notify(c.id, 'notif_capture_done_title'.tr, 'notif_capture_done_body'.trWith({'count': created.length}));
     } on AiUnavailable catch (e) {
       switch (e.reason) {
@@ -161,7 +179,9 @@ class CapturePipeline extends GetxService {
       final exhausted = (fresh?.attempts ?? maxAttempts) >= maxAttempts;
       await _captures.update(
         c.id,
-        status: exhausted ? CaptureStatus.failed : (transcript == null ? CaptureStatus.recorded : CaptureStatus.transcribed),
+        status: exhausted
+            ? CaptureStatus.failed
+            : (transcript == null ? CaptureStatus.recorded : CaptureStatus.transcribed),
         // Error *type* only — never transcript content — in the DB/logs.
         error: e.runtimeType.toString(),
       );
@@ -282,7 +302,12 @@ class CapturePipeline extends GetxService {
     final t = c?.transcript;
     if (c == null || t == null || t.isEmpty) return;
     final created = await createEntries(captureId, [OrganizerValidator.fallbackNote(t)]);
-    await _captures.update(captureId, status: CaptureStatus.completed, resultJson: jsonEncode({'items': created}), clearError: true);
+    await _captures.update(
+      captureId,
+      status: CaptureStatus.completed,
+      resultJson: jsonEncode({'items': created}),
+      clearError: true,
+    );
   }
 
   /// Deletes a capture. Generated items are kept, deleted, or deleted

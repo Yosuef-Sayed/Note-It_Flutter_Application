@@ -36,6 +36,25 @@ class SettingsService extends GetxService {
   /// Analyze right after transcription instead of waiting for review.
   final autoAnalyze = false.obs;
 
+  /// Whole-app display size (multiplies the system text scale).
+  final appScale = 1.0.obs;
+
+  /// Default editor font size for notes (each note may override it).
+  final editorFontSize = 16.0.obs;
+  final codeFontSize = 14.0.obs;
+  final notebookLines = false.obs;
+
+  /// 'normal' | 'important' | 'off'
+  final vibration = 'normal'.obs;
+  final reduceMotion = false.obs;
+  final tourDone = false.obs;
+
+  // Pomodoro (minutes / count)
+  final pomoFocus = 25.obs;
+  final pomoShort = 5.obs;
+  final pomoLong = 15.obs;
+  final pomoLongEvery = 4.obs;
+
   static const _k = (
     theme: 'pref.theme',
     accent: 'pref.accent',
@@ -52,6 +71,14 @@ class SettingsService extends GetxService {
     llm: 'pref.llmModel',
     translator: 'pref.translatorModel',
     autoAnalyze: 'pref.autoAnalyze',
+    appScale: 'pref.appScale',
+    editorFont: 'pref.editorFont',
+    codeFont: 'pref.codeFont',
+    notebook: 'pref.notebookLines',
+    vibration: 'pref.vibration',
+    reduceMotion: 'pref.reduceMotion',
+    tour: 'pref.tourDone',
+    pomo: 'pref.pomodoro',
   );
 
   Future<SettingsService> load() async {
@@ -72,6 +99,20 @@ class SettingsService extends GetxService {
     llmModelId.value = m[_k.llm];
     translatorModelId.value = m[_k.translator];
     autoAnalyze.value = m[_k.autoAnalyze] == 'true';
+    appScale.value = (double.tryParse(m[_k.appScale] ?? '') ?? 1.0).clamp(0.85, 1.3);
+    editorFontSize.value = (double.tryParse(m[_k.editorFont] ?? '') ?? 16).clamp(12, 30);
+    codeFontSize.value = (double.tryParse(m[_k.codeFont] ?? '') ?? 14).clamp(10, 26);
+    notebookLines.value = m[_k.notebook] == 'true';
+    vibration.value = const {'normal', 'important', 'off'}.contains(m[_k.vibration]) ? m[_k.vibration]! : 'normal';
+    reduceMotion.value = m[_k.reduceMotion] == 'true';
+    tourDone.value = m[_k.tour] == 'true';
+    final pomo = (m[_k.pomo] ?? '').split(',').map(int.tryParse).toList();
+    if (pomo.length == 4 && pomo.every((x) => x != null && x > 0 && x <= 180)) {
+      pomoFocus.value = pomo[0]!;
+      pomoShort.value = pomo[1]!;
+      pomoLong.value = pomo[2]!;
+      pomoLongEvery.value = pomo[3]!.clamp(2, 12);
+    }
     return this;
   }
 
@@ -153,6 +194,49 @@ class SettingsService extends GetxService {
   Future<void> setLlmModel(String? id) async {
     llmModelId.value = id;
     await _set(_k.llm, id);
+  }
+
+  Future<void> setAppScale(double v) async {
+    appScale.value = v.clamp(0.85, 1.3);
+    await _set(_k.appScale, appScale.value.toStringAsFixed(2));
+  }
+
+  Future<void> setEditorFontSize(double v) async {
+    editorFontSize.value = v.clamp(12, 30);
+    await _set(_k.editorFont, '${editorFontSize.value}');
+  }
+
+  Future<void> setCodeFontSize(double v) async {
+    codeFontSize.value = v.clamp(10, 26);
+    await _set(_k.codeFont, '${codeFontSize.value}');
+  }
+
+  Future<void> setNotebookLines(bool v) async {
+    notebookLines.value = v;
+    await _set(_k.notebook, '$v');
+  }
+
+  Future<void> setVibration(String v) async {
+    vibration.value = v;
+    await _set(_k.vibration, v);
+  }
+
+  Future<void> setReduceMotion(bool v) async {
+    reduceMotion.value = v;
+    await _set(_k.reduceMotion, '$v');
+  }
+
+  Future<void> setTourDone(bool v) async {
+    tourDone.value = v;
+    await _set(_k.tour, '$v');
+  }
+
+  Future<void> setPomodoro({int? focus, int? short, int? long, int? every}) async {
+    if (focus != null) pomoFocus.value = focus.clamp(5, 120);
+    if (short != null) pomoShort.value = short.clamp(1, 60);
+    if (long != null) pomoLong.value = long.clamp(1, 90);
+    if (every != null) pomoLongEvery.value = every.clamp(2, 12);
+    await _set(_k.pomo, '${pomoFocus.value},${pomoShort.value},${pomoLong.value},${pomoLongEvery.value}');
   }
 
   Future<void> setAutoAnalyze(bool v) async {

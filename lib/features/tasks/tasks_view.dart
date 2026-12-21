@@ -25,6 +25,7 @@ enum TaskFilter { all, today, upcoming, overdue, nodate, done }
 class TasksController extends GetxController {
   final filter = TaskFilter.all.obs;
   final folderId = RxnString();
+  final tagIds = <String>{}.obs;
   final segment = 0.obs; // 0 tasks, 1 routines
 }
 
@@ -45,7 +46,9 @@ class TasksView extends StatelessWidget {
           children: [
             Obx(() {
               final b = store.buckets;
-              bool inFolder(TaskItem x) => c.folderId.value == null || x.folderId == c.folderId.value;
+              final tags = c.tagIds.toSet();
+              bool inFolder(TaskItem x) =>
+                  (c.folderId.value == null || x.folderId == c.folderId.value) && tags.every(x.tagIds.contains);
               List<TaskItem> f(List<TaskItem> l) => l.where(inFolder).toList();
               final sections = <(String, List<TaskItem>, Color?)>[
                 if (c.filter.value == TaskFilter.all || c.filter.value == TaskFilter.overdue)
@@ -73,6 +76,8 @@ class TasksView extends StatelessWidget {
                             tooltip: 'search'.tr,
                             onTap: () => Get.toNamed(Routes.search),
                           ),
+                          const SizedBox(width: Gap.sm),
+                          const HubButton(),
                         ],
                       ),
                     ),
@@ -116,6 +121,17 @@ class TasksView extends StatelessWidget {
                                   selected: c.folderId.value == folder.id,
                                   showCheckmark: false,
                                   onSelected: (v) => c.folderId.value = v ? folder.id : null,
+                                ),
+                              ),
+                            for (final tag in org.tags)
+                              Padding(
+                                padding: const EdgeInsetsDirectional.only(end: Gap.sm),
+                                child: FilterChip(
+                                  avatar: CircleAvatar(backgroundColor: Color(tag.color), radius: 5),
+                                  label: Text('#${tag.name}'),
+                                  selected: c.tagIds.contains(tag.id),
+                                  showCheckmark: false,
+                                  onSelected: (v) => v ? c.tagIds.add(tag.id) : c.tagIds.remove(tag.id),
                                 ),
                               ),
                           ],
@@ -168,7 +184,7 @@ class TasksView extends StatelessWidget {
             }),
             PositionedDirectional(
               end: Gap.xl,
-              bottom: HomeShell.dockHeight + MediaQuery.paddingOf(context).bottom + Gap.xl + 8,
+              bottom: HomeShell.fabBottom(context),
               child: Obx(
                 () => FloatingActionButton.extended(
                   heroTag: 'new-task',

@@ -99,7 +99,9 @@ class _CaptureResultViewState extends State<CaptureResultView> {
                   padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
                   children: [
                     _Steps(capture: c),
-                    if (c.status.isWorking || c.status == CaptureStatus.recorded || c.status == CaptureStatus.transcribed)
+                    if (c.status.isWorking ||
+                        c.status == CaptureStatus.recorded ||
+                        c.status == CaptureStatus.transcribed)
                       Padding(
                         padding: const EdgeInsets.only(top: Gap.md),
                         child: Row(
@@ -119,7 +121,10 @@ class _CaptureResultViewState extends State<CaptureResultView> {
                         child: Row(
                           children: [
                             Expanded(child: Text('capture_failed'.tr, style: context.text.titleMedium)),
-                            FilledButton(onPressed: () => Get.find<CapturePipeline>().retry(c.id), child: Text('retry'.tr)),
+                            FilledButton(
+                              onPressed: () => Get.find<CapturePipeline>().retry(c.id),
+                              child: Text('retry'.tr),
+                            ),
                           ],
                         ),
                       ),
@@ -365,8 +370,14 @@ class _Results extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = captureItems(capture);
-    final noteIds = [for (final i in items) if (i.$1 == 'note') i.$2];
-    final taskIds = [for (final i in items) if (i.$1 == 'task') i.$2];
+    final noteIds = [
+      for (final i in items)
+        if (i.$1 == 'note') i.$2,
+    ];
+    final taskIds = [
+      for (final i in items)
+        if (i.$1 == 'task') i.$2,
+    ];
     return StreamBuilder<List<TaskItem>>(
       stream: sl<TaskRepository>().watchByIds(taskIds),
       builder: (context, ts) => StreamBuilder<List<Note>>(
@@ -379,7 +390,10 @@ class _Results extends StatelessWidget {
             children: [
               HighlightTitle('capture_result_title'.tr, style: context.text.headlineSmall),
               const SizedBox(height: Gap.xs),
-              Text('capture_result_items'.trWith({'count': notes.length + tasks.length}), style: context.text.bodySmall),
+              Text(
+                'capture_result_items'.trWith({'count': notes.length + tasks.length}),
+                style: context.text.bodySmall,
+              ),
               const SizedBox(height: Gap.lg),
               AnimatedSize(
                 duration: Motion.medium,

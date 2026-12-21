@@ -25,12 +25,15 @@ class NotesController extends GetxController {
   final folderId = RxnString();
   final favoritesOnly = false.obs;
   final sort = NoteSort.updated.obs;
+
+  /// Multi-tag filter: notes must carry all selected tags.
+  final tagIds = <String>{}.obs;
   StreamSubscription<List<Note>>? _sub;
 
   @override
   void onInit() {
     super.onInit();
-    everAll([folderId, favoritesOnly, sort], (_) => _listen());
+    everAll([folderId, favoritesOnly, sort, tagIds], (_) => _listen());
     _listen();
   }
 
@@ -42,6 +45,7 @@ class NotesController extends GetxController {
             folderId: folderId.value,
             favoritesOnly: favoritesOnly.value,
             sort: sort.value,
+            tagIds: tagIds.toSet(),
           ),
         )
         .listen((v) {
@@ -53,6 +57,22 @@ class NotesController extends GetxController {
   void selectAll() {
     folderId.value = null;
     favoritesOnly.value = false;
+    tagIds.clear();
+  }
+
+  void toggleTag(String id) => tagIds.contains(id) ? tagIds.remove(id) : tagIds.add(id);
+
+  bool get filtered => folderId.value != null || favoritesOnly.value || tagIds.isNotEmpty;
+
+  /// Drag-and-drop reorder (switches the list to custom order). The local
+  /// list updates immediately so the dropped card doesn't jump back.
+  Future<void> reorder(List<Note> visible, int from, int to) async {
+    if (to > from) to -= 1;
+    final list = [...visible];
+    list.insert(to, list.removeAt(from));
+    notes.assignAll([...notes.where((n) => n.isPinned), ...list]);
+    sort.value = NoteSort.custom;
+    await _repo.reorder(list.map((n) => n.id).toList());
   }
 
   @override
@@ -86,12 +106,7 @@ class NotesView extends StatelessWidget {
                 sliver: SliverToBoxAdapter(
                   child: Row(
                     children: [
-                      Expanded(
-                        child: HighlightTitle(
-                          'notes'.tr,
-                          style: context.text.displaySmall,
-                        ),
-                      ),
+                      Expanded(child: HighlightTitle('notes'.tr, style: context.text.displaySmall)),
                       IconCircleButton(
                         icon: Icons.search_rounded,
                         tooltip: 'search'.tr,
@@ -99,6 +114,7 @@ class NotesView extends StatelessWidget {
                       ),
                       const SizedBox(width: Gap.xs),
                       _NotesMenu(controller: c),
+                      const HubButton(),
                     ],
                   ),
                 ),
@@ -107,16 +123,12 @@ class NotesView extends StatelessWidget {
                 child: SizedBox(
                   height: 56,
                   child: ListView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: Gap.xl,
-                      vertical: Gap.sm + 2,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.sm + 2),
                     scrollDirection: Axis.horizontal,
                     children: [
                       _FilterChip(
                         label: 'all'.tr,
-                        selected:
-                            c.folderId.value == null && !c.favoritesOnly.value,
+                        selected: c.folderId.value == null && !c.favoritesOnly.value,
                         onTap: c.selectAll,
                       ),
                       _FilterChip(
@@ -128,19 +140,22 @@ class NotesView extends StatelessWidget {
                           c.favoritesOnly.toggle();
                         },
                       ),
-                      for (final f in org.folders.where(
-                        (f) => f.kind != FolderKind.tasks,
-                      ))
+                      for (final f in org.folders.where((f) => f.kind != FolderKind.tasks))
                         _FilterChip(
                           label: f.name,
                           dot: Color(f.color),
                           selected: c.folderId.value == f.id,
                           onTap: () {
                             c.favoritesOnly.value = false;
-                            c.folderId.value = c.folderId.value == f.id
-                                ? null
-                                : f.id;
+                            c.folderId.value = c.folderId.value == f.id ? null : f.id;
                           },
+                        ),
+                      for (final tag in org.tags)
+                        _FilterChip(
+                          label: '#${tag.name}',
+                          dot: Color(tag.color),
+                          selected: c.tagIds.contains(tag.id),
+                          onTap: () => c.toggleTag(tag.id),
                         ),
                       _FilterChip(
                         label: 'new_folder'.tr,
@@ -148,21 +163,23 @@ class NotesView extends StatelessWidget {
                         selected: false,
                         onTap: () => Get.toNamed(Routes.organize),
                       ),
+                      _FilterChip(
+                        label: 'archive'.tr,
+                        icon: Icons.archive_outlined,
+                        selected: false,
+                        onTap: () => Get.toNamed(Routes.archive),
+                      ),
                     ],
                   ),
                 ),
               ),
               if (!c.loaded.value)
-                const SliverToBoxAdapter(
-                  child: SizedBox(height: 400, child: SkeletonList()),
-                )
+                const SliverToBoxAdapter(child: SizedBox(height: 400, child: SkeletonList()))
               else if (c.notes.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: Padding(
-                    padding: EdgeInsets.only(
-                      bottom: HomeShell.bottomInset(context),
-                    ),
+                    padding: EdgeInsets.only(bottom: HomeShell.bottomInset(context)),
                     child: EmptyState(
                       illustration: Illustration.notes,
                       title: 'notes_empty_title'.tr,
@@ -179,14 +196,14 @@ class NotesView extends StatelessWidget {
                 if (pinned.isNotEmpty) ...[
                   _header(context, 'pinned'.tr, pinned.length),
                   _notes(context, pinned, grid),
-                  if (others.isNotEmpty)
-                    _header(context, 'others'.tr, others.length),
+                  if (others.isNotEmpty) _header(context, 'others'.tr, others.length),
                 ],
-                _notes(context, others, grid),
+                if (c.sort.value == NoteSort.custom && !grid)
+                  _reorderable(context, c, others)
+                else
+                  _notes(context, others, grid),
               ],
-              SliverToBoxAdapter(
-                child: SizedBox(height: HomeShell.bottomInset(context) + 56),
-              ),
+              SliverToBoxAdapter(child: SizedBox(height: HomeShell.bottomInset(context) + 56)),
             ],
           );
         }),
@@ -196,23 +213,36 @@ class NotesView extends StatelessWidget {
       Obx(
         () => c.loaded.value && c.notes.isEmpty
             ? const SizedBox.shrink()
-            : FloatingActionButton.extended(
-                heroTag: 'new-note',
-                backgroundColor: t.ink,
-                foregroundColor: t.paper,
-                onPressed: () => Get.toNamed(Routes.note),
-                icon: const Icon(Icons.edit_rounded),
-                label: Text('new_note'.tr),
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FloatingActionButton.small(
+                    heroTag: 'new-code-note',
+                    tooltip: 'new_code_note'.tr,
+                    backgroundColor: t.raised,
+                    foregroundColor: t.ink,
+                    onPressed: () => Get.toNamed(Routes.note, arguments: {'kind': 'code'}),
+                    child: const Icon(Icons.code_rounded),
+                  ),
+                  const SizedBox(width: Gap.sm),
+                  FloatingActionButton.extended(
+                    heroTag: 'new-note',
+                    backgroundColor: t.ink,
+                    foregroundColor: t.paper,
+                    onPressed: () => Get.toNamed(Routes.note),
+                    icon: const Icon(Icons.edit_rounded),
+                    label: Text('new_note'.tr),
+                  ),
+                ],
               ),
       ),
     );
   }
 
-  Widget _header(BuildContext context, String title, int count) =>
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, 0),
-        sliver: SliverToBoxAdapter(child: SectionHeader(title, count: count)),
-      );
+  Widget _header(BuildContext context, String title, int count) => SliverPadding(
+    padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, 0),
+    sliver: SliverToBoxAdapter(child: SectionHeader(title, count: count)),
+  );
 
   Widget _notes(BuildContext context, List<Note> notes, bool grid) {
     final width = MediaQuery.sizeOf(context).width;
@@ -228,10 +258,7 @@ class NotesView extends StatelessWidget {
             childAspectRatio: 0.82,
           ),
           itemCount: notes.length,
-          itemBuilder: (_, i) => NoteCard(
-            note: notes[i],
-            onLongPress: () => NoteActions.sheet(notes[i]),
-          ),
+          itemBuilder: (_, i) => NoteCard(note: notes[i], onLongPress: () => NoteActions.sheet(notes[i])),
         ),
       );
     }
@@ -240,10 +267,32 @@ class NotesView extends StatelessWidget {
       sliver: SliverList.separated(
         itemCount: notes.length,
         separatorBuilder: (_, _) => const SizedBox(height: Gap.md),
-        itemBuilder: (_, i) => NoteCard(
-          note: notes[i],
-          list: true,
-          onLongPress: () => NoteActions.sheet(notes[i]),
+        itemBuilder: (_, i) => NoteCard(note: notes[i], list: true, onLongPress: () => NoteActions.sheet(notes[i])),
+      ),
+    );
+  }
+
+  /// List mode with drag handles (custom order).
+  Widget _reorderable(BuildContext context, NotesController c, List<Note> notes) {
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+      sliver: SliverReorderableList(
+        itemCount: notes.length,
+        onReorder: (a, b) => c.reorder(notes, a, b),
+        proxyDecorator: (child, _, anim) => AnimatedBuilder(
+          animation: anim,
+          builder: (context, _) => Transform.scale(
+            scale: 1 + 0.03 * anim.value,
+            child: Material(color: Colors.transparent, elevation: 8 * anim.value, child: child),
+          ),
+        ),
+        itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
+          key: ValueKey(notes[i].id),
+          index: i,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: Gap.md),
+            child: NoteCard(note: notes[i], list: true, onLongPress: null),
+          ),
         ),
       ),
     );
@@ -255,27 +304,13 @@ extension on Widget {
   Widget withFab(BuildContext context, Widget fab) => Stack(
     children: [
       Positioned.fill(child: this),
-      PositionedDirectional(
-        end: Gap.xl,
-        bottom:
-            HomeShell.dockHeight +
-            MediaQuery.paddingOf(context).bottom +
-            Gap.xl +
-            8,
-        child: fab,
-      ),
+      PositionedDirectional(end: Gap.xl, bottom: HomeShell.fabBottom(context), child: fab),
     ],
   );
 }
 
 class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-    this.dot,
-  });
+  const _FilterChip({required this.label, required this.selected, required this.onTap, this.icon, this.dot});
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -354,50 +389,33 @@ class _NotesMenu extends StatelessWidget {
             controller.sort.value = NoteSort.created;
           case 'title':
             controller.sort.value = NoteSort.title;
+          case 'custom':
+            controller.sort.value = NoteSort.custom;
         }
       },
       itemBuilder: (_) => [
         PopupMenuItem(
           value: 'grid',
           child: ListTile(
-            leading: Icon(
-              settings.notesGrid.value
-                  ? Icons.view_agenda_outlined
-                  : Icons.grid_view_rounded,
-            ),
-            title: Text(
-              settings.notesGrid.value ? 'view_list'.tr : 'view_grid'.tr,
-            ),
+            leading: Icon(settings.notesGrid.value ? Icons.view_agenda_outlined : Icons.grid_view_rounded),
+            title: Text(settings.notesGrid.value ? 'view_list'.tr : 'view_grid'.tr),
           ),
         ),
         const PopupMenuDivider(),
         for (final s in NoteSort.values)
-          CheckedPopupMenuItem(
-            value: s.name,
-            checked: controller.sort.value == s,
-            child: Text('sort_${s.name}'.tr),
-          ),
+          CheckedPopupMenuItem(value: s.name, checked: controller.sort.value == s, child: Text('sort_${s.name}'.tr)),
         const PopupMenuDivider(),
         PopupMenuItem(
           value: 'organize',
-          child: ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: Text('organize'.tr),
-          ),
+          child: ListTile(leading: const Icon(Icons.folder_outlined), title: Text('organize'.tr)),
         ),
         PopupMenuItem(
           value: 'archive',
-          child: ListTile(
-            leading: const Icon(Icons.archive_outlined),
-            title: Text('archive'.tr),
-          ),
+          child: ListTile(leading: const Icon(Icons.archive_outlined), title: Text('archive'.tr)),
         ),
         PopupMenuItem(
           value: 'trash',
-          child: ListTile(
-            leading: const Icon(Icons.delete_outline_rounded),
-            title: Text('trash'.tr),
-          ),
+          child: ListTile(leading: const Icon(Icons.delete_outline_rounded), title: Text('trash'.tr)),
         ),
       ],
     );

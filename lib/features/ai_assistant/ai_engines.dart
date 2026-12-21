@@ -121,7 +121,12 @@ class LlamaOrganizer implements Organizer {
   bool get _isQwen3 => _models.activeOrganizer?.id.startsWith('qwen3') ?? false;
 
   @override
-  Future<List<OrganizedItem>> organize(String transcript, LocalDate today, {String? reminderSource, int weekStart = 6}) async {
+  Future<List<OrganizedItem>> organize(
+    String transcript,
+    LocalDate today, {
+    String? reminderSource,
+    int weekStart = 6,
+  }) async {
     final engine = await _load();
     try {
       final items = <OrganizedItem>[];
@@ -147,7 +152,15 @@ class LlamaOrganizer implements Organizer {
         } catch (_) {
           json = null; // validator falls back to a note for this chunk
         }
-        items.addAll(OrganizerValidator.validate(json, chunk, today, reminderSource: reminderSource ?? chunk, weekStart: weekStart));
+        items.addAll(
+          OrganizerValidator.validate(
+            json,
+            chunk,
+            today,
+            reminderSource: reminderSource ?? chunk,
+            weekStart: weekStart,
+          ),
+        );
       }
       return items;
     } finally {

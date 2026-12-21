@@ -74,8 +74,24 @@ class _NoteItAppState extends State<NoteItApp> {
           // Respect the user's font size but cap extreme scales that would
           // break dense layouts.
           final mq = MediaQuery.of(context);
+          // Narrow phones (most Android devices are ~360–412 dp wide) get a
+          // slightly tighter type scale so proportions match larger screens.
+          final compact = mq.size.shortestSide < 420;
+          if (compact) {
+            final base = Theme.of(context);
+            child = Theme(
+              data: AppTheme.build(brightness: base.brightness, accent: s.accent.value, compact: true),
+              child: child!,
+            );
+          }
+                    // App display size multiplies the system text scale; extreme
+          // combinations are capped so layouts never break.
+          final scale = (mq.textScaler.scale(1) * s.appScale.value).clamp(0.85, 1.7);
           return MediaQuery(
-            data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.6)),
+            data: mq.copyWith(
+              textScaler: TextScaler.linear(scale),
+              disableAnimations: mq.disableAnimations || s.reduceMotion.value,
+            ),
             child: child!,
           );
         },

@@ -111,7 +111,13 @@ class HalaTranslator implements Translator {
     final threads = math.max(2, math.min(6, live.cores - 2));
     final engine = await LlamaEngine.load(
       LlamaModel(ModelSource.path(path)),
-      params: ModelParams(contextSize: 4096, numberOfThreads: threads, numberOfThreadsBatch: threads, gpuLayers: 0, preferredBackend: GpuBackend.cpu),
+      params: ModelParams(
+        contextSize: 4096,
+        numberOfThreads: threads,
+        numberOfThreadsBatch: threads,
+        gpuLayers: 0,
+        preferredBackend: GpuBackend.cpu,
+      ),
     );
     final glossary = await _glossary();
     final target = to == 'ar' ? 'Arabic' : 'English';
@@ -126,21 +132,19 @@ class HalaTranslator implements Translator {
         final shield = TermShield(glossary);
         final protected = shield.protect(text, from: from);
         try {
-          final reply = await engine
-              .create(
-                [
-                  LlamaChatMessage.fromText(
-                    role: LlamaChatRole.system,
-                    text:
-                        'You are a precise translator. Translate the user message from $source to $target. '
-                        'Keep the meaning, tone and every detail. Keep markers like ⟦1⟧ exactly as they are. '
-                        'Do not add explanations. Output only the translation.',
-                  ),
-                  LlamaChatMessage.fromText(role: LlamaChatRole.user, text: protected),
-                ],
-                params: GenerationParams(maxTokens: math.min(1500, protected.length * 2 + 64), temp: 0.1, topP: 0.9),
-              )
-              .text();
+          final reply = await engine.create(
+            [
+              LlamaChatMessage.fromText(
+                role: LlamaChatRole.system,
+                text:
+                    'You are a precise translator. Translate the user message from $source to $target. '
+                    'Keep the meaning, tone and every detail. Keep markers like ⟦1⟧ exactly as they are. '
+                    'Do not add explanations. Output only the translation.',
+              ),
+              LlamaChatMessage.fromText(role: LlamaChatRole.user, text: protected),
+            ],
+            params: GenerationParams(maxTokens: math.min(1500, protected.length * 2 + 64), temp: 0.1, topP: 0.9),
+          ).text();
           final restored = shield.restore(reply);
           out.add(restored.isEmpty ? text : restored);
         } catch (_) {

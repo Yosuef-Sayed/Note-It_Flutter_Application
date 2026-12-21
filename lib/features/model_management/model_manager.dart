@@ -212,7 +212,11 @@ class ModelManager extends GetxService {
     }
     // 5s, 10s, 20s … capped at 5 minutes.
     final delay = Duration(seconds: (5 * (1 << (n - 1))).clamp(5, 300));
-    states[m.id] = ModelState(ModelPhase.waitingRetry, progress: stateOf(m.id).progress, retryAt: DateTime.now().add(delay));
+    states[m.id] = ModelState(
+      ModelPhase.waitingRetry,
+      progress: stateOf(m.id).progress,
+      retryAt: DateTime.now().add(delay),
+    );
     _retryTimers[m.id]?.cancel();
     _retryTimers[m.id] = Timer(delay, () => resume(m));
   }
@@ -320,7 +324,8 @@ class ModelManager extends GetxService {
             unawaited(_upsertRow(m, 'failed'));
           case TaskStatus.failed:
             final storage =
-                exception is TaskFileSystemException || (exception?.description.toLowerCase().contains('space') ?? false);
+                exception is TaskFileSystemException ||
+                (exception?.description.toLowerCase().contains('space') ?? false);
             if (storage) {
               states[m.id] = const ModelState(ModelPhase.failed, failure: ModelFailure.storage);
               unawaited(_upsertRow(m, 'failed'));

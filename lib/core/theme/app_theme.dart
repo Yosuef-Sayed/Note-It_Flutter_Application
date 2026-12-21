@@ -111,7 +111,10 @@ extension NoteItThemeX on BuildContext {
 }
 
 abstract final class AppTheme {
-  static ThemeData build({required Brightness brightness, required AccentOption accent, double textScale = 1}) {
+  /// [compact] is used on narrow screens (< 420 logical px, typical Android
+  /// phones): display/headline type and control density are reduced
+  /// slightly so proportions match larger screens; body text is unchanged.
+  static ThemeData build({required Brightness brightness, required AccentOption accent, bool compact = false}) {
     final dark = brightness == Brightness.dark;
     final accentColor = dark ? accent.dark : accent.light;
     final tokens = NoteItTokens(
@@ -147,7 +150,7 @@ abstract final class AppTheme {
       surfaceContainerHighest: tokens.sunken,
     );
 
-    final textTheme = _textTheme(tokens);
+    final textTheme = _textTheme(tokens, compact: compact);
 
     return ThemeData(
       useMaterial3: true,
@@ -159,7 +162,7 @@ abstract final class AppTheme {
       textTheme: textTheme,
       extensions: [tokens],
       splashFactory: InkSparkle.splashFactory,
-      visualDensity: VisualDensity.standard,
+      visualDensity: compact ? const VisualDensity(horizontal: -1, vertical: -1) : VisualDensity.standard,
       materialTapTargetSize: MaterialTapTargetSize.padded,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
@@ -279,10 +282,60 @@ abstract final class AppTheme {
         circularTrackColor: tokens.sunken,
       ),
       cupertinoOverrideTheme: CupertinoThemeData(primaryColor: accentColor),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: tokens.raised,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.xl)),
+        hourMinuteShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.lg)),
+        hourMinuteColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? tokens.accentSoft : tokens.sunken,
+        ),
+        hourMinuteTextColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? accentColor : tokens.ink,
+        ),
+        hourMinuteTextStyle: textTheme.displayMedium?.copyWith(fontFamily: kBodyFont, fontWeight: FontWeight.w500),
+        // AM/PM follows the theme + accent (was the default lavender).
+        dayPeriodShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
+        dayPeriodBorderSide: BorderSide(color: tokens.line),
+        dayPeriodColor: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? accentColor : tokens.raised),
+        dayPeriodTextColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? scheme.onPrimary : tokens.inkSoft,
+        ),
+        dialBackgroundColor: tokens.sunken,
+        dialHandColor: accentColor,
+        dialTextColor: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.onPrimary : tokens.ink),
+        entryModeIconColor: tokens.inkSoft,
+        helpTextStyle: textTheme.labelMedium,
+        confirmButtonStyle: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: tokens.raised,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.xl)),
+        headerBackgroundColor: tokens.paper,
+        headerForegroundColor: tokens.ink,
+        todayBorder: BorderSide(color: accentColor, width: 1.5),
+        dayShape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.sm))),
+      ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(tokens.raised),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md), side: BorderSide(color: tokens.line)),
+          ),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          visualDensity: VisualDensity.compact,
+          textStyle: WidgetStatePropertyAll(textTheme.labelMedium),
+        ),
+      ),
     );
   }
 
-  static TextTheme _textTheme(NoteItTokens t) {
+  static TextTheme _textTheme(NoteItTokens t, {bool compact = false}) {
+    final k = compact ? 0.9 : 1.0;
     // Display styles use Fraunces for Latin glyphs and fall back to Readex for
     // Arabic so mixed-script titles render with consistent weight.
     const fallback = [kBodyFont];
@@ -309,13 +362,13 @@ abstract final class AppTheme {
       fontVariations: [FontVariation('wght', w.value.toDouble())],
     );
     return TextTheme(
-      displayLarge: display(44, FontWeight.w600),
-      displayMedium: display(36, FontWeight.w600),
-      displaySmall: display(30, FontWeight.w600),
-      headlineLarge: display(28, FontWeight.w600, h: 1.18),
-      headlineMedium: display(24, FontWeight.w600, h: 1.2),
-      headlineSmall: display(21, FontWeight.w600, h: 1.22),
-      titleLarge: body(19, FontWeight.w600, t.ink, h: 1.3),
+      displayLarge: display(44 * k, FontWeight.w600),
+      displayMedium: display(36 * k, FontWeight.w600),
+      displaySmall: display(30 * k, FontWeight.w600),
+      headlineLarge: display(28 * k, FontWeight.w600, h: 1.18),
+      headlineMedium: display(24 * k, FontWeight.w600, h: 1.2),
+      headlineSmall: display(21 * (compact ? 0.94 : 1.0), FontWeight.w600, h: 1.22),
+      titleLarge: body(compact ? 18 : 19, FontWeight.w600, t.ink, h: 1.3),
       titleMedium: body(16, FontWeight.w600, t.ink, h: 1.35),
       titleSmall: body(14, FontWeight.w600, t.ink, h: 1.35),
       bodyLarge: body(16, FontWeight.w400, t.ink),

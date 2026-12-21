@@ -1,16 +1,20 @@
 import 'dart:math' as math;
 
+import '../onboarding/product_tour.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/widgets/ink_orb.dart';
 import '../../core/widgets/paper.dart';
 import '../../routes/app_routes.dart';
 import '../calendar/calendar_view.dart';
 import '../dashboard/today_view.dart';
 import '../notes/notes_view.dart';
 import '../tasks/tasks_view.dart';
+import '../voice_recording/recorder_service.dart';
+import 'tools_hub.dart';
 
 class ShellController extends GetxController {
   final index = 0.obs;
@@ -28,16 +32,104 @@ class HomeShell extends StatelessWidget {
   /// Bottom padding a scrollable tab needs so content clears the dock.
   static double bottomInset(BuildContext context) => dockHeight + MediaQuery.paddingOf(context).bottom + Gap.xxl;
 
+  /// Floating buttons sit just above the dock (not mid-screen), respecting
+  /// the system navigation bar / home indicator.
+  static double fabBottom(BuildContext context) =>
+      dockHeight + math.max(MediaQuery.paddingOf(context).bottom, Gap.md) + Gap.md;
+
   @override
   Widget build(BuildContext context) {
     final c = Get.put(ShellController());
     return Scaffold(
       extendBody: true,
       body: Obx(
-        () =>
-            IndexedStack(index: c.index.value, children: const [TodayView(), NotesView(), TasksView(), CalendarView()]),
+        () => FadeThroughStack(
+          index: c.index.value,
+          children: const [TodayView(), NotesView(), TasksView(), CalendarView()],
+        ),
       ),
       bottomNavigationBar: Obx(() => InkDock(index: c.index.value, onTap: c.go)),
+    );
+  }
+}
+
+/// IndexedStack with a material "fade through" when the index changes. Tabs
+/// keep their state; offstage tabs don't animate or receive input.
+class FadeThroughStack extends StatefulWidget {
+  const FadeThroughStack({super.key, required this.index, required this.children});
+  final int index;
+  final List<Widget> children;
+  @override
+  State<FadeThroughStack> createState() => _FadeThroughStackState();
+}
+
+class _FadeThroughStackState extends State<FadeThroughStack> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: Motion.medium, value: 1);
+
+  @override
+  void didUpdateWidget(FadeThroughStack old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _c.value = 1;
+      } else {
+        _c.forward(from: 0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final curve = CurvedAnimation(parent: _c, curve: Motion.stroke);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          Offstage(
+            offstage: i != widget.index,
+            child: TickerMode(
+              enabled: i == widget.index,
+              child: i == widget.index
+                  ? FadeTransition(
+                      opacity: curve,
+                      child: ScaleTransition(
+                        scale: Tween(begin: 0.985, end: 1.0).animate(curve),
+                        child: widget.children[i],
+                      ),
+                    )
+                  : widget.children[i],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Header button present on every tab: opens the Tools hub (which includes
+/// Settings), so every feature is one tap away from anywhere.
+class HubButton extends StatelessWidget {
+  const HubButton({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Tooltip(
+      message: 'tools'.tr,
+      child: Material(
+        color: t.ink,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: ToolsHub.open,
+          onLongPress: () => Get.toNamed(Routes.settings),
+          child: SizedBox(width: 44, height: 44, child: Icon(Icons.apps_rounded, size: 22, color: t.paper)),
+        ),
+      ),
     );
   }
 }
@@ -70,6 +162,7 @@ class InkDock extends StatelessWidget {
           alignment: Alignment.center,
           children: [
             Container(
+              key: TourKeys.dock,
               decoration: BoxDecoration(
                 color: t.raised.withValues(alpha: 0.97),
                 borderRadius: BorderRadius.circular(Radii.xl),
@@ -82,9 +175,9 @@ class InkDock extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Row(children: [item(0), item(1), const SizedBox(width: 76), item(2), item(3)]),
+              child: Row(children: [item(0), item(1), const SizedBox(width: 80), item(2), item(3)]),
             ),
-            const CaptureButton(),
+            CaptureButton(key: TourKeys.capture),
           ],
         ),
       ),
@@ -121,7 +214,12 @@ class _DockItem extends StatelessWidget {
                 color: selected ? t.accentSoft : Colors.transparent,
                 borderRadius: BorderRadius.circular(Radii.pill),
               ),
-              child: Icon(icon, color: color, size: 23),
+              child: AnimatedScale(
+                scale: selected ? 1.08 : 1,
+                duration: Motion.medium,
+                curve: Motion.emphasized,
+                child: Icon(icon, color: color, size: 23),
+              ),
             ),
             const SizedBox(height: 3),
             ExcludeSemantics(
@@ -129,6 +227,7 @@ class _DockItem extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.fade,
+                softWrap: false,
                 style: context.text.labelSmall?.copyWith(
                   color: color,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -142,29 +241,18 @@ class _DockItem extends StatelessWidget {
   }
 }
 
-/// Raised, softly breathing mic button. Tap opens the recorder; long-press
-/// starts recording immediately.
-class CaptureButton extends StatefulWidget {
+/// Raised capture button showing the same living ink orb as the recorder.
+/// While a recording is in progress it follows the live voice level.
+/// Tap opens the recorder; long-press starts recording immediately.
+class CaptureButton extends StatelessWidget {
   const CaptureButton({super.key});
-
-  @override
-  State<CaptureButton> createState() => _CaptureButtonState();
-}
-
-class _CaptureButtonState extends State<CaptureButton> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final rec = Get.isRegistered<RecorderService>() ? Get.find<RecorderService>() : null;
     return Positioned(
-      top: -22,
+      top: -26,
       child: Semantics(
         button: true,
         label: 'nav_capture'.tr,
@@ -172,34 +260,26 @@ class _CaptureButtonState extends State<CaptureButton> with SingleTickerProvider
           scale: 0.92,
           onTap: () => Get.toNamed(Routes.capture),
           onLongPress: () => Get.toNamed(Routes.capture, arguments: {'autostart': true}),
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (context, child) {
-              final v = (math.sin(_c.value * math.pi * 2) + 1) / 2;
-              return Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color.lerp(t.accent, Colors.white, 0.18)!, t.accent],
-                  ),
-                  border: Border.all(color: t.paper, width: 4),
-                  boxShadow: [
-                    BoxShadow(
-                      color: t.accent.withValues(alpha: 0.28 + 0.18 * v),
-                      blurRadius: 18 + 10 * v,
-                      spreadRadius: 1 + 2 * v,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: child,
-              );
-            },
-            child: const Icon(Icons.mic_rounded, color: Colors.white, size: 30),
+          child: Container(
+            width: 76,
+            height: 76,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: t.paper,
+              boxShadow: [BoxShadow(color: t.accent.withValues(alpha: 0.35), blurRadius: 22, offset: const Offset(0, 6))],
+            ),
+            child: ClipOval(
+              child: Obx(() {
+                final recording = rec?.state.value == RecorderState.recording;
+                return LiveOrb(
+                  color: recording ? t.danger : t.accent,
+                  size: 76,
+                  recording: recording,
+                  level: () => (rec != null && rec.levels.isNotEmpty) ? rec.levels.last : 0,
+                  child: Icon(recording ? Icons.stop_rounded : Icons.mic_rounded, color: Colors.white, size: 30),
+                );
+              }),
+            ),
           ),
         ),
       ),

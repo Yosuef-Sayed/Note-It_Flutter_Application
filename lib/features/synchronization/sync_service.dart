@@ -25,8 +25,7 @@ import '../notifications/notification_service.dart';
 abstract final class SupabaseConfig {
   static const url = String.fromEnvironment('SUPABASE_URL');
   static const anonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-  static bool get isConfigured =>
-      url.startsWith('https://') && anonKey.isNotEmpty;
+  static bool get isConfigured => url.startsWith('https://') && anonKey.isNotEmpty;
 }
 
 /// Supabase session storage in the platform keystore/keychain instead of
@@ -39,13 +38,11 @@ class SecureSessionStorage extends LocalStorage {
   @override
   Future<void> initialize() async {}
   @override
-  Future<bool> hasAccessToken() async =>
-      (await _storage.read(key: _key)) != null;
+  Future<bool> hasAccessToken() async => (await _storage.read(key: _key)) != null;
   @override
   Future<String?> accessToken() => _storage.read(key: _key);
   @override
-  Future<void> persistSession(String persistSessionString) =>
-      _storage.write(key: _key, value: persistSessionString);
+  Future<void> persistSession(String persistSessionString) => _storage.write(key: _key, value: persistSessionString);
   @override
   Future<void> removePersistedSession() => _storage.delete(key: _key);
 }
@@ -86,9 +83,7 @@ class SyncService extends GetxService {
     SyncStatus.offline => 'sync_status_offline'.tr,
     SyncStatus.error => 'sync_status_error'.tr,
     SyncStatus.idle =>
-      lastSynced.value == null
-          ? 'never_synced'.tr
-          : 'last_synced'.trWith({'time': Fmt.ago(lastSynced.value!)}),
+      lastSynced.value == null ? 'never_synced'.tr : 'last_synced'.trWith({'time': Fmt.ago(lastSynced.value!)}),
   };
 
   Future<SyncService> init() async {
@@ -96,9 +91,7 @@ class SyncService extends GetxService {
     await Supabase.initialize(
       url: SupabaseConfig.url,
       anonKey: SupabaseConfig.anonKey,
-      authOptions: const FlutterAuthClientOptions(
-        localStorage: SecureSessionStorage(),
-      ),
+      authOptions: const FlutterAuthClientOptions(localStorage: SecureSessionStorage()),
       debug: false,
     );
     final last = await _db.getKv(_kLastSync);
@@ -109,8 +102,7 @@ class SyncService extends GetxService {
       final online = !r.contains(ConnectivityResult.none) || r.isEmpty;
       final cameBack = online && !_online;
       _online = online;
-      if (!online && status.value != SyncStatus.off)
-        status.value = SyncStatus.offline;
+      if (!online && status.value != SyncStatus.off) status.value = SyncStatus.offline;
       if (cameBack) unawaited(syncNow());
     });
     _changesSub = _tracker.changes.listen((_) {
@@ -163,9 +155,7 @@ class SyncService extends GetxService {
 
   Future<void> _refreshPending() async {
     final c = _db.syncOutbox.id.count();
-    pending.value = await (_db.selectOnly(
-      _db.syncOutbox,
-    )..addColumns([c])).map((r) => r.read(c) ?? 0).getSingle();
+    pending.value = await (_db.selectOnly(_db.syncOutbox)..addColumns([c])).map((r) => r.read(c) ?? 0).getSingle();
   }
 
   // ---------------------------------------------------------------- auth
@@ -175,14 +165,10 @@ class SyncService extends GetxService {
   }
 
   Future<void> signIn(String email, String password) async {
-    await _client.auth.signInWithPassword(
-      email: email.trim(),
-      password: password,
-    );
+    await _client.auth.signInWithPassword(email: email.trim(), password: password);
   }
 
-  Future<void> resetPassword(String email) =>
-      _client.auth.resetPasswordForEmail(email.trim());
+  Future<void> resetPassword(String email) => _client.auth.resetPasswordForEmail(email.trim());
 
   /// Signing out stops sync; local data stays on the device.
   Future<void> signOut() async {
@@ -201,8 +187,7 @@ class SyncService extends GetxService {
   }
 
   /// Opt-in email reminders, stored server-side under RLS.
-  Future<Map<String, dynamic>?> emailPrefs() async =>
-      await _client.from('notification_prefs').select().maybeSingle();
+  Future<Map<String, dynamic>?> emailPrefs() async => await _client.from('notification_prefs').select().maybeSingle();
 
   Future<void> setEmailPrefs({
     required bool daily,
@@ -242,16 +227,13 @@ class SyncService extends GetxService {
       _failures++;
       status.value = _online ? SyncStatus.error : SyncStatus.offline;
       // Exponential backoff: 15s, 30s, 1m … capped at 15m.
-      final delay = Duration(
-        seconds: math.min(900, 15 * math.pow(2, _failures - 1).toInt()),
-      );
+      final delay = Duration(seconds: math.min(900, 15 * math.pow(2, _failures - 1).toInt()));
       _retry?.cancel();
       _retry = Timer(delay, syncNow);
     } finally {
       _running = false;
       await _refreshPending();
-      if (changedLocally && Get.isRegistered<NotificationService>())
-        Get.find<NotificationService>().scheduleRefresh();
+      if (changedLocally && Get.isRegistered<NotificationService>()) Get.find<NotificationService>().scheduleRefresh();
     }
   }
 
@@ -291,20 +273,14 @@ class SyncService extends GetxService {
       ids.add(o.entityId);
     }
     if (payload.isEmpty) return;
-    final res = await _client.rpc(
-      'push_changes',
-      params: {'p_table': entity, 'p_rows': payload},
-    );
+    final res = await _client.rpc('push_changes', params: {'p_table': entity, 'p_rows': payload});
     final map = (res is Map) ? res : const {};
     final applied = {
-      for (final a in (map['applied'] as List? ?? const []))
-        a['id'] as String: (a['rev'] as num).toInt(),
+      for (final a in (map['applied'] as List? ?? const [])) a['id'] as String: (a['rev'] as num).toInt(),
     };
     final conflicts = {
       for (final c in (map['conflicts'] as List? ?? const []))
-        (c as Map)['id'] as String: Map<String, dynamic>.from(
-          c['server'] as Map,
-        ),
+        (c as Map)['id'] as String: Map<String, dynamic>.from(c['server'] as Map),
     };
     for (final o in outbox.where((o) => ids.contains(o.entityId))) {
       if (applied.containsKey(o.entityId)) {
@@ -313,47 +289,28 @@ class SyncService extends GetxService {
         await _resolveConflict(entity, o, conflicts[o.entityId]!);
       } else {
         // Rejected by the server (validation): keep it, retry later.
-        await (_db.update(
-          _db.syncOutbox,
-        )..where((x) => x.id.equals(o.id))).write(
-          SyncOutboxCompanion(
-            attempts: Value(o.attempts + 1),
-            lastError: const Value('rejected'),
-          ),
+        await (_db.update(_db.syncOutbox)..where((x) => x.id.equals(o.id))).write(
+          SyncOutboxCompanion(attempts: Value(o.attempts + 1), lastError: const Value('rejected')),
         );
       }
     }
   }
 
-  Future<void> _dequeue(OutboxRow o, [Object? _]) =>
-      (_db.delete(_db.syncOutbox)..where(
-            (x) =>
-                x.id.equals(o.id) &
-                x.enqueuedAt.isSmallerOrEqualValue(o.enqueuedAt),
-          ))
-          .go();
+  Future<void> _dequeue(OutboxRow o, [Object? _]) => (_db.delete(
+    _db.syncOutbox,
+  )..where((x) => x.id.equals(o.id) & x.enqueuedAt.isSmallerOrEqualValue(o.enqueuedAt))).go();
 
   Future<void> _markPushed(String entity, OutboxRow o, int rev) async {
     final table = _tableName(entity);
     // Tombstones confirmed by the server can now be removed locally.
-    await _db.customStatement('UPDATE $table SET rev = ? WHERE id = ?', [
-      rev,
-      o.entityId,
-    ]);
-    await _db.customStatement(
-      'DELETE FROM $table WHERE id = ? AND deleted_at IS NOT NULL',
-      [o.entityId],
-    );
+    await _db.customStatement('UPDATE $table SET rev = ? WHERE id = ?', [rev, o.entityId]);
+    await _db.customStatement('DELETE FROM $table WHERE id = ? AND deleted_at IS NOT NULL', [o.entityId]);
     // Only dequeue if no newer edit was enqueued while we were pushing.
     await _dequeue(o, o.enqueuedAt);
   }
 
   /// Keeps both versions when content diverged; otherwise last writer wins.
-  Future<void> _resolveConflict(
-    String entity,
-    OutboxRow o,
-    Map<String, dynamic> server,
-  ) async {
+  Future<void> _resolveConflict(String entity, OutboxRow o, Map<String, dynamic> server) async {
     final local = await _localRow(entity, o.entityId);
     final serverRev = (server['server_rev'] as num).toInt();
     if (local == null) {
@@ -377,8 +334,7 @@ class SyncService extends GetxService {
     } else if (serverDeleted && !localDeleted) {
       // We edited what another device deleted: our edit survives.
       await _forceRepush(entity, o, serverRev);
-    } else if (contentDiverged &&
-        (entity == SyncEntity.notes || entity == SyncEntity.tasks)) {
+    } else if (contentDiverged && (entity == SyncEntity.notes || entity == SyncEntity.tasks)) {
       await _saveConflictCopy(entity, local);
       await _applyServerRow(entity, server);
       await _dequeue(o, null);
@@ -395,17 +351,11 @@ class SyncService extends GetxService {
   }
 
   Future<void> _forceRepush(String entity, OutboxRow o, int serverRev) async {
-    await _db.customStatement(
-      'UPDATE ${_tableName(entity)} SET rev = ? WHERE id = ?',
-      [serverRev, o.entityId],
-    );
+    await _db.customStatement('UPDATE ${_tableName(entity)} SET rev = ? WHERE id = ?', [serverRev, o.entityId]);
     // Stays in the outbox with the new base revision → next push applies.
   }
 
-  Future<void> _saveConflictCopy(
-    String entity,
-    Map<String, Object?> local,
-  ) async {
+  Future<void> _saveConflictCopy(String entity, Map<String, Object?> local) async {
     final id = const Uuid().v4();
     final now = DateTime.now().toUtc();
     final suffix = ' ${'conflict_copy'.tr}';
@@ -464,11 +414,9 @@ class SyncService extends GetxService {
         for (final r in rows) {
           final id = r['id'] as String;
           // Local unsynced edits win until pushed (conflicts handled on push).
-          final queued =
-              await (_db.select(_db.syncOutbox)..where(
-                    (o) => o.entity.equals(entity) & o.entityId.equals(id),
-                  ))
-                  .getSingleOrNull();
+          final queued = await (_db.select(
+            _db.syncOutbox,
+          )..where((o) => o.entity.equals(entity) & o.entityId.equals(id))).getSingleOrNull();
           if (queued == null) {
             await _applyServerRow(entity, r);
             changed = true;
@@ -494,15 +442,12 @@ class SyncService extends GetxService {
   };
 
   static String? _ts(DateTime? d) => d?.toUtc().toIso8601String();
-  static DateTime? _dt(Object? v) =>
-      v is String ? DateTime.parse(v).toUtc() : null;
+  static DateTime? _dt(Object? v) => v is String ? DateTime.parse(v).toUtc() : null;
 
   Future<Map<String, Object?>?> _localRow(String entity, String id) async {
     switch (entity) {
       case SyncEntity.notes:
-        final n = await (_db.select(
-          _db.notes,
-        )..where((x) => x.id.equals(id))).getSingleOrNull();
+        final n = await (_db.select(_db.notes)..where((x) => x.id.equals(id))).getSingleOrNull();
         if (n == null) return null;
         return {
           'id': n.id,
@@ -523,9 +468,7 @@ class SyncService extends GetxService {
           'deleted_at': _ts(n.deletedAt),
         };
       case SyncEntity.tasks:
-        final t = await (_db.select(
-          _db.tasks,
-        )..where((x) => x.id.equals(id))).getSingleOrNull();
+        final t = await (_db.select(_db.tasks)..where((x) => x.id.equals(id))).getSingleOrNull();
         if (t == null) return null;
         return {
           'id': t.id,
@@ -551,9 +494,7 @@ class SyncService extends GetxService {
           'deleted_at': _ts(t.deletedAt),
         };
       case SyncEntity.folders:
-        final f = await (_db.select(
-          _db.folders,
-        )..where((x) => x.id.equals(id))).getSingleOrNull();
+        final f = await (_db.select(_db.folders)..where((x) => x.id.equals(id))).getSingleOrNull();
         if (f == null) return null;
         return {
           'id': f.id,
@@ -568,9 +509,7 @@ class SyncService extends GetxService {
           'deleted_at': _ts(f.deletedAt),
         };
       case SyncEntity.tags:
-        final g = await (_db.select(
-          _db.tags,
-        )..where((x) => x.id.equals(id))).getSingleOrNull();
+        final g = await (_db.select(_db.tags)..where((x) => x.id.equals(id))).getSingleOrNull();
         if (g == null) return null;
         return {
           'id': g.id,
@@ -582,9 +521,7 @@ class SyncService extends GetxService {
           'deleted_at': _ts(g.deletedAt),
         };
       case SyncEntity.completions:
-        final c = await (_db.select(
-          _db.taskCompletions,
-        )..where((x) => x.id.equals(id))).getSingleOrNull();
+        final c = await (_db.select(_db.taskCompletions)..where((x) => x.id.equals(id))).getSingleOrNull();
         if (c == null) return null;
         return {
           'id': c.id,
@@ -613,9 +550,7 @@ class SyncService extends GetxService {
     }
     final created = _dt(r['created_at']) ?? DateTime.now().toUtc();
     final updated = _dt(r['updated_at']) ?? created;
-    String ids(Object? v) => jsonEncode(
-      v is List ? v.whereType<String>().toList() : const <String>[],
-    );
+    String ids(Object? v) => jsonEncode(v is List ? v.whereType<String>().toList() : const <String>[]);
     switch (entity) {
       case SyncEntity.notes:
         await _db
@@ -660,9 +595,7 @@ class SyncService extends GetxService {
                 priority: Value((r['priority'] as num?)?.toInt() ?? 0),
                 dueDate: Value(r['due_date'] as String?),
                 dueMinute: Value((r['due_minute'] as num?)?.toInt()),
-                reminderMinutesBefore: Value(
-                  (r['reminder_minutes_before'] as num?)?.toInt(),
-                ),
+                reminderMinutesBefore: Value((r['reminder_minutes_before'] as num?)?.toInt()),
                 isDone: Value(r['is_done'] == true),
                 completedAt: Value(_dt(r['completed_at'])),
                 folderId: Value(r['folder_id'] as String?),

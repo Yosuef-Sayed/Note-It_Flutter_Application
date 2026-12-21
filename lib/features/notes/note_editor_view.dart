@@ -6,6 +6,7 @@ import 'package:flutter_quill/flutter_quill.dart' as q;
 import 'package:get/get.dart';
 
 import '../../core/di/injector.dart';
+import '../../core/services/settings_service.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
@@ -51,10 +52,7 @@ class NoteEditorController extends GetxController {
       note.value = n;
       title.text = n.title;
       final placeholder = quill;
-      quill = q.QuillController(
-        document: _docFrom(n),
-        selection: const TextSelection.collapsed(offset: 0),
-      );
+      quill = q.QuillController(document: _docFrom(n), selection: const TextSelection.collapsed(offset: 0));
       placeholder.dispose();
       _applyAllDirections();
       _watch(n.id);
@@ -105,8 +103,7 @@ class NoteEditorController extends GetxController {
     _schedule();
   }
 
-  static int _countWords(String s) =>
-      s.trim().isEmpty ? 0 : s.trim().split(RegExp(r'\s+')).length;
+  static int _countWords(String s) => s.trim().isEmpty ? 0 : s.trim().split(RegExp(r'\s+')).length;
 
   /// Tags the paragraph under the cursor as RTL when it starts with Arabic
   /// (and untags it when it starts with Latin), so mixed notes lay out
@@ -123,14 +120,9 @@ class NoteEditorController extends GetxController {
     final dir = detectDirection(line.toPlainText());
     if (dir == null) return;
     final want = dir == TextDirection.rtl;
-    final has =
-        line.style.attributes[q.Attribute.direction.key]?.value == 'rtl';
+    final has = line.style.attributes[q.Attribute.direction.key]?.value == 'rtl';
     if (want != has) {
-      quill.formatText(
-        line.documentOffset,
-        0,
-        want ? q.Attribute.rtl : q.Attribute.clone(q.Attribute.direction, null),
-      );
+      quill.formatText(line.documentOffset, 0, want ? q.Attribute.rtl : q.Attribute.clone(q.Attribute.direction, null));
     }
   }
 
@@ -179,6 +171,8 @@ class NoteEditorController extends GetxController {
     final n = note.value;
     if (n == null) return;
     await save();
+    // The current text becomes a version too, so restoring is reversible.
+    await _repo.snapshot(n.id);
     _docSub?.cancel();
     title.text = r.title;
     final doc = _docFrom(n.copyWith(body: r.body, plainText: r.plainText));
@@ -189,15 +183,44 @@ class NoteEditorController extends GetxController {
     Toast.show('version_restored'.tr);
   }
 
+  /// Makes sure the note exists (even if still empty) — needed before
+  /// attaching files to a brand-new note.
+  Future<Note> ensureNote() async {
+    _dirty = true;
+    await save();
+    final existing = note.value;
+    if (existing != null) return existing;
+    final n = await _repo.create(
+      title: title.text.trim(),
+      body: jsonEncode(quill.document.toDelta().toJson()),
+      plainText: quill.document.toPlainText().trim(),
+    );
+    _createdHere = true;
+    note.value = n;
+    _watch(n.id);
+    return n;
+  }
+
+  /// Puts the cursor at the end of the text (tap on empty writing space).
+  void focusEnd() {
+    final end = quill.document.length - 1;
+    quill.updateSelection(TextSelection.collapsed(offset: end), q.ChangeSource.local);
+    focus.requestFocus();
+  }
+
+  Future<void> setFontSize(double? size) async {
+    final n = await ensureNote();
+    await _repo.save(n.copyWith(fontSize: size, clearFontSize: size == null));
+  }
+
   Future<void> close() async {
     await save();
     final n = note.value;
-    // Don't leave empty notes behind when the user opened and left.
-    if (n != null &&
-        _createdHere &&
-        title.text.trim().isEmpty &&
-        quill.document.toPlainText().trim().isEmpty) {
-      await _repo.deleteForever(n.id);
+    // Don't leave empty notes behind when the user opened and left —
+    // unless they attached something.
+    if (n != null && _createdHere && title.text.trim().isEmpty && quill.document.toPlainText().trim().isEmpty) {
+      final files = await sl<AttachmentRepository>().watchFor(AttachmentOwner.note, n.id).first;
+      if (files.isEmpty) await _repo.deleteForever(n.id);
     }
   }
 
@@ -233,9 +256,9 @@ class NoteEditorView extends StatelessWidget {
       },
       child: Obx(() {
         final n = c.note.value;
-        final bg = n == null
-            ? t.paper
-            : (n.tint == 0 ? t.paper : t.noteTint(n.tint));
+        final bg = n == null ? t.paper : (n.tint == 0 ? t.paper : t.noteTint(n.tint));
+        final settings = Get.find<SettingsService>();
+        final fontSize = n?.fontSize ?? settings.editorFontSize.value;
         return Scaffold(
           backgroundColor: bg,
           appBar: AppBar(
@@ -251,19 +274,15 @@ class NoteEditorView extends StatelessWidget {
                 IconButton(
                   tooltip: n.isPinned ? 'unpin'.tr : 'pin'.tr,
                   icon: Icon(
-                    n.isPinned
-                        ? Icons.push_pin_rounded
-                        : Icons.push_pin_outlined,
+                    n.isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
                     color: n.isPinned ? t.accent : null,
                   ),
-                  onPressed: () =>
-                      sl<NoteRepository>().setPinned(n.id, !n.isPinned),
+                  onPressed: () => sl<NoteRepository>().setPinned(n.id, !n.isPinned),
                 ),
                 IconButton(
                   tooltip: 'history'.tr,
                   icon: const Icon(Icons.history_rounded),
-                  onPressed: () =>
-                      NoteHistorySheet.show(n.id, c.restoreRevision),
+                  onPressed: () => NoteHistorySheet.show(n.id, c.restoreRevision),
                 ),
                 IconButton(
                   tooltip: 'more'.tr,
@@ -282,12 +301,7 @@ class NoteEditorView extends StatelessWidget {
                   children: [
                     Expanded(
                       child: ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          Gap.xl,
-                          0,
-                          Gap.xl,
-                          Gap.huge,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
                         children: [
                           TextField(
                             controller: c.title,
@@ -299,43 +313,66 @@ class NoteEditorView extends StatelessWidget {
                             onSubmitted: (_) => c.focus.requestFocus(),
                             decoration: InputDecoration(
                               hintText: 'note_title_hint'.tr,
-                              hintStyle: context.text.headlineLarge?.copyWith(
-                                color: t.inkFaint,
-                              ),
+                              hintStyle: context.text.headlineLarge?.copyWith(color: t.inkFaint),
                               filled: false,
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
                               focusedBorder: InputBorder.none,
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: Gap.sm,
-                              ),
+                              contentPadding: const EdgeInsets.symmetric(vertical: Gap.sm),
                             ),
                           ),
                           _MetaRow(controller: c),
                           const SizedBox(height: Gap.md),
-                          Directionality(
-                            // See _autoDirection: lines carry their own direction.
-                            textDirection: TextDirection.ltr,
-                            child: q.QuillEditor(
-                              controller: c.quill,
-                              focusNode: c.focus,
-                              scrollController: ScrollController(),
-                              config: q.QuillEditorConfig(
-                                placeholder: 'note_body_hint'.tr,
-                                scrollable: false,
-                                expands: false,
-                                padding: EdgeInsets.zero,
-                                autoFocus: false,
-                                customStyles: _styles(context),
+                          Stack(
+                            children: [
+                              if (settings.notebookLines.value)
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: CustomPaint(
+                                      painter: NotebookLinesPainter(
+                                        spacing: fontSize * 1.6,
+                                        color: t.ink.withValues(alpha: t.isDark ? 0.08 : 0.07),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              Directionality(
+                                // See _autoDirection: lines carry their own direction.
+                                textDirection: TextDirection.ltr,
+                                child: q.QuillEditor(
+                                  controller: c.quill,
+                                  focusNode: c.focus,
+                                  scrollController: ScrollController(),
+                                  config: q.QuillEditorConfig(
+                                    placeholder: 'note_body_hint'.tr,
+                                    scrollable: false,
+                                    expands: false,
+                                    padding: EdgeInsets.zero,
+                                    autoFocus: false,
+                                    customStyles: _styles(context, fontSize),
+                                  ),
+                                ),
                               ),
+                            ],
+                          ),
+                          // Tapping empty writing space continues the text.
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: c.focusEnd,
+                            child: SizedBox(
+                              height: 220,
+                              child: settings.notebookLines.value
+                                  ? CustomPaint(
+                                      painter: NotebookLinesPainter(
+                                        spacing: fontSize * 1.6,
+                                        color: t.ink.withValues(alpha: t.isDark ? 0.08 : 0.07),
+                                      ),
+                                    )
+                                  : null,
                             ),
                           ),
                           const SizedBox(height: Gap.xl),
-                          if (n != null)
-                            AttachmentStrip(
-                              owner: AttachmentOwner.note,
-                              ownerId: n.id,
-                            ),
+                          if (n != null) AttachmentStrip(owner: AttachmentOwner.note, ownerId: n.id),
                         ],
                       ),
                     ),
@@ -347,17 +384,16 @@ class NoteEditorView extends StatelessWidget {
     );
   }
 
-  q.DefaultStyles _styles(BuildContext context) {
+  q.DefaultStyles _styles(BuildContext context, double fontSize) {
     final t = context.tokens;
-    final base = context.text.bodyLarge!.copyWith(height: 1.6, color: t.ink);
-    q.DefaultTextBlockStyle block(TextStyle s, double top) =>
-        q.DefaultTextBlockStyle(
-          s,
-          const q.HorizontalSpacing(0, 0),
-          q.VerticalSpacing(top, 4),
-          const q.VerticalSpacing(0, 0),
-          null,
-        );
+    final base = context.text.bodyLarge!.copyWith(height: 1.6, color: t.ink, fontSize: fontSize);
+    q.DefaultTextBlockStyle block(TextStyle s, double top) => q.DefaultTextBlockStyle(
+      s,
+      const q.HorizontalSpacing(0, 0),
+      q.VerticalSpacing(top, 4),
+      const q.VerticalSpacing(0, 0),
+      null,
+    );
     return q.DefaultStyles(
       paragraph: block(base, 2),
       placeHolder: block(base.copyWith(color: t.inkFaint), 0),
@@ -370,9 +406,7 @@ class NoteEditorView extends StatelessWidget {
         const q.VerticalSpacing(6, 6),
         const q.VerticalSpacing(0, 0),
         BoxDecoration(
-          border: BorderDirectional(
-            start: BorderSide(color: t.accent, width: 3),
-          ),
+          border: BorderDirectional(start: BorderSide(color: t.accent, width: 3)),
         ),
       ),
     );
@@ -395,27 +429,15 @@ class _MetaRow extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
-          n == null
-              ? Fmt.headerDate(DateTime.now())
-              : 'edited_at'.trWith({'time': Fmt.ago(n.updatedAt)}),
+          n == null ? Fmt.headerDate(DateTime.now()) : 'edited_at'.trWith({'time': Fmt.ago(n.updatedAt)}),
           style: context.text.labelSmall,
         ),
-        Text(
-          '· ${'words'.trWith({'count': controller.words.value})}',
-          style: context.text.labelSmall,
-        ),
-        if (folder != null)
-          MetaPill(
-            label: folder.name,
-            color: Color(folder.color),
-            filled: true,
-          ),
+        Text('· ${'words'.trWith({'count': controller.words.value})}', style: context.text.labelSmall),
+        if (folder != null) MetaPill(label: folder.name, color: Color(folder.color), filled: true),
         if (n != null)
           for (final id in n.tagIds)
-            if (org.tag(id) case final tag?)
-              MetaPill(label: '#${tag.name}', color: Color(tag.color)),
-        if (n?.isFavorite ?? false)
-          Icon(Icons.star_rounded, size: 16, color: t.warning),
+            if (org.tag(id) case final tag?) MetaPill(label: '#${tag.name}', color: Color(tag.color)),
+        if (n?.isFavorite ?? false) Icon(Icons.star_rounded, size: 16, color: t.warning),
       ],
     );
   }
@@ -443,14 +465,9 @@ class _EditorToolbar extends StatelessWidget {
           builder: (context, _) {
             final attrs = quill.getSelectionStyle().attributes;
             bool on(q.Attribute a) => attrs[a.key]?.value == a.value;
-            void toggle(q.Attribute a) =>
-                quill.formatSelection(on(a) ? q.Attribute.clone(a, null) : a);
-            Widget btn(IconData icon, String tip, q.Attribute a) => _ToolBtn(
-              icon: icon,
-              tooltip: tip.tr,
-              active: on(a),
-              onTap: () => toggle(a),
-            );
+            void toggle(q.Attribute a) => quill.formatSelection(on(a) ? q.Attribute.clone(a, null) : a);
+            Widget btn(IconData icon, String tip, q.Attribute a) =>
+                _ToolBtn(icon: icon, tooltip: tip.tr, active: on(a), onTap: () => toggle(a));
             return SizedBox(
               height: 52,
               child: ListView(
@@ -462,69 +479,35 @@ class _EditorToolbar extends StatelessWidget {
                     tooltip: 'ai_tools'.tr,
                     accent: true,
                     onTap: () async {
-                      await controller.save();
-                      final n = controller.note.value;
-                      if (n != null) NoteAiTools.sheet(n);
+                      final n = await controller.ensureNote();
+                      NoteAiTools.sheet(n, quill: controller.quill);
                     },
                   ),
                   _ToolBtn(
                     icon: Icons.attach_file_rounded,
                     tooltip: 'attach_file'.tr,
                     onTap: () async {
-                      controller._dirty = true;
-                      await controller.save();
-                      final n = controller.note.value;
-                      if (n != null)
-                        await AttachmentStrip.pickAndAttach(
-                          AttachmentOwner.note,
-                          n.id,
-                        );
+                      final n = await controller.ensureNote();
+                      await AttachmentStrip.pickAndAttach(AttachmentOwner.note, n.id);
                     },
+                  ),
+                  _ToolBtn(
+                    icon: Icons.format_size_rounded,
+                    tooltip: 'note_text_size'.tr,
+                    onTap: () => _FontSizeSheet.show(controller),
                   ),
                   const _Divider(),
                   btn(Icons.title_rounded, 'heading', q.Attribute.h2),
                   btn(Icons.format_bold_rounded, 'bold', q.Attribute.bold),
-                  btn(
-                    Icons.format_italic_rounded,
-                    'italic',
-                    q.Attribute.italic,
-                  ),
-                  btn(
-                    Icons.checklist_rounded,
-                    'checklist',
-                    q.Attribute.unchecked,
-                  ),
-                  btn(
-                    Icons.format_list_bulleted_rounded,
-                    'bullets',
-                    q.Attribute.ul,
-                  ),
-                  btn(
-                    Icons.format_list_numbered_rounded,
-                    'numbered',
-                    q.Attribute.ol,
-                  ),
-                  btn(
-                    Icons.format_quote_rounded,
-                    'quote',
-                    q.Attribute.blockQuote,
-                  ),
-                  btn(
-                    Icons.format_textdirection_r_to_l_rounded,
-                    'text_direction',
-                    q.Attribute.rtl,
-                  ),
+                  btn(Icons.format_italic_rounded, 'italic', q.Attribute.italic),
+                  btn(Icons.checklist_rounded, 'checklist', q.Attribute.unchecked),
+                  btn(Icons.format_list_bulleted_rounded, 'bullets', q.Attribute.ul),
+                  btn(Icons.format_list_numbered_rounded, 'numbered', q.Attribute.ol),
+                  btn(Icons.format_quote_rounded, 'quote', q.Attribute.blockQuote),
+                  btn(Icons.format_textdirection_r_to_l_rounded, 'text_direction', q.Attribute.rtl),
                   const _Divider(),
-                  _ToolBtn(
-                    icon: Icons.undo_rounded,
-                    tooltip: 'undo'.tr,
-                    onTap: quill.hasUndo ? quill.undo : null,
-                  ),
-                  _ToolBtn(
-                    icon: Icons.redo_rounded,
-                    tooltip: 'redo'.tr,
-                    onTap: quill.hasRedo ? quill.redo : null,
-                  ),
+                  _ToolBtn(icon: Icons.undo_rounded, tooltip: 'undo'.tr, onTap: quill.hasUndo ? quill.undo : null),
+                  _ToolBtn(icon: Icons.redo_rounded, tooltip: 'redo'.tr, onTap: quill.hasRedo ? quill.redo : null),
                 ],
               ),
             );
@@ -564,13 +547,7 @@ class _ToolBtn extends StatelessWidget {
             message: tooltip,
             child: SizedBox(
               width: 44,
-              child: Icon(
-                icon,
-                size: 22,
-                color: onTap == null
-                    ? t.line
-                    : (active || accent ? t.accent : t.inkSoft),
-              ),
+              child: Icon(icon, size: 22, color: onTap == null ? t.line : (active || accent ? t.accent : t.inkSoft)),
             ),
           ),
         ),
@@ -586,4 +563,67 @@ class _Divider extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
     child: VerticalDivider(width: 1, color: context.tokens.line),
   );
+}
+
+/// Subtle ruled lines behind the note text (optional, Settings → Writing).
+class NotebookLinesPainter extends CustomPainter {
+  NotebookLinesPainter({required this.spacing, required this.color});
+  final double spacing;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    // First rule sits near the baseline of the first text line.
+    for (double y = spacing * 0.92; y < size.height; y += spacing) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(NotebookLinesPainter o) => o.spacing != spacing || o.color != color;
+}
+
+/// Per-note text size (independent from the app display size).
+abstract final class _FontSizeSheet {
+  static Future<void> show(NoteEditorController c) {
+    final settings = Get.find<SettingsService>();
+    final size = (c.note.value?.fontSize ?? settings.editorFontSize.value).obs;
+    return Dialogs.sheet(
+      Builder(
+        builder: (context) => Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.xl),
+          child: Obx(
+            () => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('note_text_size'.tr, style: context.text.titleLarge),
+                const SizedBox(height: Gap.md),
+                Text('Aa · أب', style: context.text.bodyLarge?.copyWith(fontSize: size.value)),
+                Slider(
+                  value: size.value,
+                  min: 12,
+                  max: 30,
+                  divisions: 18,
+                  label: '${size.value.round()}',
+                  onChanged: (v) => size.value = v,
+                  onChangeEnd: c.setFontSize,
+                ),
+                TextButton(
+                  onPressed: () {
+                    size.value = settings.editorFontSize.value;
+                    c.setFontSize(null);
+                  },
+                  child: Text('use_default_size'.tr),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

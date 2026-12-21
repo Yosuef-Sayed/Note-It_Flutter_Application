@@ -1,48 +1,51 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../core/services/settings_service.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/paper.dart';
 import '../../routes/app_routes.dart';
+import '../synchronization/sync_service.dart';
 import 'brand_mark.dart';
+import 'product_tour.dart';
 
-/// Three calm pages, a language switch, and no forced account.
+/// Three short screens: language → appearance (with live preview) →
+/// account (always optional). Every choice applies immediately; the whole
+/// flow can be skipped.
 class OnboardingView extends StatefulWidget {
   const OnboardingView({super.key});
   @override
   State<OnboardingView> createState() => _OnboardingViewState();
 }
 
-class _OnboardingViewState extends State<OnboardingView> with SingleTickerProviderStateMixin {
+class _OnboardingViewState extends State<OnboardingView> {
   final _pager = PageController();
-  late final _anim = AnimationController(vsync: this, duration: const Duration(seconds: 8))..repeat();
   int _page = 0;
+  SettingsService get _s => Get.find<SettingsService>();
 
   @override
   void dispose() {
     _pager.dispose();
-    _anim.dispose();
     super.dispose();
   }
 
-  Future<void> _finish() async {
-    await Get.find<SettingsService>().completeOnboarding();
+  Future<void> _finish({bool tour = true, String? thenRoute}) async {
+    await _s.completeOnboarding();
     await Get.offAllNamed(Routes.home);
+    if (thenRoute != null) {
+      await Get.toNamed(thenRoute);
+    } else if (tour && !_s.tourDone.value) {
+      ProductTour.start();
+    }
   }
+
+  void _next() => _pager.nextPage(duration: Motion.slow, curve: Motion.stroke);
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final settings = Get.find<SettingsService>();
-    final pages = [
-      ('onb_1_title'.tr, 'onb_1_body'.tr, _Scene.notes),
-      ('onb_2_title'.tr, 'onb_2_body'.tr, _Scene.voice),
-      ('onb_3_title'.tr, 'onb_3_body'.tr, _Scene.privacy),
-    ];
     return Scaffold(
       body: DotGrid(
         child: SafeArea(
@@ -54,56 +57,32 @@ class _OnboardingViewState extends State<OnboardingView> with SingleTickerProvid
                   children: [
                     const BrandMark(size: 34),
                     const SizedBox(width: Gap.sm),
-                    Text('app_name'.tr, textDirection: TextDirection.ltr, style: context.text.titleLarge?.copyWith(fontFamily: kDisplayFont)),
-                    const Spacer(),
-                    Obx(
-                      () => TextButton.icon(
-                        onPressed: () =>
-                            settings.setLocale(settings.effectiveLocale.languageCode == 'ar' ? 'en' : 'ar'),
-                        icon: const Icon(Icons.translate_rounded, size: 18),
-                        label: Text(settings.effectiveLocale.languageCode == 'ar' ? 'English' : 'العربية'),
-                      ),
+                    Text(
+                      'app_name'.tr,
+                      textDirection: TextDirection.ltr,
+                      style: context.text.titleLarge?.copyWith(fontFamily: kDisplayFont),
                     ),
+                    const Spacer(),
+                    TextButton(onPressed: () => _finish(tour: false), child: Text('skip'.tr)),
                   ],
                 ),
               ),
               Expanded(
-                child: PageView.builder(
+                child: PageView(
                   controller: _pager,
-                  itemCount: pages.length,
                   onPageChanged: (i) => setState(() => _page = i),
-                  itemBuilder: (_, i) => Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Gap.xxl),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: SizedBox(
-                            height: 280,
-                            child: AnimatedBuilder(
-                              animation: _anim,
-                              builder: (_, _) => CustomPaint(
-                                size: const Size(280, 280),
-                                painter: _ScenePainter(scene: pages[i].$3, t: _anim.value, tokens: t),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: Gap.xxxl),
-                        HighlightTitle(pages[i].$1, style: context.text.displaySmall),
-                        const SizedBox(height: Gap.lg),
-                        Text(pages[i].$2, style: context.text.bodyLarge?.copyWith(color: t.inkSoft, height: 1.6)),
-                      ],
-                    ),
-                  ),
+                  children: [
+                    _LanguagePage(onPicked: _next),
+                    const _AppearancePage(),
+                    _AccountPage(onFinish: _finish),
+                  ],
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.xxl, 0, Gap.xxl, Gap.xl),
                 child: Row(
                   children: [
-                    for (var i = 0; i < pages.length; i++)
+                    for (var i = 0; i < 3; i++)
                       AnimatedContainer(
                         duration: Motion.medium,
                         curve: Motion.stroke,
@@ -116,14 +95,7 @@ class _OnboardingViewState extends State<OnboardingView> with SingleTickerProvid
                         ),
                       ),
                     const Spacer(),
-                    if (_page < pages.length - 1) TextButton(onPressed: _finish, child: Text('skip'.tr)),
-                    const SizedBox(width: Gap.sm),
-                    FilledButton(
-                      onPressed: () => _page == pages.length - 1
-                          ? _finish()
-                          : _pager.nextPage(duration: Motion.slow, curve: Motion.stroke),
-                      child: Text(_page == pages.length - 1 ? 'onb_get_started'.tr : 'next'.tr),
-                    ),
+                    if (_page < 2) FilledButton(onPressed: _next, child: Text('next'.tr)),
                   ],
                 ),
               ),
@@ -135,140 +107,275 @@ class _OnboardingViewState extends State<OnboardingView> with SingleTickerProvid
   }
 }
 
-enum _Scene { notes, voice, privacy }
-
-/// Hand-built vector scenes (no bitmap assets) that animate gently.
-class _ScenePainter extends CustomPainter {
-  _ScenePainter({required this.scene, required this.t, required this.tokens});
-  final _Scene scene;
-  final double t;
-  final NoteItTokens tokens;
-
+class _Page extends StatelessWidget {
+  const _Page({required this.title, required this.body, required this.child});
+  final String title;
+  final String body;
+  final Widget child;
   @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final ink = Paint()
-      ..color = tokens.ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final paper = Paint()..color = tokens.raised;
-    final accent = Paint()..color = tokens.accent;
-    final soft = Paint()..color = tokens.accentSoft;
-    final wave = math.sin(t * math.pi * 2);
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.symmetric(horizontal: Gap.xxl, vertical: Gap.xl),
+    children: [
+      HighlightTitle(title, style: context.text.displaySmall),
+      const SizedBox(height: Gap.md),
+      Text(body, style: context.text.bodyLarge?.copyWith(color: context.tokens.inkSoft, height: 1.55)),
+      const SizedBox(height: Gap.xxl),
+      child,
+    ],
+  );
+}
 
-    canvas.drawCircle(c, size.width * 0.44, soft);
-    switch (scene) {
-      case _Scene.notes:
-        for (var i = 2; i >= 0; i--) {
-          canvas.save();
-          canvas.translate(c.dx, c.dy);
-          canvas.rotate((i - 1) * 0.16 + wave * 0.02 * (i + 1));
-          final r = RRect.fromRectAndRadius(
-            Rect.fromCenter(center: Offset(0, i * 6.0), width: 140, height: 170),
-            const Radius.circular(18),
-          );
-          canvas.drawRRect(r, paper);
-          canvas.drawRRect(r, ink);
-          canvas.restore();
-        }
-        final lines = [(-40.0, 70.0), (-14.0, 90.0), (12.0, 60.0), (38.0, 80.0)];
-        for (final (y, w) in lines) {
-          canvas.drawLine(
-            Offset(c.dx - 50, c.dy + y),
-            Offset(c.dx - 50 + w * (0.85 + 0.15 * wave), c.dy + y),
-            ink..color = tokens.inkFaint,
-          );
-        }
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(c.dx - 54, c.dy - 50, 76, 14), const Radius.circular(4)),
-          Paint()..color = tokens.highlighter,
-        );
-      case _Scene.voice:
-        final pulse = (t * 3) % 1;
-        for (var k = 0; k < 3; k++) {
-          final p = (pulse + k / 3) % 1;
-          canvas.drawCircle(
-            c,
-            50 + p * 80,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 3
-              ..color = tokens.accent.withValues(alpha: (1 - p) * 0.6),
-          );
-        }
-        canvas.drawCircle(c, 50, accent);
-        final mic = Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 5
-          ..strokeCap = StrokeCap.round;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: c.translate(0, -6), width: 22, height: 36),
-            const Radius.circular(11),
-          ),
-          mic,
-        );
-        canvas.drawArc(
-          Rect.fromCenter(center: c.translate(0, -2), width: 38, height: 40),
-          0.2,
-          math.pi - 0.4,
-          false,
-          mic,
-        );
-        canvas.drawLine(c.translate(0, 18), c.translate(0, 26), mic);
-        // Little cards flying out = separated items.
-        for (var k = 0; k < 3; k++) {
-          final a = -math.pi / 2 + (k - 1) * 0.9 + wave * 0.05;
-          final d = 105.0 + 6 * math.sin(t * math.pi * 2 + k);
-          final o = c + Offset(math.cos(a) * d, math.sin(a) * d);
-          final r = RRect.fromRectAndRadius(
-            Rect.fromCenter(center: o, width: 54, height: 34),
-            const Radius.circular(8),
-          );
-          canvas.drawRRect(r, paper);
-          canvas.drawRRect(r, ink..color = tokens.ink);
-          canvas.drawCircle(o.translate(-14, 0), 5, k == 2 ? (Paint()..color = tokens.warning) : accent);
-          canvas.drawLine(o.translate(-4, 0), o.translate(16, 0), ink..color = tokens.inkFaint);
-        }
-      case _Scene.privacy:
-        final phone = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: c, width: 120, height: 200),
-          const Radius.circular(24),
-        );
-        canvas.drawRRect(phone, paper);
-        canvas.drawRRect(phone, ink..color = tokens.ink);
-        final shield = Path()
-          ..moveTo(c.dx, c.dy - 46)
-          ..quadraticBezierTo(c.dx + 36, c.dy - 36, c.dx + 38, c.dy - 30)
-          ..quadraticBezierTo(c.dx + 38, c.dy + 30, c.dx, c.dy + 50)
-          ..quadraticBezierTo(c.dx - 38, c.dy + 30, c.dx - 38, c.dy - 30)
-          ..quadraticBezierTo(c.dx - 36, c.dy - 36, c.dx, c.dy - 46)
-          ..close();
-        canvas.drawPath(shield, accent);
-        final check = Path()
-          ..moveTo(c.dx - 14, c.dy + 2)
-          ..lineTo(c.dx - 3, c.dy + 13)
-          ..lineTo(c.dx + 17, c.dy - 9);
-        canvas.drawPath(
-          check,
-          Paint()
-            ..color = Colors.white
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 6
-            ..strokeCap = StrokeCap.round
-            ..strokeJoin = StrokeJoin.round,
-        );
-        final orbit = t * math.pi * 2;
-        for (var k = 0; k < 3; k++) {
-          final a = orbit + k * math.pi * 2 / 3;
-          canvas.drawCircle(c + Offset(math.cos(a) * 112, math.sin(a) * 112), 6, Paint()..color = tokens.inkFaint);
-        }
-    }
+class _BigChoice extends StatelessWidget {
+  const _BigChoice({required this.selected, required this.onTap, required this.child});
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Pressable(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: Motion.medium,
+        curve: Motion.stroke,
+        padding: const EdgeInsets.all(Gap.lg),
+        decoration: BoxDecoration(
+          color: selected ? t.accentSoft : t.raised,
+          borderRadius: BorderRadius.circular(Radii.xl),
+          border: Border.all(color: selected ? t.accent : t.line, width: selected ? 2 : 1),
+          boxShadow: t.softShadow,
+        ),
+        child: child,
+      ),
+    );
   }
+}
+
+class _LanguagePage extends StatelessWidget {
+  const _LanguagePage({required this.onPicked});
+  final VoidCallback onPicked;
+  @override
+  Widget build(BuildContext context) {
+    final s = Get.find<SettingsService>();
+    return _Page(
+      title: 'onb_lang_title'.tr,
+      body: 'onb_lang_body'.tr,
+      child: Obx(() {
+        final code = s.effectiveLocale.languageCode;
+        Widget card(String c, String label, String sample) => Padding(
+          padding: const EdgeInsets.only(bottom: Gap.md),
+          child: _BigChoice(
+            selected: code == c && s.localeCode.value != null,
+            onTap: () async {
+              await s.setLocale(c);
+              onPicked();
+            },
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: context.tokens.sunken,
+                  child: Text(c == 'ar' ? 'ع' : 'Aa', style: context.text.titleMedium),
+                ),
+                const SizedBox(width: Gap.lg),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: context.text.titleLarge),
+                      Text(sample, style: context.text.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        return Column(
+          children: [
+            card('en', 'English', 'Left-to-right layout'),
+            card('ar', 'العربية', 'واجهة من اليمين إلى اليسار'),
+          ],
+        );
+      }),
+    );
+  }
+}
+
+class _AppearancePage extends StatelessWidget {
+  const _AppearancePage();
+  @override
+  Widget build(BuildContext context) {
+    final s = Get.find<SettingsService>();
+    return _Page(
+      title: 'onb_look_title'.tr,
+      body: 'onb_look_body'.tr,
+      child: Obx(() {
+        final accent = s.accent.value;
+        Widget mode(ThemeMode m, String label, IconData icon, Brightness preview) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
+            child: _BigChoice(
+              selected: s.themeMode.value == m,
+              onTap: () => s.setThemeMode(m),
+              child: Column(
+                children: [
+                  _MiniPhone(brightness: preview, accent: accent, split: m == ThemeMode.system),
+                  const SizedBox(height: Gap.sm),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 16),
+                      const SizedBox(width: 4),
+                      Flexible(child: Text(label, style: context.text.labelLarge, overflow: TextOverflow.ellipsis)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                mode(ThemeMode.system, 'theme_system'.tr, Icons.brightness_auto_outlined, Brightness.light),
+                mode(ThemeMode.light, 'theme_light'.tr, Icons.light_mode_outlined, Brightness.light),
+                mode(ThemeMode.dark, 'theme_dark'.tr, Icons.dark_mode_outlined, Brightness.dark),
+              ],
+            ),
+            const SizedBox(height: Gap.xl),
+            Text('accent_color'.tr, style: context.text.labelMedium),
+            const SizedBox(height: Gap.sm),
+            Wrap(
+              spacing: Gap.md,
+              runSpacing: Gap.sm,
+              children: [
+                for (final a in AccentOption.values)
+                  GestureDetector(
+                    onTap: () => s.setAccent(a),
+                    child: AnimatedContainer(
+                      duration: Motion.fast,
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: context.tokens.isDark ? a.dark : a.light,
+                        border: Border.all(color: accent == a ? context.tokens.ink : Colors.transparent, width: 3),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        );
+      }),
+    );
+  }
+}
+
+/// A tiny painted preview of the app in a given theme.
+class _MiniPhone extends StatelessWidget {
+  const _MiniPhone({required this.brightness, required this.accent, this.split = false});
+  final Brightness brightness;
+  final AccentOption accent;
+  final bool split;
 
   @override
-  bool shouldRepaint(_ScenePainter o) => o.t != t || o.scene != scene || o.tokens != tokens;
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 0.62,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(Radii.md),
+      child: split
+          ? Row(
+              children: [
+                Expanded(child: _screen(Brightness.light)),
+                Expanded(child: _screen(Brightness.dark)),
+              ],
+            )
+          : _screen(brightness),
+    ),
+  );
+
+  Widget _screen(Brightness b) {
+    final dark = b == Brightness.dark;
+    final bg = dark ? AppColors.night : AppColors.paper;
+    final card = dark ? AppColors.nightRaised : AppColors.paperRaised;
+    final ink = dark ? AppColors.moon : AppColors.ink;
+    final a = dark ? accent.dark : accent.light;
+    return Container(
+      color: bg,
+      padding: const EdgeInsets.all(6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(width: 34, height: 6, decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(3))),
+          const SizedBox(height: 3),
+          Container(width: 26, height: 4, color: a.withValues(alpha: 0.4)),
+          const SizedBox(height: 6),
+          for (var i = 0; i < 3; i++)
+            Container(
+              height: 14,
+              margin: const EdgeInsets.only(bottom: 4),
+              decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(4)),
+            ),
+          const Spacer(),
+          Center(
+            child: Container(width: 16, height: 16, decoration: BoxDecoration(color: a, shape: BoxShape.circle)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountPage extends StatelessWidget {
+  const _AccountPage({required this.onFinish});
+  final Future<void> Function({bool tour, String? thenRoute}) onFinish;
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final sync = Get.find<SyncService>();
+    return _Page(
+      title: 'onb_account_title'.tr,
+      body: 'onb_account_body'.tr,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(Gap.lg),
+            decoration: BoxDecoration(color: t.sunken, borderRadius: BorderRadius.circular(Radii.lg)),
+            child: Row(
+              children: [
+                Icon(Icons.lock_outline_rounded, color: t.accent),
+                const SizedBox(width: Gap.md),
+                Expanded(child: Text('onb_account_privacy'.tr, style: context.text.bodySmall)),
+              ],
+            ),
+          ),
+          const SizedBox(height: Gap.xl),
+          FilledButton.icon(
+            onPressed: () => onFinish(),
+            icon: const Icon(Icons.arrow_forward_rounded),
+            label: Text('onb_continue_local'.tr),
+          ),
+          const SizedBox(height: Gap.md),
+          if (sync.configured) ...[
+            OutlinedButton(
+              onPressed: () => onFinish(tour: false, thenRoute: Routes.account),
+              child: Text('sign_in'.tr),
+            ),
+            const SizedBox(height: Gap.sm),
+            TextButton(
+              onPressed: () => onFinish(tour: false, thenRoute: Routes.account),
+              child: Text('sign_up'.tr),
+            ),
+          ],
+          const SizedBox(height: Gap.sm),
+          Text('onb_account_later'.tr, style: context.text.bodySmall, textAlign: TextAlign.center),
+        ],
+      ),
+    );
+  }
 }

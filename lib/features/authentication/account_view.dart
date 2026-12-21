@@ -22,16 +22,8 @@ class AccountView extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text('account_sync'.tr)),
       body: !sync.configured
-          ? EmptyState(
-              illustration: Illustration.sync,
-              title: 'sync_title'.tr,
-              body: 'sync_not_configured'.tr,
-            )
-          : Obx(
-              () => sync.userEmail.value == null
-                  ? const _AuthForm()
-                  : const _SyncPanel(),
-            ),
+          ? EmptyState(illustration: Illustration.sync, title: 'sync_title'.tr, body: 'sync_not_configured'.tr)
+          : Obx(() => sync.userEmail.value == null ? const _AuthForm() : const _SyncPanel()),
     );
   }
 }
@@ -61,12 +53,7 @@ class _SyncPanel extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      st == SyncStatus.syncing
-                          ? Icons.sync_rounded
-                          : Icons.cloud_done_outlined,
-                      color: color,
-                    ),
+                    Icon(st == SyncStatus.syncing ? Icons.sync_rounded : Icons.cloud_done_outlined, color: color),
                     const SizedBox(width: Gap.md),
                     Expanded(
                       child: Text(
@@ -80,10 +67,7 @@ class _SyncPanel extends StatelessWidget {
                 const SizedBox(height: Gap.sm),
                 Text(sync.statusLabel, style: context.text.bodySmall),
                 if (sync.pending.value > 0)
-                  Text(
-                    'sync_pending'.trWith({'count': sync.pending.value}),
-                    style: context.text.bodySmall,
-                  ),
+                  Text('sync_pending'.trWith({'count': sync.pending.value}), style: context.text.bodySmall),
                 const SizedBox(height: Gap.md),
                 FilledButton.tonalIcon(
                   onPressed: st == SyncStatus.syncing ? null : sync.syncNow,
@@ -114,11 +98,7 @@ class _SyncPanel extends StatelessWidget {
           const SizedBox(height: Gap.xl),
           OutlinedButton.icon(
             onPressed: () async {
-              if (await Dialogs.confirm(
-                title: 'sign_out'.tr,
-                message: 'sign_out_confirm'.tr,
-              ))
-                await sync.signOut();
+              if (await Dialogs.confirm(title: 'sign_out'.tr, message: 'sign_out_confirm'.tr)) await sync.signOut();
             },
             icon: const Icon(Icons.logout_rounded),
             label: Text('sign_out'.tr),
@@ -201,54 +181,34 @@ class _AuthFormState extends State<_AuthForm> {
         children: [
           const Center(child: IllustrationView(Illustration.sync, size: 130)),
           const SizedBox(height: Gap.lg),
-          Text(
-            _signUp ? 'sign_up'.tr : 'sign_in'.tr,
-            style: context.text.headlineMedium,
-            textAlign: TextAlign.center,
-          ),
+          Text(_signUp ? 'sign_up'.tr : 'sign_in'.tr, style: context.text.headlineMedium, textAlign: TextAlign.center),
           const SizedBox(height: Gap.sm),
-          Text(
-            'account_optional'.tr,
-            style: context.text.bodySmall,
-            textAlign: TextAlign.center,
-          ),
+          Text('account_optional'.tr, style: context.text.bodySmall, textAlign: TextAlign.center),
           const SizedBox(height: Gap.xxl),
           TextFormField(
             controller: _email,
             keyboardType: TextInputType.emailAddress,
             autofillHints: const [AutofillHints.email],
             textDirection: TextDirection.ltr,
-            decoration: InputDecoration(
-              labelText: 'email'.tr,
-              prefixIcon: const Icon(Icons.alternate_email_rounded),
-            ),
+            decoration: InputDecoration(labelText: 'email'.tr, prefixIcon: const Icon(Icons.alternate_email_rounded)),
             validator: (v) =>
-                RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v?.trim() ?? '')
-                ? null
-                : 'invalid_email'.tr,
+                RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v?.trim() ?? '') ? null : 'invalid_email'.tr,
           ),
           const SizedBox(height: Gap.md),
           TextFormField(
             controller: _password,
             obscureText: _obscure,
-            autofillHints: [
-              _signUp ? AutofillHints.newPassword : AutofillHints.password,
-            ],
+            autofillHints: [_signUp ? AutofillHints.newPassword : AutofillHints.password],
             textDirection: TextDirection.ltr,
             decoration: InputDecoration(
               labelText: 'password'.tr,
               prefixIcon: const Icon(Icons.lock_outline_rounded),
               suffixIcon: IconButton(
-                icon: Icon(
-                  _obscure
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                ),
+                icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                 onPressed: () => setState(() => _obscure = !_obscure),
               ),
             ),
-            validator: (v) =>
-                (v ?? '').length >= 8 ? null : 'password_short'.tr,
+            validator: (v) => (v ?? '').length >= 8 ? null : 'password_short'.tr,
           ),
           if (_signUp) ...[
             const SizedBox(height: Gap.md),
@@ -260,26 +220,20 @@ class _AuthFormState extends State<_AuthForm> {
                 labelText: 'password_confirm'.tr,
                 prefixIcon: const Icon(Icons.lock_outline_rounded),
               ),
-              validator: (v) =>
-                  v == _password.text ? null : 'passwords_mismatch'.tr,
+              validator: (v) => v == _password.text ? null : 'passwords_mismatch'.tr,
             ),
           ],
           const SizedBox(height: Gap.xl),
           FilledButton(
             onPressed: _busy ? null : _submit,
             child: _busy
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                 : Text(_signUp ? 'sign_up'.tr : 'sign_in'.tr),
           ),
           if (!_signUp)
             TextButton(
               onPressed: () async {
-                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                    .hasMatch(_email.text.trim())) {
+                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim())) {
                   Toast.show('invalid_email'.tr);
                   return;
                 }
@@ -292,10 +246,7 @@ class _AuthFormState extends State<_AuthForm> {
             ),
           TextButton(
             onPressed: () => setState(() => _signUp = !_signUp),
-            child: Text(
-              _signUp ? 'have_account'.tr : 'no_account'.tr,
-              style: TextStyle(color: t.accent),
-            ),
+            child: Text(_signUp ? 'have_account'.tr : 'no_account'.tr, style: TextStyle(color: t.accent)),
           ),
         ],
       ),
@@ -338,9 +289,7 @@ class _EmailPrefsState extends State<_EmailPrefs> {
       await Get.find<SyncService>().setEmailPrefs(
         daily: _daily,
         overdue: _overdue,
-        timezone: await FlutterTimezone.getLocalTimezone().then(
-          (t) => t.identifier,
-        ),
+        timezone: await FlutterTimezone.getLocalTimezone().then((t) => t.identifier),
         dailyMinute: settings.dailySummaryMinute.value,
       );
     } catch (_) {

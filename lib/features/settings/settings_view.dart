@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/localization/app_translations.dart';
 import '../../core/services/settings_service.dart';
@@ -9,12 +10,17 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/paper.dart';
+import '../../core/widgets/pickers.dart';
 import '../../routes/app_routes.dart';
 import '../model_management/model_catalog.dart';
 import '../model_management/model_manager.dart';
 import '../notifications/notification_service.dart';
+import '../notifications/permission_card.dart';
+import '../onboarding/product_tour.dart';
 import '../synchronization/sync_service.dart';
 import '../tasks/widgets/task_pickers.dart';
+
+const kSupportEmail = 'yousef.sayed.hafeez@gmail.com';
 
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key});
@@ -31,33 +37,20 @@ class SettingsView extends StatelessWidget {
         () => ListView(
           padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
           children: [
-            _AccountCard(),
+            const _AccountCard(),
             _Group(
               title: 'appearance'.tr,
               children: [
                 Padding(
                   padding: const EdgeInsets.all(Gap.lg),
-                  child: SegmentedButton<ThemeMode>(
-                    segments: [
-                      ButtonSegment(
-                        value: ThemeMode.system,
-                        label: Text('theme_system'.tr),
-                        icon: const Icon(Icons.brightness_auto_outlined),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.light,
-                        label: Text('theme_light'.tr),
-                        icon: const Icon(Icons.light_mode_outlined),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.dark,
-                        label: Text('theme_dark'.tr),
-                        icon: const Icon(Icons.dark_mode_outlined),
-                      ),
+                  child: InkSegmented<ThemeMode>(
+                    value: s.themeMode.value,
+                    onChanged: s.setThemeMode,
+                    options: [
+                      Option(ThemeMode.system, 'theme_system'.tr, icon: Icons.brightness_auto_outlined),
+                      Option(ThemeMode.light, 'theme_light'.tr, icon: Icons.light_mode_outlined),
+                      Option(ThemeMode.dark, 'theme_dark'.tr, icon: Icons.dark_mode_outlined),
                     ],
-                    selected: {s.themeMode.value},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (v) => s.setThemeMode(v.first),
                   ),
                 ),
                 Padding(
@@ -67,8 +60,9 @@ class SettingsView extends StatelessWidget {
                     children: [
                       Text('accent_color'.tr, style: context.text.labelMedium),
                       const SizedBox(height: Gap.sm),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        spacing: Gap.md,
+                        runSpacing: Gap.sm,
                         children: [
                           for (final a in AccentOption.values)
                             Semantics(
@@ -82,8 +76,8 @@ class SettingsView extends StatelessWidget {
                                 },
                                 child: AnimatedContainer(
                                   duration: Motion.fast,
-                                  width: 42,
-                                  height: 42,
+                                  width: 40,
+                                  height: 40,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: t.isDark ? a.dark : a.light,
@@ -92,9 +86,7 @@ class SettingsView extends StatelessWidget {
                                       width: 3,
                                     ),
                                   ),
-                                  child: s.accent.value == a
-                                      ? const Icon(Icons.check_rounded, color: Colors.white)
-                                      : null,
+                                  child: s.accent.value == a ? const Icon(Icons.check_rounded, color: Colors.white) : null,
                                 ),
                               ),
                             ),
@@ -103,52 +95,87 @@ class SettingsView extends StatelessWidget {
                     ],
                   ),
                 ),
+                _SliderTile(
+                  icon: Icons.format_size_rounded,
+                  title: 'display_size'.tr,
+                  value: s.appScale.value,
+                  min: 0.85,
+                  max: 1.3,
+                  divisions: 9,
+                  label: '${(s.appScale.value * 100).round()}%',
+                  onChanged: s.setAppScale,
+                ),
                 SwitchListTile(title: Text('grid_notes'.tr), value: s.notesGrid.value, onChanged: s.setNotesGrid),
-                SwitchListTile(title: Text('haptics'.tr), value: s.haptics.value, onChanged: s.setHaptics),
+                SwitchListTile(
+                  title: Text('reduce_motion'.tr),
+                  subtitle: Text('reduce_motion_desc'.tr),
+                  value: s.reduceMotion.value,
+                  onChanged: s.setReduceMotion,
+                ),
+              ],
+            ),
+            _Group(
+              title: 'writing'.tr,
+              children: [
+                _SliderTile(
+                  icon: Icons.text_fields_rounded,
+                  title: 'editor_font_size'.tr,
+                  value: s.editorFontSize.value,
+                  min: 12,
+                  max: 30,
+                  divisions: 18,
+                  label: '${s.editorFontSize.value.round()}',
+                  onChanged: s.setEditorFontSize,
+                ),
+                _SliderTile(
+                  icon: Icons.code_rounded,
+                  title: 'code_font_size'.tr,
+                  value: s.codeFontSize.value,
+                  min: 10,
+                  max: 26,
+                  divisions: 16,
+                  label: '${s.codeFontSize.value.round()}',
+                  onChanged: s.setCodeFontSize,
+                ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.notes_rounded),
+                  title: Text('notebook_lines'.tr),
+                  subtitle: Text('notebook_lines_desc'.tr),
+                  value: s.notebookLines.value,
+                  onChanged: s.setNotebookLines,
+                ),
               ],
             ),
             _Group(
               title: 'language'.tr,
               children: [
-                for (final (code, label) in [(null, 'language_system'.tr), ('en', 'English'), ('ar', 'العربية')])
-                  RadioListTile<String?>(
-                    value: code,
-                    // ignore: deprecated_member_use
-                    groupValue: s.localeCode.value,
-                    // ignore: deprecated_member_use
-                    onChanged: (v) => s.setLocale(v),
-                    title: Text(label),
-                  ),
-                ListTile(
-                  title: Text('week_starts'.tr),
-                  trailing: DropdownButton<int>(
-                    value: s.weekStart.value,
-                    underline: const SizedBox.shrink(),
-                    onChanged: (v) => s.setWeekStart(v!),
-                    items: [
-                      DropdownMenuItem(value: 6, child: Text('saturday'.tr)),
-                      DropdownMenuItem(value: 7, child: Text('sunday'.tr)),
-                      DropdownMenuItem(value: 1, child: Text('monday'.tr)),
-                    ],
-                  ),
+                ChoiceTile<String?>(
+                  icon: Icons.language_rounded,
+                  title: 'language'.tr,
+                  value: s.localeCode.value,
+                  onChanged: s.setLocale,
+                  options: [
+                    Option(null, 'language_system'.tr),
+                    const Option('en', 'English'),
+                    const Option('ar', 'العربية'),
+                  ],
+                ),
+                ChoiceTile<int>(
+                  icon: Icons.calendar_view_week_rounded,
+                  title: 'week_starts'.tr,
+                  value: s.weekStart.value,
+                  onChanged: s.setWeekStart,
+                  options: [Option(6, 'saturday'.tr), Option(7, 'sunday'.tr), Option(1, 'monday'.tr)],
                 ),
               ],
             ),
             _Group(
               title: 'notifications'.tr,
               children: [
-                if (ns.permissionGranted.value == false)
-                  ListTile(
-                    leading: Icon(Icons.notifications_off_outlined, color: t.warning),
-                    title: Text('notif_denied'.tr),
-                    trailing: TextButton(onPressed: ns.requestPermission, child: Text('continue'.tr)),
-                  ),
-                if (GetPlatform.isAndroid && !ns.exactAlarms.value)
-                  ListTile(
-                    leading: Icon(Icons.alarm_outlined, color: t.warning),
-                    title: Text('exact_alarm_hint'.tr),
-                    trailing: TextButton(onPressed: ns.requestExactAlarms, child: Text('open_settings'.tr)),
-                  ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(Gap.md, Gap.md, Gap.md, 0),
+                  child: PermissionCard(needsExact: true),
+                ),
                 SwitchListTile(
                   title: Text('daily_summary'.tr),
                   subtitle: Text('${'daily_summary_desc'.tr} · ${Fmt.minuteOfDay(s.dailySummaryMinute.value)}'),
@@ -162,7 +189,8 @@ class SettingsView extends StatelessWidget {
                 if (s.dailySummary.value)
                   ListTile(
                     leading: const Icon(Icons.schedule_rounded),
-                    title: Text(Fmt.minuteOfDay(s.dailySummaryMinute.value)),
+                    title: Text('summary_time'.tr),
+                    subtitle: Text(Fmt.minuteOfDay(s.dailySummaryMinute.value)),
                     onTap: () async {
                       final m = await TaskPickers.time(context, initial: s.dailySummaryMinute.value);
                       if (m == null) return;
@@ -170,20 +198,36 @@ class SettingsView extends StatelessWidget {
                       await ns.rescheduleAll();
                     },
                   ),
-                ListTile(
-                  title: Text('default_reminder'.tr),
-                  subtitle: Text(TaskPickers.reminderLabel(s.defaultReminder.value)),
-                  onTap: () async {
-                    final r = await TaskPickers.reminder(s.defaultReminder.value);
-                    if (r != null) await s.setDefaultReminder(r.$1);
-                  },
+                ChoiceTile<int?>(
+                  icon: Icons.notifications_none_rounded,
+                  title: 'default_reminder'.tr,
+                  help: 'default_reminder_help'.tr,
+                  value: s.defaultReminder.value,
+                  onChanged: s.setDefaultReminder,
+                  options: [for (final o in TaskPickers.reminderOptions) Option(o, TaskPickers.reminderLabel(o))],
                 ),
-                ListTile(
-                  leading: const Icon(Icons.alarm_rounded),
-                  title: Text('reminders'.tr),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Get.toNamed(Routes.reminders),
-                ),
+                _nav(Icons.alarm_rounded, 'reminders'.tr, Routes.reminders),
+              ],
+            ),
+            _Group(
+              title: 'feedback'.tr,
+              children: [
+                SwitchListTile(title: Text('haptics'.tr), value: s.haptics.value, onChanged: s.setHaptics),
+                if (s.haptics.value)
+                  ChoiceTile<String>(
+                    icon: Icons.vibration_rounded,
+                    title: 'vibration_strength'.tr,
+                    value: s.vibration.value,
+                    onChanged: (v) {
+                      s.setVibration(v);
+                      Haptics.celebrate();
+                    },
+                    options: [
+                      Option('normal', 'vibration_normal'.tr, subtitle: 'vibration_normal_desc'.tr),
+                      Option('important', 'vibration_important'.tr, subtitle: 'vibration_important_desc'.tr),
+                      Option('off', 'vibration_off'.tr),
+                    ],
+                  ),
               ],
             ),
             _Group(
@@ -201,26 +245,26 @@ class SettingsView extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => Get.toNamed(Routes.models),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.translate_rounded),
-                  title: Text('capture_language'.tr),
-                  trailing: DropdownButton<String>(
-                    value: s.captureLanguage.value,
-                    underline: const SizedBox.shrink(),
-                    onChanged: (v) => s.setCaptureLanguage(v!),
-                    items: [
-                      DropdownMenuItem(value: 'auto', child: Text('lang_auto'.tr)),
-                      DropdownMenuItem(value: 'ar', child: Text('lang_ar'.tr)),
-                      DropdownMenuItem(value: 'en', child: Text('lang_en'.tr)),
-                    ],
-                  ),
+                ChoiceTile<String>(
+                  icon: Icons.translate_rounded,
+                  title: 'capture_language'.tr,
+                  value: s.captureLanguage.value,
+                  onChanged: s.setCaptureLanguage,
+                  options: [
+                    Option('auto', 'lang_auto'.tr),
+                    Option('ar', 'lang_ar'.tr),
+                    Option('en', 'lang_en'.tr),
+                  ],
                 ),
-                ListTile(
-                  leading: const Icon(Icons.graphic_eq_rounded),
-                  title: Text('captures'.tr),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Get.toNamed(Routes.captures),
+                SwitchListTile(
+                  secondary: const Icon(Icons.auto_awesome_rounded),
+                  title: Text('auto_analyze'.tr),
+                  subtitle: Text('auto_analyze_desc'.tr),
+                  value: s.autoAnalyze.value,
+                  onChanged: s.setAutoAnalyze,
                 ),
+                _nav(Icons.spellcheck_rounded, 'glossary'.tr, Routes.glossary),
+                _nav(Icons.graphic_eq_rounded, 'captures'.tr, Routes.captures),
               ],
             ),
             _Group(
@@ -234,13 +278,35 @@ class SettingsView extends StatelessWidget {
               ],
             ),
             _Group(
+              title: 'help'.tr,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.explore_outlined),
+                  title: Text('product_tour'.tr),
+                  subtitle: Text('product_tour_desc'.tr),
+                  onTap: () {
+                    Get.back();
+                    ProductTour.start();
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.mail_outline_rounded),
+                  title: Text('contact_support'.tr),
+                  subtitle: const Text(kSupportEmail, textDirection: TextDirection.ltr),
+                  onTap: () => launchUrl(Uri(scheme: 'mailto', path: kSupportEmail, query: 'subject=Note%20It!')),
+                ),
+              ],
+            ),
+            _Group(
               title: 'about'.tr,
               children: [
                 ListTile(
                   leading: const Icon(Icons.shield_outlined),
                   title: Text('privacy'.tr),
-                  subtitle: Text('privacy_summary'.tr),
-                  isThreeLine: true,
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: Gap.xs),
+                    child: Text('privacy_summary'.tr),
+                  ),
                 ),
                 FutureBuilder<PackageInfo>(
                   future: PackageInfo.fromPlatform(),
@@ -252,12 +318,13 @@ class SettingsView extends StatelessWidget {
                         'v': snap.data == null ? '' : '${snap.data!.version} (${snap.data!.buildNumber})',
                       }),
                     ),
-                    onTap: () => showLicensePage(context: context, applicationName: 'Note It!'),
-                    trailing: TextButton(
-                      onPressed: () => showLicensePage(context: context, applicationName: 'Note It!'),
-                      child: Text('licenses'.tr),
-                    ),
                   ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: Text('licenses'.tr),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showLicensePage(context: context, applicationName: 'Note It!'),
                 ),
               ],
             ),
@@ -275,7 +342,48 @@ class SettingsView extends StatelessWidget {
   );
 }
 
+class _SliderTile extends StatelessWidget {
+  const _SliderTile({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.label,
+    required this.onChanged,
+  });
+  final IconData icon;
+  final String title;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+  final String label;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, color: context.tokens.inkSoft),
+            const SizedBox(width: Gap.lg),
+            Expanded(child: Text(title, style: context.text.bodyLarge)),
+            Text(label, style: context.text.labelLarge?.copyWith(color: context.tokens.accent)),
+          ],
+        ),
+        Slider(value: value.clamp(min, max), min: min, max: max, divisions: divisions, onChanged: onChanged),
+      ],
+    ),
+  );
+}
+
 class _AccountCard extends StatelessWidget {
+  const _AccountCard();
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -299,12 +407,7 @@ class _AccountCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      user ?? 'account_sync'.tr,
-                      style: context.text.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    Text(user ?? 'account_sync'.tr, style: context.text.titleMedium),
                     const SizedBox(height: 2),
                     Text(user == null ? 'account_optional'.tr : sync.statusLabel, style: context.text.bodySmall),
                   ],

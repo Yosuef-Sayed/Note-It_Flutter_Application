@@ -181,9 +181,9 @@ class NoteRepositoryImpl implements NoteRepository {
     final now = _now().toUtc();
     await _db.transaction(() async {
       for (var i = 0; i < orderedIds.length; i++) {
-        await (_db.update(_t)..where((n) => n.id.equals(orderedIds[i]))).write(
-          NotesCompanion(sortOrder: Value(i), updatedAt: Value(now)),
-        );
+        await (_db.update(
+          _t,
+        )..where((n) => n.id.equals(orderedIds[i]))).write(NotesCompanion(sortOrder: Value(i), updatedAt: Value(now)));
       }
     });
     for (final id in orderedIds) {
@@ -194,16 +194,15 @@ class NoteRepositoryImpl implements NoteRepository {
   @override
   Stream<List<Note>> watchByIds(List<String> ids) {
     if (ids.isEmpty) return Stream.value(const []);
-    return (_db.select(_t)..where((n) => n.id.isIn(ids) & n.deletedAt.isNull() & n.trashedAt.isNull()))
-        .watch()
-        .map((r) => r.map((e) => e.toEntity()).toList());
+    return (_db.select(_t)..where((n) => n.id.isIn(ids) & n.deletedAt.isNull() & n.trashedAt.isNull())).watch().map(
+      (r) => r.map((e) => e.toEntity()).toList(),
+    );
   }
 
   @override
-  Future<List<Note>> byCapture(String captureId) async =>
-      (await (_db.select(_t)..where((n) => n.sourceCaptureId.equals(captureId) & n.deletedAt.isNull())).get())
-          .map((e) => e.toEntity())
-          .toList();
+  Future<List<Note>> byCapture(String captureId) async => (await (_db.select(
+    _t,
+  )..where((n) => n.sourceCaptureId.equals(captureId) & n.deletedAt.isNull())).get()).map((e) => e.toEntity()).toList();
 
   @override
   Future<void> setPinned(String id, bool v) => _patch(id, NotesCompanion(isPinned: Value(v)));
@@ -254,6 +253,23 @@ class NoteRepositoryImpl implements NoteRepository {
       await deleteForever(id);
     }
     return ids.length;
+  }
+
+  @override
+  Future<void> snapshot(String noteId) async {
+    final row = await (_db.select(_t)..where((n) => n.id.equals(noteId))).getSingleOrNull();
+    if (row == null || (row.plainText.trim().isEmpty && row.title.trim().isEmpty)) return;
+    await _db
+        .into(_db.noteRevisions)
+        .insert(
+          NoteRevisionsCompanion.insert(
+            noteId: row.id,
+            title: row.title,
+            body: row.body,
+            plainText: row.plainText,
+            createdAt: _now().toUtc(),
+          ),
+        );
   }
 
   @override

@@ -88,8 +88,11 @@ void main() {
       expect(d('start of next month'), LocalDate.parse('2027-01-01'));
       expect(d('at the end of the week'), LocalDate.parse('2026-12-25'), reason: 'Sat-start week ends Friday');
       expect(d('end of next week'), LocalDate.parse('2027-01-01'));
-      expect(DateResolver.resolve('end of the week', today, weekStart: 1).date, LocalDate.parse('2026-12-20'),
-          reason: 'Mon-start week ends Sunday');
+      expect(
+        DateResolver.resolve('end of the week', today, weekStart: 1).date,
+        LocalDate.parse('2026-12-20'),
+        reason: 'Mon-start week ends Sunday',
+      );
     });
 
     test('Arabic periods', () {

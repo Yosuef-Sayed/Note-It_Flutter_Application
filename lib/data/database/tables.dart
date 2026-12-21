@@ -210,7 +210,6 @@ class KeyValues extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-
 // ------------------------------------------------------------------ v2 tables
 
 @DataClassName('DeckRow')

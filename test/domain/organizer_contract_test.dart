@@ -33,11 +33,23 @@ void main() {
     });
 
     test('model cannot invent a reminder the person never asked for', () {
-      final items = OrganizerValidator.validate({
-        'items': [
-          {'kind': 'task', 'title': 'Pay rent', 'details': '', 'when': 'tomorrow', 'remind': true, 'priority': 'none', 'tags': []},
-        ],
-      }, 'pay rent tomorrow', today);
+      final items = OrganizerValidator.validate(
+        {
+          'items': [
+            {
+              'kind': 'task',
+              'title': 'Pay rent',
+              'details': '',
+              'when': 'tomorrow',
+              'remind': true,
+              'priority': 'none',
+              'tags': [],
+            },
+          ],
+        },
+        'pay rent tomorrow',
+        today,
+      );
       expect(items.single.remind, isFalse);
     });
 

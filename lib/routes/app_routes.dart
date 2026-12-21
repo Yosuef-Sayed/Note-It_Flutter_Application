@@ -18,4 +18,12 @@ abstract final class Routes {
   static const trash = '/trash';
   static const archive = '/archive';
   static const reminders = '/reminders';
+  static const flashcards = '/flashcards';
+  static const deck = '/flashcards/deck'; // arguments: deck id
+  static const study = '/flashcards/study'; // arguments: StudyArgs
+  static const clock = '/clock'; // arguments: initial tab index
+  static const pomodoro = '/pomodoro';
+  static const counters = '/counters';
+  static const matrix = '/matrix';
+  static const glossary = '/glossary';
 }

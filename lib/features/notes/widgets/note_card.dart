@@ -12,13 +12,7 @@ import '../../shared/stores.dart';
 
 /// A note rendered as a sheet of paper with a folded corner.
 class NoteCard extends StatelessWidget {
-  const NoteCard({
-    super.key,
-    required this.note,
-    this.compact = false,
-    this.onLongPress,
-    this.list = false,
-  });
+  const NoteCard({super.key, required this.note, this.compact = false, this.onLongPress, this.list = false});
   final Note note;
   final bool compact;
   final bool list;
@@ -42,39 +36,23 @@ class NoteCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: Radii.card,
-            border: Border.all(
-              color: note.tint == 0 ? t.line : Colors.transparent,
-            ),
+            border: Border.all(color: note.tint == 0 ? t.line : Colors.transparent),
           ),
           child: Stack(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  Gap.lg,
-                  Gap.lg,
-                  Gap.lg,
-                  Gap.md,
-                ),
+                padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, Gap.md),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
                       children: [
                         if (note.isPinned) ...[
-                          Icon(
-                            Icons.push_pin_rounded,
-                            size: 14,
-                            color: t.accent,
-                          ),
+                          Icon(Icons.push_pin_rounded, size: 14, color: t.accent),
                           const SizedBox(width: 4),
                         ],
-                        if (note.source == NoteSource.voice ||
-                            note.source == NoteSource.ai) ...[
-                          Icon(
-                            Icons.graphic_eq_rounded,
-                            size: 14,
-                            color: t.inkSoft,
-                          ),
+                        if (note.source == NoteSource.voice || note.source == NoteSource.ai) ...[
+                          Icon(Icons.graphic_eq_rounded, size: 14, color: t.inkSoft),
                           const SizedBox(width: 4),
                         ],
                         Expanded(
@@ -87,8 +65,7 @@ class NoteCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (note.isFavorite)
-                          Icon(Icons.star_rounded, size: 16, color: t.warning),
+                        if (note.isFavorite) Icon(Icons.star_rounded, size: 16, color: t.warning),
                       ],
                     ),
                     if (preview.isNotEmpty) ...[
@@ -97,10 +74,7 @@ class NoteCard extends StatelessWidget {
                         child: AutoDirText(
                           preview,
                           maxLines: list ? 2 : (compact ? 4 : 6),
-                          style: context.text.bodySmall?.copyWith(
-                            color: t.inkSoft,
-                            height: 1.5,
-                          ),
+                          style: context.text.bodySmall?.copyWith(color: t.inkSoft, height: 1.5),
                         ),
                       ),
                     ] else if (!list)
@@ -113,10 +87,7 @@ class NoteCard extends StatelessWidget {
                           Container(
                             width: 8,
                             height: 8,
-                            decoration: BoxDecoration(
-                              color: Color(folder.color),
-                              shape: BoxShape.circle,
-                            ),
+                            decoration: BoxDecoration(color: Color(folder.color), shape: BoxShape.circle),
                           ),
                           const SizedBox(width: 5),
                           Flexible(
@@ -129,10 +100,7 @@ class NoteCard extends StatelessWidget {
                           ),
                           const SizedBox(width: Gap.sm),
                         ],
-                        Text(
-                          Fmt.ago(note.updatedAt),
-                          style: context.text.labelSmall,
-                        ),
+                        Text(Fmt.ago(note.updatedAt), style: context.text.labelSmall),
                       ],
                     ),
                   ],
@@ -143,10 +111,7 @@ class NoteCard extends StatelessWidget {
                 end: 0,
                 child: CustomPaint(
                   size: const Size(18, 18),
-                  painter: _FoldPainter(
-                    color: Color.lerp(bg, t.ink, t.isDark ? 0.25 : 0.08)!,
-                    rtl: context.isRtl,
-                  ),
+                  painter: _FoldPainter(color: Color.lerp(bg, t.ink, t.isDark ? 0.25 : 0.08)!, rtl: context.isRtl),
                 ),
               ),
             ],

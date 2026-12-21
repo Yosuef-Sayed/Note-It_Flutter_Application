@@ -153,9 +153,14 @@ abstract final class Dialogs {
       context: ctx,
       isScrollControlled: true,
       useSafeArea: true,
+      // Full width on phones (content never shrink-wraps to a narrow sheet).
+      constraints: const BoxConstraints(maxWidth: 720),
       builder: (c) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
-        child: scroll ? SingleChildScrollView(child: child) : child,
+        child: SizedBox(
+          width: double.infinity,
+          child: scroll ? SingleChildScrollView(child: child) : child,
+        ),
       ),
     );
   }
@@ -176,13 +181,7 @@ abstract final class Toast {
     ToastKind.error => const Duration(seconds: 6),
   };
 
-  static void show(
-    String message, {
-    String? actionLabel,
-    VoidCallback? onAction,
-    IconData? icon,
-    ToastKind? kind,
-  }) {
+  static void show(String message, {String? actionLabel, VoidCallback? onAction, IconData? icon, ToastKind? kind}) {
     final ctx = Get.context;
     if (ctx == null) return;
     final m = ScaffoldMessenger.maybeOf(ctx);

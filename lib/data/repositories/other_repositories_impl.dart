@@ -310,8 +310,9 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
   @override
   Future<void> reorder(List<String> orderedIds) => _db.transaction(() async {
     for (var i = 0; i < orderedIds.length; i++) {
-      await (_db.update(_db.attachments)..where((a) => a.id.equals(orderedIds[i])))
-          .write(AttachmentsCompanion(sortOrder: Value(i)));
+      await (_db.update(
+        _db.attachments,
+      )..where((a) => a.id.equals(orderedIds[i]))).write(AttachmentsCompanion(sortOrder: Value(i)));
     }
   });
 

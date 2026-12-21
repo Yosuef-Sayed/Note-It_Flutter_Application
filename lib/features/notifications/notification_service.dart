@@ -111,8 +111,12 @@ class NotificationService extends GetxService {
     await a.createNotificationChannel(
       AndroidNotificationChannel(chAi, 'channel_ai'.tr, importance: Importance.defaultImportance),
     );
-    await a.createNotificationChannel(AndroidNotificationChannel(chDownloads, 'channel_downloads'.tr, importance: Importance.low));
-    await a.createNotificationChannel(AndroidNotificationChannel(chTimers, 'channel_timers'.tr, importance: Importance.high));
+    await a.createNotificationChannel(
+      AndroidNotificationChannel(chDownloads, 'channel_downloads'.tr, importance: Importance.low),
+    );
+    await a.createNotificationChannel(
+      AndroidNotificationChannel(chTimers, 'channel_timers'.tr, importance: Importance.high),
+    );
   }
 
   Future<void> refreshPermissionState() async {

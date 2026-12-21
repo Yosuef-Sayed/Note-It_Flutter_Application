@@ -25,11 +25,7 @@ class ArchiveView extends StatelessWidget {
       builder: (context, snap) {
         final notes = snap.data ?? const <Note>[];
         if (snap.hasData && notes.isEmpty) {
-          return EmptyState(
-            illustration: Illustration.notes,
-            title: 'archive'.tr,
-            body: '',
-          );
+          return EmptyState(illustration: Illustration.notes, title: 'archive'.tr, body: '');
         }
         return ListView.separated(
           padding: const EdgeInsets.all(Gap.xl),
@@ -38,8 +34,7 @@ class ArchiveView extends StatelessWidget {
           itemBuilder: (_, i) => NoteCard(
             note: notes[i],
             list: true,
-            onLongPress: () =>
-                sl<NoteRepository>().setArchived(notes[i].id, false),
+            onLongPress: () => sl<NoteRepository>().setArchived(notes[i].id, false),
           ),
         );
       },
@@ -53,12 +48,7 @@ class TrashView extends StatelessWidget {
 
   Stream<List<TaskItem>> _trashedTasks() {
     final db = sl<AppDatabase>();
-    return (db.select(db.tasks)..where(
-          (t) =>
-              t.trashedAt.isNotNull() &
-              t.deletedAt.isNull() &
-              t.parentId.isNull(),
-        ))
+    return (db.select(db.tasks)..where((t) => t.trashedAt.isNotNull() & t.deletedAt.isNull() & t.parentId.isNull()))
         .watch()
         .map((r) => r.map((e) => e.toEntity()).toList());
   }
@@ -95,19 +85,12 @@ class TrashView extends StatelessWidget {
                         }
                       }
                     },
-                    child: Text(
-                      'empty_trash'.tr,
-                      style: TextStyle(color: t.danger),
-                    ),
+                    child: Text('empty_trash'.tr, style: TextStyle(color: t.danger)),
                   ),
               ],
             ),
             body: total == 0 && ns.hasData && ts.hasData
-                ? EmptyState(
-                    illustration: Illustration.trash,
-                    title: 'trash_empty'.tr,
-                    body: '',
-                  )
+                ? EmptyState(illustration: Illustration.trash, title: 'trash_empty'.tr, body: '')
                 : ListView(
                     padding: const EdgeInsets.all(Gap.xl),
                     children: [
@@ -115,9 +98,7 @@ class TrashView extends StatelessWidget {
                         _TrashRow(
                           icon: Icons.sticky_note_2_outlined,
                           title: note.title.isEmpty
-                              ? (note.plainText.isEmpty
-                                    ? 'untitled'.tr
-                                    : note.plainText)
+                              ? (note.plainText.isEmpty ? 'untitled'.tr : note.plainText)
                               : note.title,
                           when: note.trashedAt,
                           onRestore: () => notes.restore(note.id),
@@ -159,12 +140,7 @@ class _TrashRow extends StatelessWidget {
     final t = context.tokens;
     return Container(
       margin: const EdgeInsets.only(bottom: Gap.sm),
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        Gap.lg,
-        Gap.sm,
-        Gap.xs,
-        Gap.sm,
-      ),
+      padding: const EdgeInsetsDirectional.fromSTEB(Gap.lg, Gap.sm, Gap.xs, Gap.sm),
       decoration: BoxDecoration(
         color: t.raised,
         borderRadius: BorderRadius.circular(Radii.md),
@@ -179,16 +155,11 @@ class _TrashRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AutoDirText(title, maxLines: 1, style: context.text.bodyLarge),
-                if (when != null)
-                  Text(Fmt.ago(when!), style: context.text.labelSmall),
+                if (when != null) Text(Fmt.ago(when!), style: context.text.labelSmall),
               ],
             ),
           ),
-          IconButton(
-            tooltip: 'restore'.tr,
-            icon: const Icon(Icons.restore_rounded),
-            onPressed: onRestore,
-          ),
+          IconButton(tooltip: 'restore'.tr, icon: const Icon(Icons.restore_rounded), onPressed: onRestore),
           IconButton(
             tooltip: 'delete_forever'.tr,
             icon: Icon(Icons.delete_forever_outlined, color: t.danger),

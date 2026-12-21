@@ -37,7 +37,11 @@ void main() {
     final tasks = TaskRepositoryImpl(db, tracker);
     final att = AttachmentRepositoryImpl(db, files);
     final n = await notes.create(title: 'فكرة', plainText: 'mixed عربي and English');
-    final rule = RecurrenceRule(frequency: RecurrenceFrequency.weekly, start: LocalDate.parse('2026-12-14'), weekdays: {1, 3});
+    final rule = RecurrenceRule(
+      frequency: RecurrenceFrequency.weekly,
+      start: LocalDate.parse('2026-12-14'),
+      weekdays: {1, 3},
+    );
     final t = await tasks.create(title: 'Gym', recurrence: rule, dueMinute: 420);
     await tasks.setOccurrenceDone(t.id, LocalDate.parse('2026-12-16'), true);
     final src = File('${tmp.path}/photo.jpg')..writeAsBytesSync(List.filled(4096, 7));

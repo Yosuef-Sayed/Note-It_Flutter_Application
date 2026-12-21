@@ -61,6 +61,7 @@ class CalendarView extends StatelessWidget {
                         icon: Icon(context.isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded),
                       ),
                       TextButton(onPressed: c.goToday, child: Text('today'.tr)),
+                      const HubButton(),
                     ],
                   ),
                 ),

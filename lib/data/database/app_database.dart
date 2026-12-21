@@ -77,9 +77,7 @@ class AppDatabase extends _$AppDatabase {
         await m.createIndex(idxPomodoroStarted);
         await m.createIndex(idxCounterEvents);
         // Link existing voice-created notes to their captures where possible.
-        await customStatement(
-          "UPDATE captures SET original_transcript = transcript WHERE original_transcript IS NULL",
-        );
+        await customStatement("UPDATE captures SET original_transcript = transcript WHERE original_transcript IS NULL");
       }
     },
     beforeOpen: (details) async {

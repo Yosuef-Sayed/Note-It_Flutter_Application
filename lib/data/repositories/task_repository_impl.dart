@@ -67,22 +67,24 @@ class TaskRepositoryImpl implements TaskRepository {
   @override
   Stream<List<TaskItem>> watchByIds(List<String> ids) {
     if (ids.isEmpty) return Stream.value(const []);
-    return (_db.select(_t)..where((t) => t.id.isIn(ids) & _live(t))).watch().map((r) => r.map((e) => e.toEntity()).toList());
+    return (_db.select(
+      _t,
+    )..where((t) => t.id.isIn(ids) & _live(t))).watch().map((r) => r.map((e) => e.toEntity()).toList());
   }
 
   @override
-  Future<List<TaskItem>> byCapture(String captureId) async =>
-      (await (_db.select(_t)..where((t) => t.sourceCaptureId.equals(captureId) & t.deletedAt.isNull())).get())
-          .map((e) => e.toEntity())
-          .toList();
+  Future<List<TaskItem>> byCapture(String captureId) async => (await (_db.select(
+    _t,
+  )..where((t) => t.sourceCaptureId.equals(captureId) & t.deletedAt.isNull())).get()).map((e) => e.toEntity()).toList();
 
   @override
   Future<void> reorder(List<String> orderedIds) async {
     final now = _now().toUtc();
     await _db.transaction(() async {
       for (var i = 0; i < orderedIds.length; i++) {
-        await (_db.update(_t)..where((t) => t.id.equals(orderedIds[i])))
-            .write(TasksCompanion(sortOrder: Value(i), updatedAt: Value(now)));
+        await (_db.update(
+          _t,
+        )..where((t) => t.id.equals(orderedIds[i]))).write(TasksCompanion(sortOrder: Value(i), updatedAt: Value(now)));
       }
     });
     for (final id in orderedIds) {

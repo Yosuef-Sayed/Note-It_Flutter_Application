@@ -14,94 +14,76 @@ import '../organization/pickers.dart';
 abstract final class NoteActions {
   static NoteRepository get _repo => sl<NoteRepository>();
 
-  static Future<void> sheet(Note note, {bool fromEditor = false}) =>
-      Dialogs.sheet(
-        Builder(
-          builder: (context) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _TintRow(note: note),
-              SheetAction(
-                icon: note.isPinned
-                    ? Icons.push_pin_outlined
-                    : Icons.push_pin_rounded,
-                label: note.isPinned ? 'unpin'.tr : 'pin'.tr,
-                onTap: () {
-                  Get.back();
-                  _repo.setPinned(note.id, !note.isPinned);
-                },
-              ),
-              SheetAction(
-                icon: note.isFavorite
-                    ? Icons.star_outline_rounded
-                    : Icons.star_rounded,
-                label: note.isFavorite ? 'unfavorite'.tr : 'favorite'.tr,
-                onTap: () {
-                  Get.back();
-                  _repo.setFavorite(note.id, !note.isFavorite);
-                },
-              ),
-              SheetAction(
-                icon: Icons.drive_file_move_outline,
-                label: 'move_to_folder'.tr,
-                onTap: () async {
-                  Get.back();
-                  final picked = await FolderPicker.show(
-                    current: note.folderId,
-                  );
-                  if (picked == null) return;
-                  final fresh = await _repo.getNote(note.id);
-                  if (fresh == null) return;
-                  await _repo.save(
-                    picked.isEmpty
-                        ? fresh.copyWith(clearFolder: true)
-                        : fresh.copyWith(folderId: picked),
-                  );
-                },
-              ),
-              SheetAction(
-                icon: Icons.sell_outlined,
-                label: 'add_tags'.tr,
-                onTap: () async {
-                  Get.back();
-                  final picked = await TagPicker.show(selected: note.tagIds);
-                  if (picked == null) return;
-                  final fresh = await _repo.getNote(note.id);
-                  if (fresh != null)
-                    await _repo.save(fresh.copyWith(tagIds: picked));
-                },
-              ),
-              SheetAction(
-                icon: note.isArchived
-                    ? Icons.unarchive_outlined
-                    : Icons.archive_outlined,
-                label: note.isArchived ? 'unarchive'.tr : 'archive'.tr,
-                onTap: () {
-                  Get.back();
-                  _repo.setArchived(note.id, !note.isArchived);
-                  if (fromEditor) Get.back();
-                },
-              ),
-              SheetAction(
-                icon: Icons.delete_outline_rounded,
-                label: 'trash'.tr,
-                danger: true,
-                onTap: () {
-                  Get.back();
-                  _repo.trash(note.id);
-                  if (fromEditor) Get.back();
-                  Toast.show(
-                    'moved_to_trash'.tr,
-                    actionLabel: 'undo'.tr,
-                    onAction: () => _repo.restore(note.id),
-                  );
-                },
-              ),
-              const SizedBox(height: Gap.md),
-            ],
+  static Future<void> sheet(Note note, {bool fromEditor = false}) => Dialogs.sheet(
+    Builder(
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _TintRow(note: note),
+          SheetAction(
+            icon: note.isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+            label: note.isPinned ? 'unpin'.tr : 'pin'.tr,
+            onTap: () {
+              Get.back();
+              _repo.setPinned(note.id, !note.isPinned);
+            },
           ),
-        ),
-      );
+          SheetAction(
+            icon: note.isFavorite ? Icons.star_outline_rounded : Icons.star_rounded,
+            label: note.isFavorite ? 'unfavorite'.tr : 'favorite'.tr,
+            onTap: () {
+              Get.back();
+              _repo.setFavorite(note.id, !note.isFavorite);
+            },
+          ),
+          SheetAction(
+            icon: Icons.drive_file_move_outline,
+            label: 'move_to_folder'.tr,
+            onTap: () async {
+              Get.back();
+              final picked = await FolderPicker.show(current: note.folderId);
+              if (picked == null) return;
+              final fresh = await _repo.getNote(note.id);
+              if (fresh == null) return;
+              await _repo.save(picked.isEmpty ? fresh.copyWith(clearFolder: true) : fresh.copyWith(folderId: picked));
+            },
+          ),
+          SheetAction(
+            icon: Icons.sell_outlined,
+            label: 'add_tags'.tr,
+            onTap: () async {
+              Get.back();
+              final picked = await TagPicker.show(selected: note.tagIds);
+              if (picked == null) return;
+              final fresh = await _repo.getNote(note.id);
+              if (fresh != null) await _repo.save(fresh.copyWith(tagIds: picked));
+            },
+          ),
+          SheetAction(
+            icon: note.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
+            label: note.isArchived ? 'unarchive'.tr : 'archive'.tr,
+            onTap: () {
+              Get.back();
+              _repo.setArchived(note.id, !note.isArchived);
+              if (fromEditor) Get.back();
+            },
+          ),
+          SheetAction(
+            icon: Icons.delete_outline_rounded,
+            label: 'trash'.tr,
+            danger: true,
+            onTap: () {
+              Get.back();
+              _repo.trash(note.id);
+              if (fromEditor) Get.back();
+              Toast.show('moved_to_trash'.tr, actionLabel: 'undo'.tr, onAction: () => _repo.restore(note.id));
+            },
+          ),
+          const SizedBox(height: Gap.md),
+        ],
+      ),
+    ),
+  );
 }
 
 class _TintRow extends StatelessWidget {
@@ -130,10 +112,7 @@ class _TintRow extends StatelessWidget {
                     onTap: () async {
                       Get.back();
                       final fresh = await sl<NoteRepository>().getNote(note.id);
-                      if (fresh != null)
-                        await sl<NoteRepository>().save(
-                          fresh.copyWith(tint: i),
-                        );
+                      if (fresh != null) await sl<NoteRepository>().save(fresh.copyWith(tint: i));
                     },
                     child: Container(
                       width: 34,
@@ -141,18 +120,9 @@ class _TintRow extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: i == 0 ? t.raised : t.noteTint(i),
                         shape: BoxShape.circle,
-                        border: Border.all(
-                          color: note.tint == i ? t.accent : t.line,
-                          width: note.tint == i ? 2.5 : 1,
-                        ),
+                        border: Border.all(color: note.tint == i ? t.accent : t.line, width: note.tint == i ? 2.5 : 1),
                       ),
-                      child: i == 0
-                          ? Icon(
-                              Icons.format_color_reset_outlined,
-                              size: 16,
-                              color: t.inkFaint,
-                            )
-                          : null,
+                      child: i == 0 ? Icon(Icons.format_color_reset_outlined, size: 16, color: t.inkFaint) : null,
                     ),
                   ),
                 ),

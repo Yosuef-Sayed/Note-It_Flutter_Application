@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../onboarding/product_tour.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -252,7 +253,7 @@ class _Header extends StatelessWidget {
         ),
         IconCircleButton(icon: Icons.search_rounded, tooltip: 'search'.tr, onTap: () => Get.toNamed(Routes.search)),
         const SizedBox(width: Gap.sm),
-        IconCircleButton(icon: Icons.tune_rounded, tooltip: 'settings'.tr, onTap: () => Get.toNamed(Routes.settings)),
+        HubButton(key: TourKeys.hub),
       ],
     );
   }
@@ -376,6 +377,7 @@ class _QuickCapture extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Container(
+      key: TourKeys.quickAdd,
       decoration: BoxDecoration(
         color: t.raised,
         borderRadius: BorderRadius.circular(Radii.lg),
@@ -529,6 +531,7 @@ class CaptureRow extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: Gap.md),
           if (s.isWorking || s == CaptureStatus.recorded)
             const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
           else
