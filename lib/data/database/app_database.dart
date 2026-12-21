@@ -5,7 +5,7 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-const kSchemaVersion = 1;
+const kSchemaVersion = 2;
 
 @DriftDatabase(
   tables: [
@@ -21,6 +21,14 @@ const kSchemaVersion = 1;
     ScheduledNotifications,
     ModelInstalls,
     KeyValues,
+    Decks,
+    Cards,
+    CardReviews,
+    Alarms,
+    PomodoroSessions,
+    Counters,
+    CounterEvents,
+    GlossaryEntries,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -40,8 +48,39 @@ class AppDatabase extends _$AppDatabase {
       await _createSearchIndex();
     },
     onUpgrade: (m, from, to) async {
-      // Step-by-step migrations go here, e.g.
-      // if (from < 2) { await m.addColumn(notes, notes.someNewColumn); }
+      // Step-by-step migrations. Never edit a shipped step.
+      if (from < 2) {
+        await m.addColumn(notes, notes.kind);
+        await m.addColumn(notes, notes.codeLanguage);
+        await m.addColumn(notes, notes.fontSize);
+        await m.addColumn(notes, notes.sortOrder);
+        await m.addColumn(notes, notes.sourceCaptureId);
+        await m.addColumn(tasks, tasks.urgency);
+        await m.addColumn(tags, tags.sortOrder);
+        await m.addColumn(attachments, attachments.gridX);
+        await m.addColumn(attachments, attachments.gridY);
+        await m.addColumn(attachments, attachments.gridW);
+        await m.addColumn(attachments, attachments.gridH);
+        await m.addColumn(attachments, attachments.sortOrder);
+        await m.addColumn(captures, captures.originalTranscript);
+        await m.createTable(decks);
+        await m.createTable(cards);
+        await m.createTable(cardReviews);
+        await m.createTable(alarms);
+        await m.createTable(pomodoroSessions);
+        await m.createTable(counters);
+        await m.createTable(counterEvents);
+        await m.createTable(glossaryEntries);
+        await m.createIndex(idxCardsDeck);
+        await m.createIndex(idxCardsDue);
+        await m.createIndex(idxReviewsCard);
+        await m.createIndex(idxPomodoroStarted);
+        await m.createIndex(idxCounterEvents);
+        // Link existing voice-created notes to their captures where possible.
+        await customStatement(
+          "UPDATE captures SET original_transcript = transcript WHERE original_transcript IS NULL",
+        );
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');

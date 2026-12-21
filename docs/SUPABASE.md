@@ -30,8 +30,8 @@ Only the publishable/anon key goes into the app. **Never** put the service-role 
 supabase functions deploy verify-purchase
 supabase functions deploy delete-account
 supabase functions deploy email-digest --no-verify-jwt
-supabase secrets set MEDIA_SYNC_PRODUCT_ID=… ANDROID_PACKAGE_NAME=com.yousefsayed.noteit GOOGLE_SERVICE_ACCOUNT_JSON='…' \
-  APPLE_BUNDLE_ID=com.yousefsayed.noteit APPLE_ISSUER_ID=… APPLE_KEY_ID=… APPLE_PRIVATE_KEY='…' APPLE_ENVIRONMENT=Production \
+supabase secrets set MEDIA_SYNC_PRODUCT_ID=… ANDROID_PACKAGE_NAME=com.codejoint.noteit GOOGLE_SERVICE_ACCOUNT_JSON='…' \
+  APPLE_BUNDLE_ID=com.codejoint.noteit APPLE_ISSUER_ID=… APPLE_KEY_ID=… APPLE_PRIVATE_KEY='…' APPLE_ENVIRONMENT=Production \
   RESEND_API_KEY=… EMAIL_FROM='Note It! <reminders@your-domain>' CRON_SECRET=…
 ```
 

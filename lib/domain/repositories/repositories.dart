@@ -1,18 +1,20 @@
 import '../entities/entities.dart';
 
-enum NoteSort { updated, created, title }
+enum NoteSort { updated, created, title, custom }
 
 class NoteQuery {
   const NoteQuery({
     this.folderId,
-    this.tagId,
+    this.tagIds = const {},
     this.archived = false,
     this.trashed = false,
     this.favoritesOnly = false,
     this.sort = NoteSort.updated,
   });
   final String? folderId;
-  final String? tagId;
+
+  /// Notes must carry *all* of these tags.
+  final Set<String> tagIds;
   final bool archived;
   final bool trashed;
   final bool favoritesOnly;
@@ -30,8 +32,16 @@ abstract interface class NoteRepository {
     String? folderId,
     List<String> tagIds = const [],
     NoteSource source = NoteSource.manual,
+    NoteKind kind = NoteKind.rich,
+    String? codeLanguage,
+    String? sourceCaptureId,
   });
   Future<void> save(Note note);
+
+  /// Persists a manual drag order (ids in display order).
+  Future<void> reorder(List<String> orderedIds);
+  Stream<List<Note>> watchByIds(List<String> ids);
+  Future<List<Note>> byCapture(String captureId);
   Future<void> setPinned(String id, bool value);
   Future<void> setFavorite(String id, bool value);
   Future<void> setArchived(String id, bool value);
@@ -92,6 +102,11 @@ abstract interface class TaskRepository {
   Stream<List<OccurrenceCompletion>> watchCompletions({String? taskId, LocalDate? from, LocalDate? to});
   Future<void> setOccurrenceDone(String taskId, LocalDate date, bool done);
   Future<List<TaskItem>> byIds(List<String> ids);
+  Stream<List<TaskItem>> watchByIds(List<String> ids);
+  Future<List<TaskItem>> byCapture(String captureId);
+
+  /// Persists a manual drag order for top-level tasks.
+  Future<void> reorder(List<String> orderedIds);
 }
 
 abstract interface class OrganizationRepository {
@@ -120,6 +135,10 @@ abstract interface class AttachmentRepository {
   Future<String> absolutePath(Attachment a);
   Future<void> attach(String id, AttachmentOwner owner, String? ownerId);
   Future<void> delete(String id);
+
+  /// Moves/resizes an attachment on the note canvas.
+  Future<void> setLayout(String id, {required int x, required int y, required int w, required int h});
+  Future<void> reorder(List<String> orderedIds);
   Stream<int> watchTotalBytes();
 }
 

@@ -6,9 +6,9 @@
 //
 // Required secrets (supabase secrets set …):
 //   MEDIA_SYNC_PRODUCT_ID            store product id (same on both stores)
-//   ANDROID_PACKAGE_NAME             com.yousefsayed.noteit
+//   ANDROID_PACKAGE_NAME             com.codejoint.noteit
 //   GOOGLE_SERVICE_ACCOUNT_JSON      service account with Play Console access
-//   APPLE_BUNDLE_ID                  com.yousefsayed.noteit
+//   APPLE_BUNDLE_ID                  com.codejoint.noteit
 //   APPLE_ISSUER_ID / APPLE_KEY_ID / APPLE_PRIVATE_KEY   App Store Connect API key
 //   APPLE_ENVIRONMENT                "Production" | "Sandbox"
 import { createClient } from "jsr:@supabase/supabase-js@2";

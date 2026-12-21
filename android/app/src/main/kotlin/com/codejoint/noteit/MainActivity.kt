@@ -1,4 +1,4 @@
-package com.yousefsayed.noteit
+package com.codejoint.noteit
 
 import android.app.ActivityManager
 import android.content.Context
@@ -10,7 +10,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     companion object {
-        const val ACTION_CAPTURE = "com.yousefsayed.noteit.CAPTURE"
+        const val ACTION_CAPTURE = "com.codejoint.noteit.CAPTURE"
     }
 
     private var launchChannel: MethodChannel? = null

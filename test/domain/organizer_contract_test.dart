@@ -10,15 +10,35 @@ void main() {
   final today = LocalDate.parse('2026-12-19'); // Saturday
 
   group('OrganizerValidator', () {
-    test('the reference example becomes two dated tasks and a note', () {
+    test('the reference example becomes complete, dated items', () {
       final items = OrganizerValidator.validate(jsonDecode(organizerExampleAssistant), organizerExampleUser, today);
-      expect(items.length, 3);
-      expect(items[0].kind, OrganizedKind.task);
-      expect(items[0].date, LocalDate.parse('2026-12-20'));
-      expect(items[1].title, 'Buy groceries');
-      expect(items[1].date, LocalDate.parse('2026-12-25'));
-      expect(items[2].kind, OrganizedKind.note);
-      expect(items[2].date, isNull);
+      expect(items.length, 4);
+      final flutter = items[0];
+      expect(flutter.kind, OrganizedKind.task);
+      expect(flutter.date, LocalDate.parse('2026-12-20'));
+      expect(flutter.priority, TaskPriority.high);
+      expect(flutter.urgent, isTrue);
+      expect(flutter.details, contains('Sunday'));
+      expect(flutter.remind, isFalse, reason: 'a due date alone is not a reminder request');
+      final groceries = items[1];
+      expect(groceries.date, LocalDate.parse('2026-12-25'));
+      expect(groceries.subtasks, ['Milk', 'Eggs', 'Bread']);
+      expect(groceries.category, 'shopping');
+      final dentist = items[2];
+      expect(dentist.date, LocalDate.parse('2026-12-21'));
+      expect(dentist.minute, 9 * 60);
+      expect(dentist.remind, isTrue);
+      expect(items[3].kind, OrganizedKind.note);
+      expect(items[3].date, isNull);
+    });
+
+    test('model cannot invent a reminder the person never asked for', () {
+      final items = OrganizerValidator.validate({
+        'items': [
+          {'kind': 'task', 'title': 'Pay rent', 'details': '', 'when': 'tomorrow', 'remind': true, 'priority': 'none', 'tags': []},
+        ],
+      }, 'pay rent tomorrow', today);
+      expect(items.single.remind, isFalse);
     });
 
     test('hallucinated date phrases are ignored', () {
@@ -114,7 +134,7 @@ void main() {
       );
       expect(items.length, 1);
       expect(items.single.title, 'Pay rent');
-      expect(items.single.details.length, 1500);
+      expect(items.single.details.length, 2000);
       expect(items.single.priority, TaskPriority.none, reason: 'unknown enum → none');
       expect(items.single.tags, ['money']);
     });

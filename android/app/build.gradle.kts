@@ -17,7 +17,7 @@ if (hasReleaseKeystore) {
 }
 
 android {
-    namespace = "com.yousefsayed.noteit"
+    namespace = "com.codejoint.noteit"
     compileSdk = 37
     ndkVersion = "30.0.15729638"
 
@@ -29,7 +29,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.yousefsayed.noteit"
+        applicationId = "com.codejoint.noteit"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

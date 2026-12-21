@@ -32,9 +32,9 @@ class NoteRepositoryImpl implements NoteRepository {
     }
     if (q.folderId != null) s.where((n) => n.folderId.equals(q.folderId!));
     if (q.favoritesOnly) s.where((n) => n.isFavorite.equals(true));
-    if (q.tagId != null) {
+    for (final tagId in q.tagIds) {
       // Tag ids are UUIDs, so a quoted substring match is exact.
-      s.where((n) => n.tagIds.like('%"${q.tagId}"%'));
+      s.where((n) => n.tagIds.like('%"$tagId"%'));
     }
     s.orderBy([
       if (!q.trashed) (n) => OrderingTerm.desc(n.isPinned),
@@ -42,7 +42,9 @@ class NoteRepositoryImpl implements NoteRepository {
         NoteSort.updated => (n) => OrderingTerm.desc(n.updatedAt),
         NoteSort.created => (n) => OrderingTerm.desc(n.createdAt),
         NoteSort.title => (n) => OrderingTerm.asc(n.title.collate(Collate.noCase)),
+        NoteSort.custom => (n) => OrderingTerm.asc(n.sortOrder),
       },
+      if (q.sort == NoteSort.custom) (n) => OrderingTerm.desc(n.updatedAt),
     ]);
     return s.watch().map((rows) => rows.map((r) => r.toEntity()).toList());
   }
@@ -80,6 +82,9 @@ class NoteRepositoryImpl implements NoteRepository {
     String? folderId,
     List<String> tagIds = const [],
     NoteSource source = NoteSource.manual,
+    NoteKind kind = NoteKind.rich,
+    String? codeLanguage,
+    String? sourceCaptureId,
   }) async {
     final now = _now().toUtc();
     final id = _uuid.v4();
@@ -96,6 +101,10 @@ class NoteRepositoryImpl implements NoteRepository {
             folderId: Value(folderId),
             tagIds: Value(encodeIds(tagIds)),
             source: Value(source.index),
+            kind: Value(kind.index),
+            codeLanguage: Value(codeLanguage),
+            sourceCaptureId: Value(sourceCaptureId),
+            sortOrder: Value(-(now.millisecondsSinceEpoch ~/ 1000)),
           ),
         );
     await _index(id, title, plainText);
@@ -123,6 +132,9 @@ class NoteRepositoryImpl implements NoteRepository {
           isFavorite: Value(note.isFavorite),
           isArchived: Value(note.isArchived),
           trashedAt: Value(note.trashedAt),
+          kind: Value(note.kind.index),
+          codeLanguage: Value(note.codeLanguage),
+          fontSize: Value(note.fontSize),
           updatedAt: Value(now),
         ),
       );
@@ -163,6 +175,35 @@ class NoteRepositoryImpl implements NoteRepository {
     await (_db.update(_t)..where((n) => n.id.equals(id))).write(c.copyWith(updatedAt: Value(_now().toUtc())));
     await _tracker.track(SyncEntity.notes, id);
   }
+
+  @override
+  Future<void> reorder(List<String> orderedIds) async {
+    final now = _now().toUtc();
+    await _db.transaction(() async {
+      for (var i = 0; i < orderedIds.length; i++) {
+        await (_db.update(_t)..where((n) => n.id.equals(orderedIds[i]))).write(
+          NotesCompanion(sortOrder: Value(i), updatedAt: Value(now)),
+        );
+      }
+    });
+    for (final id in orderedIds) {
+      await _tracker.track(SyncEntity.notes, id);
+    }
+  }
+
+  @override
+  Stream<List<Note>> watchByIds(List<String> ids) {
+    if (ids.isEmpty) return Stream.value(const []);
+    return (_db.select(_t)..where((n) => n.id.isIn(ids) & n.deletedAt.isNull() & n.trashedAt.isNull()))
+        .watch()
+        .map((r) => r.map((e) => e.toEntity()).toList());
+  }
+
+  @override
+  Future<List<Note>> byCapture(String captureId) async =>
+      (await (_db.select(_t)..where((n) => n.sourceCaptureId.equals(captureId) & n.deletedAt.isNull())).get())
+          .map((e) => e.toEntity())
+          .toList();
 
   @override
   Future<void> setPinned(String id, bool v) => _patch(id, NotesCompanion(isPinned: Value(v)));

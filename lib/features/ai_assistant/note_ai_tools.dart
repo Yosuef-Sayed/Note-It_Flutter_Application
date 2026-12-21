@@ -100,7 +100,7 @@ abstract final class NoteAiTools {
   static Future<void> extractTasks(Note note) async {
     if (!_ensureModel()) return;
     final text = [note.title, note.plainText].where((s) => s.trim().isNotEmpty).join('\n');
-    final items = await _withProgress(() => Get.find<CapturePipeline>().organizer.organize(text, LocalDate.today()));
+    final items = await _withProgress(() => Get.find<CapturePipeline>().organizeText(text));
     if (items == null) return;
     final tasks = items.where((i) => i.kind == OrganizedKind.task).toList();
     if (tasks.isEmpty) {

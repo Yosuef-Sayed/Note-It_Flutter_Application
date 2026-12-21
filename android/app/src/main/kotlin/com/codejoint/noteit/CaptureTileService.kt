@@ -1,4 +1,4 @@
-package com.yousefsayed.noteit
+package com.codejoint.noteit
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent

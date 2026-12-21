@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:background_downloader/background_downloader.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:get/get.dart' hide Value;
@@ -15,18 +16,25 @@ import '../../data/database/app_database.dart';
 import 'device_profile.dart';
 import 'model_catalog.dart';
 
-enum ModelPhase { notInstalled, queued, downloading, paused, verifying, installed, failed }
+enum ModelPhase { notInstalled, queued, downloading, paused, waitingRetry, verifying, installed, failed }
 
 enum ModelFailure { network, checksum, size, storage, unknown }
 
 class ModelState {
-  const ModelState(this.phase, {this.progress = 0, this.failure, this.speedMbps});
+  const ModelState(this.phase, {this.progress = 0, this.failure, this.speedMbps, this.retryAt});
   final ModelPhase phase;
   final double progress;
   final ModelFailure? failure;
+
+  /// When the next automatic retry happens ([ModelPhase.waitingRetry]).
+  final DateTime? retryAt;
   final double? speedMbps;
 
-  bool get busy => phase == ModelPhase.queued || phase == ModelPhase.downloading || phase == ModelPhase.verifying;
+  bool get busy =>
+      phase == ModelPhase.queued ||
+      phase == ModelPhase.downloading ||
+      phase == ModelPhase.verifying ||
+      phase == ModelPhase.waitingRetry;
   static const none = ModelState(ModelPhase.notInstalled);
 }
 
@@ -70,10 +78,38 @@ class ModelManager extends GetxService {
     return isInstalled(m?.id) ? m : null;
   }
 
+  ModelSpec? get activeTranslator {
+    final m = modelById(_settings.translatorModelId.value);
+    return isInstalled(m?.id) ? m : null;
+  }
+
   Future<ModelManager> init() async {
     profile.value = await device.refresh();
-    await _downloader.configure(globalConfig: (Config.checkAvailableSpace, 200));
+    await _downloader.configure(
+      globalConfig: [
+        (Config.checkAvailableSpace, 200),
+        // Fail a stalled request after a minute (then auto-resume) instead
+        // of spinning forever on a half-dead Wi-Fi.
+        (Config.requestTimeout, const Duration(seconds: 60)),
+      ],
+      // Large downloads run as a foreground service on Android so the OS
+      // doesn't stop them after a few minutes in the background.
+      androidConfig: [(Config.runInForeground, Config.whenAble)],
+    );
+    _downloader.configureNotificationForGroup(
+      _group,
+      running: TaskNotification('{displayName}', 'notif_dl_running'.tr),
+      complete: TaskNotification('{displayName}', 'model_download_done'.tr),
+      error: TaskNotification('{displayName}', 'notif_dl_error'.tr),
+      paused: TaskNotification('{displayName}', 'model_paused'.tr),
+      progressBar: true,
+    );
     _updates = _downloader.updates.listen(_onUpdate);
+    // Connectivity is only a hint (a "connected" Wi-Fi may have no
+    // internet): it triggers an early retry, never blocks one.
+    _connSub = Connectivity().onConnectivityChanged.listen((r) {
+      if (!r.contains(ConnectivityResult.none)) _retryNow();
+    });
     await _downloader.start(doTrackTasks: true, markDownloadedComplete: true);
     await _restoreStates();
     return this;
@@ -110,6 +146,7 @@ class ModelManager extends GetxService {
     // A selected model that disappeared is deselected.
     if (!isInstalled(_settings.whisperModelId.value)) await _settings.setWhisperModel(null);
     if (!isInstalled(_settings.llmModelId.value)) await _settings.setLlmModel(null);
+    if (!isInstalled(_settings.translatorModelId.value)) await _settings.setTranslatorModel(null);
   }
 
   Future<void> download(ModelSpec m) async {
@@ -141,17 +178,65 @@ class ModelManager extends GetxService {
   }
 
   Future<void> resume(ModelSpec m) async {
+    _retryTimers.remove(m.id)?.cancel();
     final rec = await _downloader.database.recordForId(taskIdFor(m));
     if (rec != null && rec.task is DownloadTask && await _downloader.resume(rec.task as DownloadTask)) {
+      // HTTP Range resume from the bytes already on disk.
       states[m.id] = ModelState(ModelPhase.downloading, progress: stateOf(m.id).progress);
     } else {
-      // Server/OS could not resume: start over safely.
-      await cancel(m);
+      // No resume data (server didn't allow ranges): start over safely.
+      await _downloader.cancelTaskWithId(taskIdFor(m));
+      await _downloader.database.deleteRecordWithId(taskIdFor(m));
+      states[m.id] = ModelState.none;
       await download(m);
     }
   }
 
+  /// Retry after a failure: resumes where possible.
+  Future<void> retry(ModelSpec m) async {
+    _attempts.remove(m.id);
+    await resume(m);
+  }
+
+  final _attempts = <String, int>{};
+  final _retryTimers = <String, Timer>{};
+  StreamSubscription<List<ConnectivityResult>>? _connSub;
+  static const _maxAutoRetries = 12;
+
+  void _scheduleRetry(ModelSpec m) {
+    final n = (_attempts[m.id] ?? 0) + 1;
+    _attempts[m.id] = n;
+    if (n > _maxAutoRetries) {
+      states[m.id] = ModelState(ModelPhase.failed, failure: ModelFailure.network, progress: stateOf(m.id).progress);
+      return;
+    }
+    // 5s, 10s, 20s … capped at 5 minutes.
+    final delay = Duration(seconds: (5 * (1 << (n - 1))).clamp(5, 300));
+    states[m.id] = ModelState(ModelPhase.waitingRetry, progress: stateOf(m.id).progress, retryAt: DateTime.now().add(delay));
+    _retryTimers[m.id]?.cancel();
+    _retryTimers[m.id] = Timer(delay, () => resume(m));
+  }
+
+  void _retryNow() {
+    for (final id in _retryTimers.keys.toList()) {
+      final m = modelById(id);
+      if (m != null) unawaited(resume(m));
+    }
+  }
+
+  /// Permanent failures need the user (or a code fix); everything else
+  /// (DNS, timeouts, dropped connections, 5xx) is retried automatically.
+  static bool _isPermanent(TaskException? e) {
+    if (e is TaskHttpException) {
+      final c = e.httpResponseCode;
+      return c >= 400 && c < 500 && c != 408 && c != 429;
+    }
+    return false;
+  }
+
   Future<void> cancel(ModelSpec m) async {
+    _retryTimers.remove(m.id)?.cancel();
+    _attempts.remove(m.id);
     await _downloader.cancelTaskWithId(taskIdFor(m));
     await _downloader.database.deleteRecordWithId(taskIdFor(m));
     await _deleteFiles(m);
@@ -165,14 +250,25 @@ class ModelManager extends GetxService {
     states[m.id] = ModelState.none;
     if (_settings.whisperModelId.value == m.id) await _settings.setWhisperModel(null);
     if (_settings.llmModelId.value == m.id) await _settings.setLlmModel(null);
+    if (_settings.translatorModelId.value == m.id) await _settings.setTranslatorModel(null);
   }
 
   Future<void> select(ModelSpec m) async {
     if (!isInstalled(m.id)) return;
-    if (m.kind == ModelKind.speech) {
-      await _settings.setWhisperModel(m.id);
-    } else {
-      await _settings.setLlmModel(m.id);
+    switch (m.kind) {
+      case ModelKind.speech:
+        await _settings.setWhisperModel(m.id);
+      case ModelKind.organizer:
+        await _settings.setLlmModel(m.id);
+      case ModelKind.translator:
+        await _settings.setTranslatorModel(m.id);
+    }
+  }
+
+  /// Downloads every model of a recommended bundle that isn't installed.
+  Future<void> downloadBundle(ModelBundle b) async {
+    for (final m in b.models) {
+      if (!isInstalled(m.id) && !stateOf(m.id).busy) await download(m);
     }
   }
 
@@ -214,16 +310,26 @@ class ModelManager extends GetxService {
           case TaskStatus.paused:
             states[m.id] = ModelState(ModelPhase.paused, progress: stateOf(m.id).progress);
           case TaskStatus.complete:
+            _attempts.remove(m.id);
+            _retryTimers.remove(m.id)?.cancel();
             unawaited(_verifyAndInstall(m));
           case TaskStatus.canceled:
             states[m.id] = ModelState.none;
-          case TaskStatus.failed || TaskStatus.notFound:
-            final storage = exception?.description.toLowerCase().contains('space') ?? false;
-            states[m.id] = ModelState(
-              ModelPhase.failed,
-              failure: storage ? ModelFailure.storage : ModelFailure.network,
-            );
+          case TaskStatus.notFound:
+            states[m.id] = const ModelState(ModelPhase.failed, failure: ModelFailure.network);
             unawaited(_upsertRow(m, 'failed'));
+          case TaskStatus.failed:
+            final storage =
+                exception is TaskFileSystemException || (exception?.description.toLowerCase().contains('space') ?? false);
+            if (storage) {
+              states[m.id] = const ModelState(ModelPhase.failed, failure: ModelFailure.storage);
+              unawaited(_upsertRow(m, 'failed'));
+            } else if (_isPermanent(exception)) {
+              states[m.id] = const ModelState(ModelPhase.failed, failure: ModelFailure.network);
+              unawaited(_upsertRow(m, 'failed'));
+            } else {
+              _scheduleRetry(m);
+            }
         }
     }
   }
@@ -247,6 +353,7 @@ class ModelManager extends GetxService {
     // First installed model of a kind becomes the active one.
     if (m.kind == ModelKind.speech && activeSpeech == null) await select(m);
     if (m.kind == ModelKind.organizer && activeOrganizer == null) await select(m);
+    if (m.kind == ModelKind.translator && activeTranslator == null) await select(m);
     onInstalled?.call(m);
   }
 
@@ -275,6 +382,10 @@ class ModelManager extends GetxService {
 
   @override
   void onClose() {
+    _connSub?.cancel();
+    for (final t in _retryTimers.values) {
+      t.cancel();
+    }
     _updates?.cancel();
     super.onClose();
   }

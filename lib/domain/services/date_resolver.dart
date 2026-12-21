@@ -118,9 +118,17 @@ abstract final class DateResolver {
   }
 
   /// Finds the first date and the first time phrase in [input].
-  static ResolvedWhen resolve(String input, LocalDate today) {
+  /// True when the text explicitly asks to be reminded/notified. A date on
+  /// its own never creates a reminder.
+  static bool wantsReminder(String input) => RegExp(
+    r'\bremind(er)?s?\b|\bremind me\b|\balert me\b|\bnotify me\b|\bwake me\b|\bping me\b|'
+    r'ذكرني|ذكّرني|فكرني|فكّرني|نبهني|نبّهني|تذكير|منبه|منبّه',
+    caseSensitive: false,
+  ).hasMatch(input);
+
+  static ResolvedWhen resolve(String input, LocalDate today, {int weekStart = 6}) {
     final text = _digits(input.toLowerCase());
-    final d = _date(text, today);
+    final d = _date(text, today, weekStart: weekStart);
     final t = _time(text);
     if (d == null && t == null) return const ResolvedWhen();
     final spans = [?d?.$2, ?t?.$2];
@@ -138,7 +146,8 @@ abstract final class DateResolver {
 
   /// Resolves a short phrase that the language model quoted as its evidence
   /// for a date (e.g. "on Friday", "بكرة"). Returns null if unrecognized.
-  static LocalDate? resolvePhrase(String phrase, LocalDate today) => _date(_digits(phrase.toLowerCase()), today)?.$1;
+  static LocalDate? resolvePhrase(String phrase, LocalDate today, {int weekStart = 6}) =>
+      _date(_digits(phrase.toLowerCase()), today, weekStart: weekStart)?.$1;
 
   /// Removes the matched date/time phrase (and a dangling preposition) from
   /// a task title: "Call mom tomorrow at 5" → "Call mom".
@@ -149,14 +158,42 @@ abstract final class DateResolver {
     return s.replaceAll(RegExp(r'\s{2,}'), ' ').trim();
   }
 
-  static (LocalDate, (int, int))? _date(String s, LocalDate today) {
+  static (LocalDate, (int, int))? _date(String s, LocalDate today, {int weekStart = 6}) {
+    LocalDate endOfWeek(LocalDate from) {
+      // The day before the week starts (Sat-start week → Friday).
+      final last = (weekStart + 5) % 7 + 1;
+      var d = from;
+      while (d.weekday != last) {
+        d = d.addDays(1);
+      }
+      return d;
+    }
+
+    LocalDate monthDay(int monthOffset, int day) {
+      final first = LocalDate(today.year, today.month, 1).addMonths(monthOffset);
+      final last = LocalDate.daysInMonth(first.year, first.month);
+      return LocalDate(first.year, first.month, day > last ? last : day);
+    }
+
     (LocalDate, (int, int))? hit(RegExpMatch? m, LocalDate? Function(RegExpMatch m) f) {
       if (m == null) return null;
       final r = f(m);
       return r == null ? null : (r, (m.start, m.end));
     }
 
+    const next = '(الجاي|الجاى|القادم|المقبل)';
     final candidates = <(LocalDate, (int, int))?>[
+      // Parts of months/weeks; the earliest, longest match in the text wins.
+      hit(RegExp('\\b(the )?(middle|mid) of (the )?next month\\b|\\bmid[- ]next month\\b|(نص|منتصف) الشهر $next').firstMatch(s), (_) => monthDay(1, 15)),
+      hit(RegExp('\\b(the )?(middle|mid) of (the |this )?month\\b|(نص|منتصف) (هذا )?الشهر(?! $next)').firstMatch(s), (_) {
+        final d = monthDay(0, 15);
+        return d.isBefore(today) ? monthDay(1, 15) : d;
+      }),
+      hit(RegExp('\\b(the )?(beginning|start) of next month\\b|(أول|اول|بداية) الشهر $next').firstMatch(s), (_) => monthDay(1, 1)),
+      hit(RegExp('\\b(the )?end of next month\\b|(آخر|اخر|نهاية) الشهر $next').firstMatch(s), (_) => monthDay(1, 31)),
+      hit(RegExp('\\b(the )?end of (the |this )?month\\b|(آخر|اخر|نهاية) (هذا )?الشهر(?! $next)').firstMatch(s), (_) => monthDay(0, 31)),
+      hit(RegExp('\\b(the )?end of next week\\b|(آخر|اخر|نهاية) (الأسبوع|الاسبوع) $next').firstMatch(s), (_) => endOfWeek(today).addDays(7)),
+      hit(RegExp('\\b(the )?end of (the |this )?week\\b|(آخر|اخر|نهاية) (هذا )?(الأسبوع|الاسبوع)(?! $next)').firstMatch(s), (_) => endOfWeek(today)),
       // ISO 2026-12-24
       hit(RegExp(r'\b(\d{4})-(\d{1,2})-(\d{1,2})\b').firstMatch(s), (m) {
         final r = LocalDate.tryParse('${m[1]}-${m[2]!.padLeft(2, '0')}-${m[3]!.padLeft(2, '0')}');
@@ -228,7 +265,12 @@ abstract final class DateResolver {
     ];
     final found = candidates.whereType<(LocalDate, (int, int))>().toList();
     if (found.isEmpty) return null;
-    found.sort((a, b) => a.$2.$1.compareTo(b.$2.$1));
+    // Earliest match first; for the same start, the longer phrase wins
+    // ("end of next week" beats "next week").
+    found.sort((a, b) {
+      final c = a.$2.$1.compareTo(b.$2.$1);
+      return c != 0 ? c : (b.$2.$2 - b.$2.$1).compareTo(a.$2.$2 - a.$2.$1);
+    });
     return found.first;
   }
 
@@ -287,7 +329,9 @@ abstract final class DateResolver {
       RegExp(r'\bnoon\b|\bmidday\b|الظهر|الضهر'): 12 * 60,
       RegExp(r'\btonight\b|الليلة|الليله|بالليل'): 20 * 60,
       RegExp(r'\bthis evening\b|\bin the evening\b|المساء|بالمسا'): 18 * 60,
-      RegExp(r'\bin the morning\b|\bthis morning\b|الصبح|الصباح'): 9 * 60,
+      RegExp(r'\bin the morning\b|\bthis morning\b|\bmorning\b|الصبح|الصباح|صباحا|صباحًا'): 9 * 60,
+      RegExp(r'\bevening\b|مساء|مساءً|مساءا'): 18 * 60,
+      RegExp(r'\bat night\b|\bnight\b|بليل'): 21 * 60,
       RegExp(r'\bafternoon\b|العصر'): 15 * 60,
     };
     for (final e in named.entries) {

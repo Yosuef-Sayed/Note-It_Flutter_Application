@@ -7,7 +7,7 @@
 /// file is bundled with the app.
 library;
 
-enum ModelKind { speech, organizer }
+enum ModelKind { speech, organizer, translator }
 
 enum ModelTier { lightweight, balanced, highAccuracy }
 
@@ -188,7 +188,7 @@ const organizerModels = <ModelSpec>[
     fileName: 'Qwen3-0.6B-Q8_0.gguf',
     sizeBytes: 639446688,
     sha256: '9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031',
-    peakRamMb: 1100,
+    peakRamMb: 1250,
     license: 'Apache-2.0',
     speedRank: 1,
   ),
@@ -202,7 +202,7 @@ const organizerModels = <ModelSpec>[
     fileName: 'qwen2.5-1.5b-instruct-q4_k_m.gguf',
     sizeBytes: 1117320736,
     sha256: '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e',
-    peakRamMb: 1450,
+    peakRamMb: 1550,
     license: 'Apache-2.0',
     speedRank: 2,
   ),
@@ -216,7 +216,7 @@ const organizerModels = <ModelSpec>[
     fileName: 'Qwen3-1.7B-Q8_0.gguf',
     sizeBytes: 1834426016,
     sha256: '061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a',
-    peakRamMb: 2350,
+    peakRamMb: 2550,
     license: 'Apache-2.0',
     speedRank: 2,
   ),
@@ -230,13 +230,23 @@ const organizerModels = <ModelSpec>[
     fileName: 'Qwen3-4B-Q4_K_M.gguf',
     sizeBytes: 2497280256,
     sha256: '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5',
-    peakRamMb: 3050,
+    peakRamMb: 3350,
     license: 'Apache-2.0',
     speedRank: 3,
   ),
 ];
 
-const allModels = [...speechModels, ...organizerModels];
+/// Arabic ↔ English translation models (Hala, LFM2 architecture) converted
+/// to GGUF. See docs/AI_MODELS.md for provenance and license.
+const translatorModels = <ModelSpec>[];
+
+const allModels = [...speechModels, ...organizerModels, ...translatorModels];
+
+List<ModelSpec> modelsOf(ModelKind k) => switch (k) {
+  ModelKind.speech => speechModels,
+  ModelKind.organizer => organizerModels,
+  ModelKind.translator => translatorModels,
+};
 
 ModelSpec? modelById(String? id) {
   if (id == null) return null;

@@ -16,7 +16,10 @@ class AiUnavailable implements Exception {
   String toString() => 'AiUnavailable($reason)';
 }
 
-enum AiUnavailableReason { noSpeechModel, noOrganizerModel, insufficientMemory }
+enum AiUnavailableReason { noSpeechModel, noOrganizerModel, noTranslatorModel, insufficientMemory }
+
+/// Offline text actions offered by the editor's AI toolbar.
+enum AssistAction { summarize, rewrite, expand, fixGrammar, clarify }
 
 class TranscriptResult {
   const TranscriptResult(this.text, this.language);
@@ -29,8 +32,11 @@ abstract interface class Transcriber {
 }
 
 abstract interface class Organizer {
-  Future<List<OrganizedItem>> organize(String transcript, LocalDate today);
+  /// [reminderSource] = the person's own words (e.g. the Arabic original when
+  /// [text] is a translation), used to confirm explicit reminder requests.
+  Future<List<OrganizedItem>> organize(String text, LocalDate today, {String? reminderSource, int weekStart = 6});
   Future<String> summarize(String text);
+  Future<String> assist(AssistAction action, String text);
 }
 
 int _threads(DeviceProfile d) => math.max(2, math.min(6, d.cores - 2));
@@ -89,7 +95,9 @@ class LlamaOrganizer implements Organizer {
   LlamaOrganizer(this._models);
   final ModelManager _models;
 
-  static const _ctx = 2048;
+  /// Long inputs are chunked to fit; 4K tokens leaves room for prompt,
+  /// few-shot example and a full JSON answer.
+  static const _ctx = 4096;
 
   Future<LlamaEngine> _load() async {
     final spec = _models.activeOrganizer;
@@ -113,7 +121,7 @@ class LlamaOrganizer implements Organizer {
   bool get _isQwen3 => _models.activeOrganizer?.id.startsWith('qwen3') ?? false;
 
   @override
-  Future<List<OrganizedItem>> organize(String transcript, LocalDate today) async {
+  Future<List<OrganizedItem>> organize(String transcript, LocalDate today, {String? reminderSource, int weekStart = 6}) async {
     final engine = await _load();
     try {
       final items = <OrganizedItem>[];
@@ -133,13 +141,13 @@ class LlamaOrganizer implements Organizer {
               LlamaChatMessage.fromText(role: LlamaChatRole.user, text: chunk),
             ],
             output: output,
-            params: const GenerationParams(maxTokens: 900, temp: 0.1, topP: 0.9),
+            params: const GenerationParams(maxTokens: 1800, temp: 0.1, topP: 0.9),
             enableThinking: !_isQwen3 ? true : false,
           );
         } catch (_) {
           json = null; // validator falls back to a note for this chunk
         }
-        items.addAll(OrganizerValidator.validate(json, chunk, today));
+        items.addAll(OrganizerValidator.validate(json, chunk, today, reminderSource: reminderSource ?? chunk, weekStart: weekStart));
       }
       return items;
     } finally {
@@ -174,6 +182,46 @@ class LlamaOrganizer implements Organizer {
       );
       final s = r['summary'];
       return s is String ? s.trim() : '';
+    } finally {
+      await engine.dispose();
+    }
+  }
+
+  static const _assistSchema = {
+    'type': 'object',
+    'properties': {
+      'text': {'type': 'string', 'maxLength': 6000},
+    },
+    'required': ['text'],
+  };
+
+  static String _instruction(AssistAction a) => switch (a) {
+    AssistAction.summarize => 'Summarize the text in a few short sentences.',
+    AssistAction.rewrite => 'Rewrite the text more clearly and naturally without changing its meaning.',
+    AssistAction.expand => 'Expand and explain the text with helpful detail, keeping the original intent.',
+    AssistAction.fixGrammar => 'Fix spelling, grammar and punctuation only. Keep the wording otherwise identical.',
+    AssistAction.clarify => 'Improve clarity and structure. Keep all facts, names and numbers.',
+  };
+
+  @override
+  Future<String> assist(AssistAction action, String text) async {
+    final engine = await _load();
+    try {
+      final input = text.length > 6000 ? text.substring(0, 6000) : text;
+      final r = await engine.createStructuredJson<Map<String, dynamic>>(
+        [
+          LlamaChatMessage.fromText(
+            role: LlamaChatRole.system,
+            text: '${_instruction(action)} Answer in the same language as the text. Return JSON.',
+          ),
+          LlamaChatMessage.fromText(role: LlamaChatRole.user, text: input),
+        ],
+        output: LlamaStructuredOutput<Map<String, dynamic>>.jsonSchema(schema: _assistSchema, decoder: (j) => j),
+        params: const GenerationParams(maxTokens: 1600, temp: 0.3),
+        enableThinking: !_isQwen3,
+      );
+      final out = r['text'];
+      return out is String ? OrganizerValidator.clean(out, 6000) : '';
     } finally {
       await engine.dispose();
     }

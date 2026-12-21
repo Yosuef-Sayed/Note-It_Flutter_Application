@@ -29,6 +29,11 @@ extension NoteRowX on NoteRow {
     createdAt: createdAt,
     updatedAt: updatedAt,
     trashedAt: trashedAt,
+    kind: NoteKind.values[kind.clamp(0, NoteKind.values.length - 1)],
+    codeLanguage: codeLanguage,
+    fontSize: fontSize,
+    sortOrder: sortOrder,
+    sourceCaptureId: sourceCaptureId,
   );
 }
 
@@ -53,6 +58,7 @@ extension TaskRowX on TaskRow {
     createdAt: createdAt,
     updatedAt: updatedAt,
     trashedAt: trashedAt,
+    urgency: Urgency.values[urgency.clamp(0, Urgency.values.length - 1)],
   );
 }
 
@@ -84,6 +90,11 @@ extension AttachmentRowX on AttachmentRow {
     ownerType: AttachmentOwner.values[ownerType.clamp(0, AttachmentOwner.values.length - 1)],
     ownerId: ownerId,
     createdAt: createdAt,
+    gridX: gridX,
+    gridY: gridY,
+    gridW: gridW,
+    gridH: gridH,
+    sortOrder: sortOrder,
   );
 }
 
@@ -98,6 +109,7 @@ extension CaptureRowX on CaptureRow {
     resultJson: resultJson,
     error: error,
     attempts: attempts,
+    originalTranscript: originalTranscript,
     createdAt: createdAt,
     updatedAt: updatedAt,
   );

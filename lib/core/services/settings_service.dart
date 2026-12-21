@@ -31,6 +31,10 @@ class SettingsService extends GetxService {
   final captureLanguage = 'auto'.obs;
   final whisperModelId = RxnString();
   final llmModelId = RxnString();
+  final translatorModelId = RxnString();
+
+  /// Analyze right after transcription instead of waiting for review.
+  final autoAnalyze = false.obs;
 
   static const _k = (
     theme: 'pref.theme',
@@ -46,6 +50,8 @@ class SettingsService extends GetxService {
     captureLang: 'pref.captureLanguage',
     whisper: 'pref.whisperModel',
     llm: 'pref.llmModel',
+    translator: 'pref.translatorModel',
+    autoAnalyze: 'pref.autoAnalyze',
   );
 
   Future<SettingsService> load() async {
@@ -64,6 +70,8 @@ class SettingsService extends GetxService {
     captureLanguage.value = m[_k.captureLang] ?? 'auto';
     whisperModelId.value = m[_k.whisper];
     llmModelId.value = m[_k.llm];
+    translatorModelId.value = m[_k.translator];
+    autoAnalyze.value = m[_k.autoAnalyze] == 'true';
     return this;
   }
 
@@ -145,5 +153,15 @@ class SettingsService extends GetxService {
   Future<void> setLlmModel(String? id) async {
     llmModelId.value = id;
     await _set(_k.llm, id);
+  }
+
+  Future<void> setAutoAnalyze(bool v) async {
+    autoAnalyze.value = v;
+    await _set(_k.autoAnalyze, '$v');
+  }
+
+  Future<void> setTranslatorModel(String? id) async {
+    translatorModelId.value = id;
+    await _set(_k.translator, id);
   }
 }

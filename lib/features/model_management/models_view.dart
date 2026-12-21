@@ -182,6 +182,7 @@ class _ModelCard extends StatelessWidget {
               ),
               if (state.phase == ModelPhase.downloading ||
                   state.phase == ModelPhase.paused ||
+                  state.phase == ModelPhase.waitingRetry ||
                   state.phase == ModelPhase.queued ||
                   state.phase == ModelPhase.verifying) ...[
                 const SizedBox(height: Gap.md),
@@ -198,6 +199,7 @@ class _ModelCard extends StatelessWidget {
                 Text(switch (state.phase) {
                   ModelPhase.verifying => 'model_verifying'.tr,
                   ModelPhase.paused => '${'model_paused'.tr} · ${(state.progress * 100).round()}%',
+                  ModelPhase.waitingRetry => '${'model_waiting_retry'.tr} · ${(state.progress * 100).round()}%',
                   _ =>
                     '${(state.progress * 100).round()}% · ${Fmt.bytes(spec.sizeBytes * state.progress)} / ${Fmt.bytes(spec.sizeBytes)}',
                 }, style: context.text.labelSmall),
@@ -256,10 +258,11 @@ class _Actions extends StatelessWidget {
     final m = Get.find<ModelManager>();
     final t = context.tokens;
     Future<void> download() async {
-      // Large downloads on cellular get a heads-up (never blocked).
+      // Large downloads on cellular get a heads-up (never blocked). The
+      // connectivity plugin is only used as a hint, never as proof.
       if (spec.sizeBytes > 300 * 1024 * 1024) {
         final c = await Connectivity().checkConnectivity();
-        if (!c.contains(ConnectivityResult.wifi) && !c.contains(ConnectivityResult.ethernet)) {
+        if (c.contains(ConnectivityResult.mobile) && !c.contains(ConnectivityResult.wifi)) {
           if (!await Dialogs.confirm(title: 'model_download'.tr, message: 'model_wifi_hint'.tr)) return;
         }
       }
@@ -267,13 +270,25 @@ class _Actions extends StatelessWidget {
     }
 
     switch (state.phase) {
+      case ModelPhase.failed when state.failure == ModelFailure.network:
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextButton(onPressed: () => m.cancel(spec), child: Text('model_cancel'.tr)),
+            FilledButton.tonalIcon(
+              onPressed: () => m.retry(spec),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text('model_resume'.tr),
+            ),
+          ],
+        );
       case ModelPhase.notInstalled || ModelPhase.failed:
         return FilledButton.tonalIcon(
           onPressed: incompatible ? null : download,
           icon: const Icon(Icons.download_rounded, size: 18),
           label: Text(state.phase == ModelPhase.failed ? 'retry'.tr : 'model_download'.tr),
         );
-      case ModelPhase.queued || ModelPhase.downloading:
+      case ModelPhase.queued || ModelPhase.downloading || ModelPhase.waitingRetry:
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [

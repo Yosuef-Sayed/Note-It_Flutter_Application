@@ -41,6 +41,8 @@ class NotificationService extends GetxService {
   static const chReminders = 'reminders';
   static const chSummary = 'summary';
   static const chAi = 'ai';
+  static const chDownloads = 'downloads';
+  static const chTimers = 'timers';
   static const _summaryId = 1;
   static const _captureBase = 2000000;
 
@@ -109,6 +111,8 @@ class NotificationService extends GetxService {
     await a.createNotificationChannel(
       AndroidNotificationChannel(chAi, 'channel_ai'.tr, importance: Importance.defaultImportance),
     );
+    await a.createNotificationChannel(AndroidNotificationChannel(chDownloads, 'channel_downloads'.tr, importance: Importance.low));
+    await a.createNotificationChannel(AndroidNotificationChannel(chTimers, 'channel_timers'.tr, importance: Importance.high));
   }
 
   Future<void> refreshPermissionState() async {
@@ -274,6 +278,36 @@ class NotificationService extends GetxService {
     );
   }
 
+  static const _processingId = 4;
+
+  /// Ongoing, silent notification while a capture is transcribed/analyzed,
+  /// so the person knows they can leave the app.
+  Future<void> showProcessing(String captureId, String stage) async {
+    await _plugin.show(
+      id: _processingId,
+      title: stage,
+      body: 'processing_background_hint'.tr,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          chAi,
+          'channel_ai'.tr,
+          importance: Importance.low,
+          priority: Priority.low,
+          ongoing: true,
+          onlyAlertOnce: true,
+          showProgress: true,
+          indeterminate: true,
+          playSound: false,
+          enableVibration: false,
+        ),
+        iOS: const DarwinNotificationDetails(presentSound: false, presentBanner: false, presentList: true),
+      ),
+      payload: jsonEncode({'type': 'capture', 'id': captureId}),
+    );
+  }
+
+  Future<void> clearProcessing() => _plugin.cancel(id: _processingId);
+
   Future<void> showCaptureResult(String captureId, {required String title, required String body}) async {
     await _plugin.show(
       id: _captureBase + captureId.hashCode.abs() % 100000,
@@ -328,6 +362,10 @@ class NotificationService extends GetxService {
         await Get.toNamed(Routes.task, arguments: id);
       case 'capture' when id is String:
         await Get.toNamed(Routes.captureResult, arguments: id);
+      case 'models':
+        await Get.toNamed(Routes.models);
+      case 'route' when p['route'] is String && (p['route'] as String).startsWith('/'):
+        await Get.toNamed(p['route'] as String);
       case 'today':
         Get.until((r) => r.settings.name == Routes.home || r.isFirst);
     }

@@ -18,7 +18,7 @@ storeFile=/absolute/path/upload-keystore.jks
 
 Create the keystore once: `keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`. Without it, release builds are signed with the debug key — **fine for local testing, never upload them.**
 
-Configured: application id `com.yousefsayed.noteit`, minSdk 26, compileSdk 37, R8 + resource shrinking, HTTPS-only network config, backups excluded (private data), microphone foreground service, exact-alarm optional, Quick Settings tile, adaptive + themed icon, Android 12 splash.
+Configured: application id `com.codejoint.noteit`, minSdk 26, compileSdk 37, R8 + resource shrinking, HTTPS-only network config, backups excluded (private data), microphone foreground service, exact-alarm optional, Quick Settings tile, adaptive + themed icon, Android 12 splash.
 
 ## iOS
 
@@ -27,7 +27,7 @@ flutter build ios --release --dart-define-from-file=env/prod.json
 open ios/Runner.xcworkspace   # Product → Archive
 ```
 
-Configured: bundle id `com.yousefsayed.noteit`, deployment target 16.4, Swift Package Manager, microphone usage string, `audio` background mode, en/ar localizations, App Intent "Start Voice Capture", opaque 1024 icon.
+Configured: bundle id `com.codejoint.noteit`, deployment target 16.4, Swift Package Manager, microphone usage string, `audio` background mode, en/ar localizations, App Intent "Start Voice Capture", opaque 1024 icon.
 
 Still required from the account owner: Apple Developer Team + signing certificate & provisioning profile, In-App Purchase capability, App Store Connect app record, privacy manifest review (`PrivacyInfo.xcprivacy` from plugins is aggregated by Xcode; add an app-level one declaring file-timestamp/user-defaults API reasons before submission).
 

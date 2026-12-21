@@ -67,6 +67,12 @@ dependencies:
   package_info_plus: ^10.2.2
   flutter_foreground_task: ^11.0.3
   quick_actions: ^1.1.1
+  fsrs: ^2.0.1
+  re_editor: ^0.10.0
+  re_highlight: ^0.0.3
+  pdf: ^3.14.0
+  alarm: ^5.15.0
+  vibration: ^3.3.0
 
 dev_dependencies:
   flutter_test:

@@ -79,6 +79,44 @@ void main() {
     });
   });
 
+  group('Relative periods', () {
+    test('middle / start / end of months and weeks', () {
+      expect(d('finish it in the middle of next month'), LocalDate.parse('2027-01-15'));
+      expect(d('mid next month'), LocalDate.parse('2027-01-15'));
+      expect(d('pay at the end of the month'), LocalDate.parse('2026-12-31'));
+      expect(d('end of next month'), LocalDate.parse('2027-01-31'));
+      expect(d('start of next month'), LocalDate.parse('2027-01-01'));
+      expect(d('at the end of the week'), LocalDate.parse('2026-12-25'), reason: 'Sat-start week ends Friday');
+      expect(d('end of next week'), LocalDate.parse('2027-01-01'));
+      expect(DateResolver.resolve('end of the week', today, weekStart: 1).date, LocalDate.parse('2026-12-20'),
+          reason: 'Mon-start week ends Sunday');
+    });
+
+    test('Arabic periods', () {
+      expect(d('نص الشهر الجاي'), LocalDate.parse('2027-01-15'));
+      expect(d('آخر الأسبوع'), LocalDate.parse('2026-12-25'));
+      expect(d('آخر الأسبوع الجاي'), LocalDate.parse('2027-01-01'));
+      expect(d('اخر الشهر'), LocalDate.parse('2026-12-31'));
+      expect(d('أول الشهر الجاي'), LocalDate.parse('2027-01-01'));
+    });
+
+    test('parts of day combine with dates without inventing exact times', () {
+      final a = DateResolver.resolve('tomorrow evening', today);
+      expect(a.date, LocalDate.parse('2026-12-20'));
+      expect(a.minute, 18 * 60);
+      final b = DateResolver.resolve('next Monday morning', today);
+      expect(b.date, LocalDate.parse('2026-12-21'));
+      expect(b.minute, 9 * 60);
+      expect(DateResolver.resolve('submit the report on Friday', today).minute, isNull);
+    });
+
+    test('reminder intent is explicit', () {
+      expect(DateResolver.wantsReminder('remind me to call mom tomorrow'), isTrue);
+      expect(DateResolver.wantsReminder('ذكرني أدفع الفاتورة بكرة'), isTrue);
+      expect(DateResolver.wantsReminder('call mom tomorrow'), isFalse);
+    });
+  });
+
   group('TaskPlanner', () {
     final now = DateTime.utc(2026, 12, 19);
     TaskItem task(String id, {LocalDate? due, bool done = false, RecurrenceRule? rule, LocalDate? planned}) => TaskItem(
@@ -88,7 +126,7 @@ void main() {
       updatedAt: now,
       dueDate: due,
       isDone: done,
-      completedAt: done ? DateTime.now() : null,
+      completedAt: done ? DateTime(2026, 12, 19, 10) : null,
       recurrence: rule,
       plannedFor: planned,
     );

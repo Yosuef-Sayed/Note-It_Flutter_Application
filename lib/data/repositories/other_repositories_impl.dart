@@ -204,7 +204,7 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
   Stream<List<Attachment>> watchFor(AttachmentOwner owner, String? ownerId) {
     final s = _db.select(_db.attachments)
       ..where((a) => a.deletedAt.isNull() & a.ownerType.equals(owner.index))
-      ..orderBy([(a) => OrderingTerm.desc(a.createdAt)]);
+      ..orderBy([(a) => OrderingTerm.asc(a.sortOrder), (a) => OrderingTerm.asc(a.createdAt)]);
     if (ownerId != null) s.where((a) => a.ownerId.equals(ownerId));
     return s.watch().map((r) => r.map((e) => e.toEntity()).toList());
   }
@@ -294,6 +294,26 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
           updatedAt: Value(DateTime.now().toUtc()),
         ),
       );
+
+  @override
+  Future<void> setLayout(String id, {required int x, required int y, required int w, required int h}) =>
+      (_db.update(_db.attachments)..where((a) => a.id.equals(id))).write(
+        AttachmentsCompanion(
+          gridX: Value(x),
+          gridY: Value(y),
+          gridW: Value(w.clamp(1, 4)),
+          gridH: Value(h.clamp(1, 6)),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ),
+      );
+
+  @override
+  Future<void> reorder(List<String> orderedIds) => _db.transaction(() async {
+    for (var i = 0; i < orderedIds.length; i++) {
+      await (_db.update(_db.attachments)..where((a) => a.id.equals(orderedIds[i])))
+          .write(AttachmentsCompanion(sortOrder: Value(i)));
+    }
+  });
 
   @override
   Future<void> delete(String id) async {

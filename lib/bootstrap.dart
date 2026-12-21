@@ -9,6 +9,7 @@ import 'package:quick_actions/quick_actions.dart';
 
 import 'core/di/injector.dart';
 import 'features/ai_assistant/ai_engines.dart';
+import 'features/ai_assistant/translation.dart';
 import 'features/model_management/model_manager.dart';
 import 'features/notifications/notification_service.dart';
 import 'features/purchases/media_sync_view.dart';
@@ -33,7 +34,14 @@ Future<void> bootstrap() async {
   Get.put(OrganizationStore(), permanent: true);
 
   final models = Get.put(ModelManager(), permanent: true);
-  Get.put(CapturePipeline(transcriber: WhisperTranscriber(models), organizer: LlamaOrganizer(models)), permanent: true);
+  Get.put(
+    CapturePipeline(
+      transcriber: WhisperTranscriber(models),
+      organizer: LlamaOrganizer(models),
+      translator: HalaTranslator(models),
+    ),
+    permanent: true,
+  );
   Get.put(RecorderService(), permanent: true);
   Get.put(SyncService(), permanent: true);
   Get.put(EntitlementService(), permanent: true);

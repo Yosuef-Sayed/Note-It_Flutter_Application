@@ -21,6 +21,21 @@ import '../attachments/attachment_preview.dart';
 import '../dashboard/today_view.dart' show CaptureRow;
 import 'capture_pipeline.dart';
 
+/// IDs of items a capture produced (from its result JSON).
+List<(String, String)> captureItems(VoiceCapture c) {
+  try {
+    final j = jsonDecode(c.resultJson ?? '{}');
+    final items = j is Map ? j['items'] : null;
+    if (items is! List) return const [];
+    return [
+      for (final i in items.whereType<Map>())
+        if (i['type'] is String && i['id'] is String) (i['type'] as String, i['id'] as String),
+    ];
+  } catch (_) {
+    return const [];
+  }
+}
+
 class CaptureResultView extends StatefulWidget {
   const CaptureResultView({super.key});
   @override
@@ -58,72 +73,86 @@ class _CaptureResultViewState extends State<CaptureResultView> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('processing'.tr),
-        actions: [
-          IconButton(
-            tooltip: 'delete'.tr,
-            icon: const Icon(Icons.delete_outline_rounded),
-            onPressed: () async {
-              if (await Dialogs.confirm(title: 'delete'.tr, message: 'delete_forever_confirm'.tr, destructive: true)) {
-                await sl<CaptureRepository>().delete(id);
-                Get.back();
-              }
-            },
-          ),
-        ],
-      ),
-      body: StreamBuilder<VoiceCapture?>(
-        stream: sl<CaptureRepository>().watchCapture(id),
-        builder: (context, snap) {
-          final c = snap.data;
-          if (c == null) return const Center(child: CircularProgressIndicator());
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
-            children: [
-              _Steps(capture: c),
-              const SizedBox(height: Gap.xl),
-              if (c.status == CaptureStatus.needsModel) _NeedsModel(capture: c),
-              if (c.status == CaptureStatus.failed)
-                MarginCard(
-                  railColor: t.danger,
-                  child: Row(
-                    children: [
-                      Expanded(child: Text('capture_failed'.tr, style: context.text.titleMedium)),
-                      FilledButton(onPressed: () => Get.find<CapturePipeline>().retry(c.id), child: Text('retry'.tr)),
-                    ],
-                  ),
+    return StreamBuilder<VoiceCapture?>(
+      stream: sl<CaptureRepository>().watchCapture(id),
+      builder: (context, snap) {
+        final c = snap.data;
+        return Scaffold(
+          appBar: AppBar(
+            title: Text('processing'.tr),
+            actions: [
+              if (c != null)
+                IconButton(
+                  tooltip: 'delete'.tr,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  onPressed: () => CaptureDeleteSheet.show(c),
                 ),
-              if (c.status == CaptureStatus.completed) _Results(capture: c),
-              if (c.transcript?.isNotEmpty ?? false) ...[
-                const SizedBox(height: Gap.xl),
-                SectionHeader(
-                  'transcript'.tr,
-                  trailing: IconButton(
-                    tooltip: 'copy'.tr,
-                    icon: const Icon(Icons.copy_rounded, size: 18),
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: c.transcript!));
-                      Toast.show('copied'.tr);
-                    },
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(Gap.lg),
-                  decoration: BoxDecoration(color: t.sunken, borderRadius: BorderRadius.circular(Radii.lg)),
-                  child: AutoDirText(c.transcript!, style: context.text.bodyMedium?.copyWith(height: 1.6)),
-                ),
-              ],
-              if (_audioReady) ...[
-                const SizedBox(height: Gap.lg),
-                SectionHeader('play_recording'.tr),
-                AudioControls(player: _player),
-              ],
             ],
-          );
-        },
-      ),
+          ),
+          body: c == null
+              ? Center(
+                  child: snap.connectionState == ConnectionState.waiting
+                      ? const CircularProgressIndicator()
+                      : Text('deleted'.tr),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
+                  children: [
+                    _Steps(capture: c),
+                    if (c.status.isWorking || c.status == CaptureStatus.recorded || c.status == CaptureStatus.transcribed)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Gap.md),
+                        child: Row(
+                          children: [
+                            Icon(Icons.info_outline_rounded, size: 18, color: t.inkSoft),
+                            const SizedBox(width: Gap.sm),
+                            Expanded(child: Text('processing_leave_hint'.tr, style: context.text.bodySmall)),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: Gap.xl),
+                    if (c.status == CaptureStatus.awaitingReview) _ReviewTranscript(capture: c),
+                    if (c.status == CaptureStatus.needsModel) _NeedsModel(capture: c),
+                    if (c.status == CaptureStatus.failed)
+                      MarginCard(
+                        railColor: t.danger,
+                        child: Row(
+                          children: [
+                            Expanded(child: Text('capture_failed'.tr, style: context.text.titleMedium)),
+                            FilledButton(onPressed: () => Get.find<CapturePipeline>().retry(c.id), child: Text('retry'.tr)),
+                          ],
+                        ),
+                      ),
+                    if (c.status == CaptureStatus.completed) _Results(capture: c),
+                    if (c.status != CaptureStatus.awaitingReview && (c.transcript?.isNotEmpty ?? false)) ...[
+                      const SizedBox(height: Gap.xl),
+                      SectionHeader(
+                        'transcript'.tr,
+                        trailing: IconButton(
+                          tooltip: 'copy'.tr,
+                          icon: const Icon(Icons.copy_rounded, size: 18),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: c.transcript!));
+                            Toast.success('copied'.tr, icon: Icons.copy_rounded);
+                          },
+                        ),
+                      ),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(Gap.lg),
+                        decoration: BoxDecoration(color: t.sunken, borderRadius: BorderRadius.circular(Radii.lg)),
+                        child: AutoDirText(c.transcript!, style: context.text.bodyMedium?.copyWith(height: 1.6)),
+                      ),
+                    ],
+                    if (_audioReady) ...[
+                      const SizedBox(height: Gap.lg),
+                      SectionHeader('play_recording'.tr),
+                      AudioControls(player: _player),
+                    ],
+                  ],
+                ),
+        );
+      },
     );
   }
 }
@@ -136,16 +165,18 @@ class _Steps extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final s = capture.status;
-    int reached = switch (s) {
+    final hasText = capture.transcript?.isNotEmpty ?? false;
+    final reached = switch (s) {
       CaptureStatus.recording || CaptureStatus.recorded => 0,
       CaptureStatus.transcribing => 1,
-      CaptureStatus.transcribed || CaptureStatus.analyzing => 2,
-      CaptureStatus.completed => 4,
-      CaptureStatus.needsModel => (capture.transcript?.isNotEmpty ?? false) ? 2 : 1,
-      CaptureStatus.failed => (capture.transcript?.isNotEmpty ?? false) ? 2 : 1,
+      CaptureStatus.awaitingReview => 2,
+      CaptureStatus.transcribed || CaptureStatus.analyzing => 3,
+      CaptureStatus.completed => 5,
+      CaptureStatus.needsModel || CaptureStatus.failed => hasText ? 3 : 1,
     };
-    final steps = ['step_saved', 'step_transcribing', 'step_understanding', 'step_done'];
+    final steps = ['step_saved', 'step_transcribing', 'step_review', 'step_understanding', 'step_done'];
     final pipeline = Get.find<CapturePipeline>();
+    final active = !s.isTerminal || s == CaptureStatus.awaitingReview;
     return Container(
       padding: const EdgeInsets.all(Gap.lg),
       decoration: BoxDecoration(
@@ -166,15 +197,17 @@ class _Steps extends StatelessWidget {
                     height: 30,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: i < reached ? t.accent : (i == reached && !s.isTerminal ? t.accentSoft : t.sunken),
+                      color: i < reached ? t.accent : (i == reached && active ? t.accentSoft : t.sunken),
                     ),
                     child: i < reached
                         ? const Icon(Icons.check_rounded, size: 18, color: Colors.white)
-                        : (i == reached && !s.isTerminal
-                              ? Padding(
-                                  padding: const EdgeInsets.all(7),
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: t.accent),
-                                )
+                        : (i == reached && active
+                              ? (i == 2
+                                    ? Icon(Icons.edit_note_rounded, size: 18, color: t.accent)
+                                    : Padding(
+                                        padding: const EdgeInsets.all(7),
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: t.accent),
+                                      ))
                               : null),
                   ),
                   const SizedBox(width: Gap.md),
@@ -196,6 +229,90 @@ class _Steps extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Lets the person correct the transcript before anything is created.
+class _ReviewTranscript extends StatefulWidget {
+  const _ReviewTranscript({required this.capture});
+  final VoiceCapture capture;
+  @override
+  State<_ReviewTranscript> createState() => _ReviewTranscriptState();
+}
+
+class _ReviewTranscriptState extends State<_ReviewTranscript> {
+  late final _ctrl = TextEditingController(text: widget.capture.transcript ?? '');
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final original = widget.capture.originalTranscript;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HighlightTitle('review_transcript'.tr, style: context.text.headlineSmall),
+        const SizedBox(height: Gap.xs),
+        Text('review_transcript_hint'.tr, style: context.text.bodySmall),
+        const SizedBox(height: Gap.md),
+        ValueListenableBuilder(
+          valueListenable: _ctrl,
+          builder: (context, v, _) => TextField(
+            controller: _ctrl,
+            minLines: 4,
+            maxLines: 14,
+            textDirection: detectDirection(v.text),
+            style: context.text.bodyLarge?.copyWith(height: 1.6),
+          ),
+        ),
+        if (original != null && original != _ctrl.text)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _ctrl.text = original),
+              icon: const Icon(Icons.restore_rounded, size: 18),
+              label: Text('restore_original'.tr),
+            ),
+          ),
+        const SizedBox(height: Gap.md),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final p = Get.find<CapturePipeline>();
+                        await sl<CaptureRepository>().update(widget.capture.id, transcript: _ctrl.text.trim());
+                        await p.saveTranscriptAsNote(widget.capture.id);
+                      },
+                child: Text('capture_save_as_note'.tr, textAlign: TextAlign.center),
+              ),
+            ),
+            const SizedBox(width: Gap.md),
+            Expanded(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: t.accent),
+                onPressed: _busy || _ctrl.text.trim().isEmpty
+                    ? null
+                    : () async {
+                        setState(() => _busy = true);
+                        await Get.find<CapturePipeline>().analyze(widget.capture.id, _ctrl.text);
+                      },
+                icon: const Icon(Icons.auto_awesome_rounded),
+                label: Text('analyze'.tr),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -239,58 +356,52 @@ class _NeedsModel extends StatelessWidget {
   }
 }
 
+/// Live list of generated items: removing one updates immediately (streams,
+/// not one-shot futures).
 class _Results extends StatelessWidget {
   const _Results({required this.capture});
   final VoiceCapture capture;
 
-  List<Map<String, dynamic>> get _items {
-    try {
-      final j = jsonDecode(capture.resultJson ?? '{}');
-      final items = j is Map ? j['items'] : null;
-      return items is List ? items.whereType<Map<String, dynamic>>().toList() : const [];
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  static Future<(List<Note>, List<TaskItem>)> _load(List<String> noteIds, List<String> taskIds) async =>
-      (await sl<NoteRepository>().byIds(noteIds), await sl<TaskRepository>().byIds(taskIds));
-
   @override
   Widget build(BuildContext context) {
-    final items = _items;
-    final noteIds = [
-      for (final i in items)
-        if (i['type'] == 'note') i['id'] as String,
-    ];
-    final taskIds = [
-      for (final i in items)
-        if (i['type'] == 'task') i['id'] as String,
-    ];
-    return FutureBuilder<(List<Note>, List<TaskItem>)>(
-      future: _load(noteIds, taskIds),
-      builder: (context, snap) {
-        final notes = snap.data?.$1 ?? const <Note>[];
-        final tasks = snap.data?.$2 ?? const <TaskItem>[];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            HighlightTitle('capture_result_title'.tr, style: context.text.headlineSmall),
-            const SizedBox(height: Gap.xs),
-            Text('capture_result_items'.trWith({'count': notes.length + tasks.length}), style: context.text.bodySmall),
-            const SizedBox(height: Gap.lg),
-            for (final task in tasks) _ResultCard.task(task),
-            for (final note in notes) _ResultCard.note(note),
-          ],
-        );
-      },
+    final items = captureItems(capture);
+    final noteIds = [for (final i in items) if (i.$1 == 'note') i.$2];
+    final taskIds = [for (final i in items) if (i.$1 == 'task') i.$2];
+    return StreamBuilder<List<TaskItem>>(
+      stream: sl<TaskRepository>().watchByIds(taskIds),
+      builder: (context, ts) => StreamBuilder<List<Note>>(
+        stream: sl<NoteRepository>().watchByIds(noteIds),
+        builder: (context, ns) {
+          final tasks = ts.data ?? const <TaskItem>[];
+          final notes = ns.data ?? const <Note>[];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              HighlightTitle('capture_result_title'.tr, style: context.text.headlineSmall),
+              const SizedBox(height: Gap.xs),
+              Text('capture_result_items'.trWith({'count': notes.length + tasks.length}), style: context.text.bodySmall),
+              const SizedBox(height: Gap.lg),
+              AnimatedSize(
+                duration: Motion.medium,
+                curve: Motion.stroke,
+                child: Column(
+                  children: [
+                    for (final task in tasks) _ResultCard.task(task, key: ValueKey(task.id)),
+                    for (final note in notes) _ResultCard.note(note, key: ValueKey(note.id)),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
 class _ResultCard extends StatelessWidget {
-  const _ResultCard.task(TaskItem this.task) : note = null;
-  const _ResultCard.note(Note this.note) : task = null;
+  const _ResultCard.task(TaskItem this.task, {super.key}) : note = null;
+  const _ResultCard.note(Note this.note, {super.key}) : task = null;
   final TaskItem? task;
   final Note? note;
 
@@ -299,7 +410,12 @@ class _ResultCard extends StatelessWidget {
     final t = context.tokens;
     final isTask = task != null;
     final title = isTask ? task!.title : note!.title;
-    final sub = isTask ? (task!.dueDate != null ? Fmt.due(task!) : '') : note!.plainText;
+    final meta = <String>[
+      if (isTask && task!.dueDate != null) Fmt.due(task!),
+      if (isTask && task!.priority != TaskPriority.none) 'priority_${task!.priority.name}'.tr,
+      if (isTask && task!.hasReminder) '🔔',
+    ];
+    final sub = isTask ? task!.notes : note!.plainText;
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.sm),
       child: MarginCard(
@@ -317,10 +433,7 @@ class _ResultCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    (isTask ? 'item_task' : 'item_note').tr.toUpperCase(),
-                    style: context.text.labelSmall?.copyWith(letterSpacing: 1),
-                  ),
+                  Text([(isTask ? 'item_task' : 'item_note').tr, ...meta].join(' · '), style: context.text.labelSmall),
                   const SizedBox(height: 2),
                   AutoDirText(title, maxLines: 2, style: context.text.titleMedium),
                   if (sub.isNotEmpty) ...[
@@ -338,9 +451,8 @@ class _ResultCard extends StatelessWidget {
                 Toast.show(
                   'moved_to_trash'.tr,
                   actionLabel: 'undo'.tr,
-                  onAction: () {
-                    isTask ? sl<TaskRepository>().restore(task!.id) : sl<NoteRepository>().restore(note!.id);
-                  },
+                  onAction: () =>
+                      isTask ? sl<TaskRepository>().restore(task!.id) : sl<NoteRepository>().restore(note!.id),
                 );
               },
             ),
@@ -348,6 +460,103 @@ class _ResultCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Deleting a capture that produced items asks what to do with them.
+abstract final class CaptureDeleteSheet {
+  static Future<void> show(VoiceCapture c) async {
+    final notes = (await sl<NoteRepository>().byCapture(c.id)).where((n) => !n.isTrashed).toList();
+    final tasks = (await sl<TaskRepository>().byCapture(c.id)).where((t) => !t.isSubtask && !t.isTrashed).toList();
+    final pipeline = Get.find<CapturePipeline>();
+    if (notes.isEmpty && tasks.isEmpty) {
+      if (await Dialogs.confirm(title: 'delete'.tr, message: 'delete_recording_confirm'.tr, destructive: true)) {
+        await pipeline.deleteCapture(c.id, CaptureDeleteMode.audioOnly);
+        if (Get.currentRoute == Routes.captureResult) Get.back();
+      }
+      return;
+    }
+    final selected = <String>{}.obs;
+    final mode = CaptureDeleteMode.audioOnly.obs;
+    final ok = await Dialogs.sheet<bool>(
+      Builder(
+        builder: (context) {
+          final t = context.tokens;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.xl),
+            child: Obx(
+              () => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('delete_recording'.tr, style: context.text.titleLarge),
+                  const SizedBox(height: Gap.xs),
+                  Text(
+                    'delete_recording_items'.trWith({'count': notes.length + tasks.length}),
+                    style: context.text.bodySmall,
+                  ),
+                  const SizedBox(height: Gap.md),
+                  RadioGroup<CaptureDeleteMode>(
+                    groupValue: mode.value,
+                    onChanged: (v) => mode.value = v!,
+                    child: Column(
+                      children: [
+                        RadioListTile(
+                          value: CaptureDeleteMode.audioOnly,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('delete_audio_only'.tr),
+                          subtitle: Text('delete_audio_only_desc'.tr),
+                        ),
+                        RadioListTile(
+                          value: CaptureDeleteMode.everything,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('delete_everything'.tr),
+                          subtitle: Text('delete_everything_desc'.tr),
+                        ),
+                        RadioListTile(
+                          value: CaptureDeleteMode.selected,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('delete_choose'.tr),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (mode.value == CaptureDeleteMode.selected)
+                    Container(
+                      decoration: BoxDecoration(color: t.sunken, borderRadius: BorderRadius.circular(Radii.md)),
+                      child: Column(
+                        children: [
+                          for (final (id, title, icon) in [
+                            for (final x in tasks) (x.id, x.title, Icons.check_circle_outline_rounded),
+                            for (final x in notes) (x.id, x.title, Icons.sticky_note_2_outlined),
+                          ])
+                            CheckboxListTile(
+                              value: selected.contains(id),
+                              onChanged: (v) => v == true ? selected.add(id) : selected.remove(id),
+                              secondary: Icon(icon),
+                              title: AutoDirText(title, maxLines: 2),
+                              subtitle: Text(selected.contains(id) ? 'will_delete'.tr : 'will_keep'.tr),
+                            ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: Gap.lg),
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: t.danger, foregroundColor: Colors.white),
+                    onPressed: () => Get.back(result: true),
+                    child: Text('delete'.tr),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (ok != true) return;
+    await pipeline.deleteCapture(c.id, mode.value, deleteItemIds: selected.toSet());
+    Toast.show('deleted'.tr, kind: ToastKind.success);
+    if (Get.currentRoute == Routes.captureResult) Get.back();
   }
 }
 
@@ -365,7 +574,20 @@ class CapturesView extends StatelessWidget {
           padding: const EdgeInsets.all(Gap.xl),
           itemCount: list.length,
           separatorBuilder: (_, _) => const SizedBox(height: Gap.sm),
-          itemBuilder: (_, i) => CaptureRow(capture: list[i]),
+          itemBuilder: (_, i) => Dismissible(
+            key: ValueKey(list[i].id),
+            direction: DismissDirection.endToStart,
+            confirmDismiss: (_) async {
+              await CaptureDeleteSheet.show(list[i]);
+              return false; // the stream removes the row if it was deleted
+            },
+            background: Container(
+              alignment: AlignmentDirectional.centerEnd,
+              padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+              child: Icon(Icons.delete_outline_rounded, color: context.tokens.danger),
+            ),
+            child: CaptureRow(capture: list[i]),
+          ),
         );
       },
     ),

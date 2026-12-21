@@ -8,6 +8,10 @@ export 'recurrence.dart';
 
 enum NoteSource { manual, voice, import, ai }
 
+enum NoteKind { rich, code }
+
+enum Urgency { auto, urgent, notUrgent }
+
 enum TaskPriority {
   none,
   low,
@@ -34,10 +38,26 @@ class Note {
     this.isArchived = false,
     this.source = NoteSource.manual,
     this.trashedAt,
+    this.kind = NoteKind.rich,
+    this.codeLanguage,
+    this.fontSize,
+    this.sortOrder = 0,
+    this.sourceCaptureId,
   });
 
   final String id;
   final String title;
+  final NoteKind kind;
+
+  /// Language id for code notes (e.g. 'python'); null = auto/plain.
+  final String? codeLanguage;
+
+  /// Per-note editor font size; null = app default.
+  final double? fontSize;
+  final int sortOrder;
+  final String? sourceCaptureId;
+
+  bool get isCode => kind == NoteKind.code;
 
   /// Rich text as a Quill Delta JSON string. Empty string = empty doc.
   final String body;
@@ -76,8 +96,18 @@ class Note {
     DateTime? updatedAt,
     DateTime? trashedAt,
     bool restore = false,
+    NoteKind? kind,
+    String? codeLanguage,
+    double? fontSize,
+    bool clearFontSize = false,
+    int? sortOrder,
   }) => Note(
     id: id,
+    kind: kind ?? this.kind,
+    codeLanguage: codeLanguage ?? this.codeLanguage,
+    fontSize: clearFontSize ? null : (fontSize ?? this.fontSize),
+    sortOrder: sortOrder ?? this.sortOrder,
+    sourceCaptureId: sourceCaptureId,
     title: title ?? this.title,
     body: body ?? this.body,
     plainText: plainText ?? this.plainText,
@@ -116,11 +146,15 @@ class TaskItem {
     this.plannedFor,
     this.sourceCaptureId,
     this.trashedAt,
+    this.urgency = Urgency.auto,
   });
 
   final String id;
   final String title;
   final String notes;
+
+  /// Eisenhower urgency override; [Urgency.auto] derives it from the due date.
+  final Urgency urgency;
   final TaskPriority priority;
 
   /// Floating due date. For recurring tasks this is unused; the rule's
@@ -190,8 +224,10 @@ class TaskItem {
     DateTime? updatedAt,
     DateTime? trashedAt,
     bool restore = false,
+    Urgency? urgency,
   }) => TaskItem(
     id: id,
+    urgency: urgency ?? this.urgency,
     title: title ?? this.title,
     notes: notes ?? this.notes,
     priority: priority ?? this.priority,
@@ -276,7 +312,7 @@ class Tag {
   final DateTime updatedAt;
 }
 
-enum AttachmentOwner { note, task, none }
+enum AttachmentOwner { note, task, none, card }
 
 @immutable
 class Attachment {
@@ -290,7 +326,19 @@ class Attachment {
     required this.createdAt,
     this.ownerType = AttachmentOwner.none,
     this.ownerId,
+    this.gridX,
+    this.gridY,
+    this.gridW = 2,
+    this.gridH = 2,
+    this.sortOrder = 0,
   });
+
+  /// Placement on the note's attachment canvas (null = auto-placed).
+  final int? gridX;
+  final int? gridY;
+  final int gridW;
+  final int gridH;
+  final int sortOrder;
 
   final String id;
 
@@ -324,9 +372,12 @@ enum CaptureStatus {
   analyzing,
   completed,
   needsModel,
-  failed;
+  failed,
 
-  bool get isTerminal => this == completed || this == failed || this == needsModel;
+  /// Transcribed; waiting for the user to review/edit before analysis.
+  awaitingReview;
+
+  bool get isTerminal => this == completed || this == failed || this == needsModel || this == awaitingReview;
   bool get isWorking => this == transcribing || this == analyzing;
 }
 
@@ -344,9 +395,13 @@ class VoiceCapture {
     this.resultJson,
     this.error,
     this.attempts = 0,
+    this.originalTranscript,
   });
 
   final String id;
+
+  /// The transcript exactly as whisper produced it (kept for review).
+  final String? originalTranscript;
 
   /// Relative path within the recordings directory.
   final String audioPath;

@@ -161,28 +161,59 @@ abstract final class Dialogs {
   }
 }
 
+enum ToastKind { info, success, undo, error }
+
+/// Global, consistent transient feedback.
+///
+/// Every snackbar gets a finite duration and `persist: false` — since
+/// Flutter 3.3x a SnackBar with an action persists *by default*, which made
+/// "Undo" toasts stay on screen forever.
 abstract final class Toast {
-  static void show(String message, {String? actionLabel, VoidCallback? onAction, IconData? icon}) {
+  static Duration durationFor(ToastKind k) => switch (k) {
+    ToastKind.success => const Duration(milliseconds: 2500),
+    ToastKind.info => const Duration(seconds: 3),
+    ToastKind.undo => const Duration(seconds: 5),
+    ToastKind.error => const Duration(seconds: 6),
+  };
+
+  static void show(
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+    IconData? icon,
+    ToastKind? kind,
+  }) {
     final ctx = Get.context;
     if (ctx == null) return;
     final m = ScaffoldMessenger.maybeOf(ctx);
     if (m == null) return;
+    final k = kind ?? (actionLabel != null ? ToastKind.undo : ToastKind.info);
+    final t = ctx.tokens;
     m.hideCurrentSnackBar();
     m.showSnackBar(
       SnackBar(
+        persist: false,
+        duration: durationFor(k),
+        dismissDirection: DismissDirection.horizontal,
         content: Row(
           children: [
-            if (icon != null) ...[Icon(icon, color: ctx.tokens.paper, size: 20), const SizedBox(width: Gap.sm)],
+            if (icon != null || k == ToastKind.error) ...[
+              Icon(icon ?? Icons.error_outline_rounded, color: k == ToastKind.error ? t.danger : t.paper, size: 20),
+              const SizedBox(width: Gap.sm),
+            ],
             Expanded(child: Text(message)),
           ],
         ),
         action: actionLabel == null
             ? null
-            : SnackBarAction(label: actionLabel, textColor: ctx.tokens.accent, onPressed: onAction ?? () {}),
-        duration: const Duration(seconds: 4),
+            : SnackBarAction(label: actionLabel, textColor: t.accent, onPressed: onAction ?? () {}),
       ),
     );
   }
+
+  static void error(String message) => show(message, kind: ToastKind.error);
+  static void success(String message, {IconData icon = Icons.check_rounded}) =>
+      show(message, kind: ToastKind.success, icon: icon);
 }
 
 /// A sheet row used in action sheets.

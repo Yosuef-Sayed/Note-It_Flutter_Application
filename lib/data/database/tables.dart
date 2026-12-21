@@ -31,6 +31,7 @@ class Folders extends Table with SyncColumns {
 class Tags extends Table with SyncColumns {
   TextColumn get name => text().withLength(min: 1, max: 40)();
   IntColumn get color => integer()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
 }
 
 @DataClassName('NoteRow')
@@ -50,6 +51,18 @@ class Notes extends Table with SyncColumns {
   BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
   IntColumn get source => integer().withDefault(const Constant(0))();
   DateTimeColumn get trashedAt => dateTime().nullable()();
+
+  // v2
+  /// 0 = rich text, 1 = code.
+  IntColumn get kind => integer().withDefault(const Constant(0))();
+  TextColumn get codeLanguage => text().nullable()();
+
+  /// Per-note editor font size (null = app default).
+  RealColumn get fontSize => real().nullable()();
+
+  /// Manual (drag) order; lower first. 0 = never reordered.
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get sourceCaptureId => text().nullable()();
 }
 
 /// Local-only edit history (not synced): snapshots taken when a note is
@@ -90,6 +103,9 @@ class Tasks extends Table with SyncColumns {
   TextColumn get plannedFor => text().nullable()();
   TextColumn get sourceCaptureId => text().nullable()();
   DateTimeColumn get trashedAt => dateTime().nullable()();
+
+  // v2: Eisenhower urgency override (0 = derive from due date, 1 = urgent, 2 = not urgent).
+  IntColumn get urgency => integer().withDefault(const Constant(0))();
 }
 
 @DataClassName('CompletionRow')
@@ -113,6 +129,13 @@ class Attachments extends Table with SyncColumns {
 
   /// Cloud object key once uploaded via paid media sync.
   TextColumn get remoteKey => text().nullable()();
+
+  // v2: position on the note's attachment canvas (grid cells).
+  IntColumn get gridX => integer().nullable()();
+  IntColumn get gridY => integer().nullable()();
+  IntColumn get gridW => integer().withDefault(const Constant(2))();
+  IntColumn get gridH => integer().withDefault(const Constant(2))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
 }
 
 /// The persistent, resumable voice-capture processing queue.
@@ -130,6 +153,9 @@ class Captures extends Table {
   IntColumn get attempts => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
+
+  // v2: the untouched transcript (the user may edit `transcript`).
+  TextColumn get originalTranscript => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -182,4 +208,122 @@ class KeyValues extends Table {
 
   @override
   Set<Column> get primaryKey => {key};
+}
+
+
+// ------------------------------------------------------------------ v2 tables
+
+@DataClassName('DeckRow')
+class Decks extends Table with SyncColumns {
+  TextColumn get name => text().withLength(min: 1, max: 120)();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  IntColumn get color => integer()();
+  TextColumn get icon => text().withDefault(const Constant('style'))();
+  TextColumn get folderId => text().nullable()();
+  TextColumn get tagIds => text().withDefault(const Constant('[]'))();
+  BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  IntColumn get newPerDay => integer().withDefault(const Constant(20))();
+}
+
+/// A flashcard and its FSRS scheduling state.
+@DataClassName('CardRow')
+@TableIndex(name: 'idx_cards_deck', columns: {#deckId, #sortOrder})
+@TableIndex(name: 'idx_cards_due', columns: {#deletedAt, #isSuspended, #due})
+class Cards extends Table with SyncColumns {
+  TextColumn get deckId => text()();
+  TextColumn get front => text()();
+  TextColumn get back => text()();
+  TextColumn get tagIds => text().withDefault(const Constant('[]'))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  BoolColumn get isSuspended => boolean().withDefault(const Constant(false))();
+
+  /// FSRS: 1 learning, 2 review, 3 relearning. New = never reviewed.
+  IntColumn get fsrsState => integer().withDefault(const Constant(1))();
+  IntColumn get step => integer().nullable()();
+  RealColumn get stability => real().nullable()();
+  RealColumn get difficulty => real().nullable()();
+  DateTimeColumn get due => dateTime()();
+  DateTimeColumn get lastReview => dateTime().nullable()();
+  IntColumn get reps => integer().withDefault(const Constant(0))();
+  IntColumn get lapses => integer().withDefault(const Constant(0))();
+  IntColumn get correct => integer().withDefault(const Constant(0))();
+  IntColumn get incorrect => integer().withDefault(const Constant(0))();
+}
+
+@DataClassName('CardReviewRow')
+@TableIndex(name: 'idx_reviews_card', columns: {#cardId, #reviewedAt})
+class CardReviews extends Table with SyncColumns {
+  TextColumn get cardId => text()();
+  TextColumn get deckId => text()();
+  IntColumn get rating => integer()();
+  IntColumn get stateBefore => integer()();
+  DateTimeColumn get reviewedAt => dateTime()();
+  DateTimeColumn get dueAfter => dateTime()();
+  IntColumn get durationMs => integer().nullable()();
+}
+
+/// Device-local alarms (scheduled natively).
+@DataClassName('AlarmRow')
+class Alarms extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get label => text().withDefault(const Constant(''))();
+  IntColumn get minute => integer()();
+
+  /// JSON list of ISO weekdays; empty = one-shot.
+  TextColumn get weekdays => text().withDefault(const Constant('[]'))();
+  BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+  TextColumn get sound => text().withDefault(const Constant('dawn'))();
+  BoolColumn get vibrate => boolean().withDefault(const Constant(true))();
+  IntColumn get snoozeMinutes => integer().withDefault(const Constant(10))();
+  BoolColumn get gradualVolume => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime()();
+}
+
+@DataClassName('PomodoroSessionRow')
+@TableIndex(name: 'idx_pomodoro_started', columns: {#startedAt})
+class PomodoroSessions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// 0 focus, 1 short break, 2 long break.
+  IntColumn get kind => integer()();
+  DateTimeColumn get startedAt => dateTime()();
+  DateTimeColumn get endedAt => dateTime()();
+  IntColumn get plannedSeconds => integer()();
+  IntColumn get actualSeconds => integer()();
+  BoolColumn get completed => boolean()();
+  TextColumn get taskId => text().nullable()();
+}
+
+@DataClassName('CounterRow')
+class Counters extends Table with SyncColumns {
+  TextColumn get name => text().withLength(min: 1, max: 80)();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  TextColumn get icon => text().withDefault(const Constant('touch_app'))();
+  IntColumn get color => integer()();
+  IntColumn get target => integer().nullable()();
+  IntColumn get count => integer().withDefault(const Constant(0))();
+  IntColumn get step => integer().withDefault(const Constant(1))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  DateTimeColumn get completedAt => dateTime().nullable()();
+}
+
+@DataClassName('CounterEventRow')
+@TableIndex(name: 'idx_counter_events', columns: {#counterId, #at})
+class CounterEvents extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get counterId => text()();
+  IntColumn get delta => integer()();
+  IntColumn get valueAfter => integer()();
+  DateTimeColumn get at => dateTime()();
+}
+
+/// Personal bilingual glossary used to pin translations of names/terms.
+@DataClassName('GlossaryRow')
+class GlossaryEntries extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get arabic => text()();
+  TextColumn get english => text()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  DateTimeColumn get createdAt => dateTime()();
 }

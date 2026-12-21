@@ -20,4 +20,4 @@
 -keep class com.android.vending.billing.** { *; }
 
 # Our own platform channel code
--keep class com.yousefsayed.noteit.** { *; }
+-keep class com.codejoint.noteit.** { *; }
