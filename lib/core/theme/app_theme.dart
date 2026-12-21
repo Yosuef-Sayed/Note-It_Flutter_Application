@@ -1,0 +1,329 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'app_colors.dart';
+import 'app_tokens.dart';
+
+const kBodyFont = 'Readex';
+const kDisplayFont = 'Fraunces';
+
+/// Design tokens that Material's [ColorScheme] does not model.
+@immutable
+class NoteItTokens extends ThemeExtension<NoteItTokens> {
+  const NoteItTokens({
+    required this.paper,
+    required this.raised,
+    required this.sunken,
+    required this.line,
+    required this.ink,
+    required this.inkSoft,
+    required this.inkFaint,
+    required this.accent,
+    required this.accentSoft,
+    required this.highlighter,
+    required this.success,
+    required this.warning,
+    required this.danger,
+    required this.isDark,
+  });
+
+  final Color paper;
+  final Color raised;
+  final Color sunken;
+  final Color line;
+  final Color ink;
+  final Color inkSoft;
+  final Color inkFaint;
+  final Color accent;
+  final Color accentSoft;
+  final Color highlighter;
+  final Color success;
+  final Color warning;
+  final Color danger;
+  final bool isDark;
+
+  Color noteTint(int index) {
+    if (index <= 0 || index >= AppColors.noteTints.length) return raised;
+    final pair = AppColors.noteTints[index];
+    return isDark ? pair.$2 : pair.$1;
+  }
+
+  Color priorityColor(int priority) => switch (priority) {
+    3 => danger,
+    2 => warning,
+    1 => accent,
+    _ => inkFaint,
+  };
+
+  List<BoxShadow> get softShadow => isDark
+      ? const []
+      : [
+          BoxShadow(color: ink.withValues(alpha: 0.06), blurRadius: 18, offset: const Offset(0, 8)),
+          BoxShadow(color: ink.withValues(alpha: 0.04), blurRadius: 2, offset: const Offset(0, 1)),
+        ];
+
+  @override
+  NoteItTokens copyWith({Color? accent}) => NoteItTokens(
+    paper: paper,
+    raised: raised,
+    sunken: sunken,
+    line: line,
+    ink: ink,
+    inkSoft: inkSoft,
+    inkFaint: inkFaint,
+    accent: accent ?? this.accent,
+    accentSoft: accentSoft,
+    highlighter: highlighter,
+    success: success,
+    warning: warning,
+    danger: danger,
+    isDark: isDark,
+  );
+
+  @override
+  NoteItTokens lerp(NoteItTokens? other, double t) {
+    if (other == null) return this;
+    Color l(Color a, Color b) => Color.lerp(a, b, t)!;
+    return NoteItTokens(
+      paper: l(paper, other.paper),
+      raised: l(raised, other.raised),
+      sunken: l(sunken, other.sunken),
+      line: l(line, other.line),
+      ink: l(ink, other.ink),
+      inkSoft: l(inkSoft, other.inkSoft),
+      inkFaint: l(inkFaint, other.inkFaint),
+      accent: l(accent, other.accent),
+      accentSoft: l(accentSoft, other.accentSoft),
+      highlighter: l(highlighter, other.highlighter),
+      success: l(success, other.success),
+      warning: l(warning, other.warning),
+      danger: l(danger, other.danger),
+      isDark: t < 0.5 ? isDark : other.isDark,
+    );
+  }
+}
+
+extension NoteItThemeX on BuildContext {
+  NoteItTokens get tokens => Theme.of(this).extension<NoteItTokens>()!;
+  TextTheme get text => Theme.of(this).textTheme;
+  bool get isRtl => Directionality.of(this) == TextDirection.rtl;
+}
+
+abstract final class AppTheme {
+  static ThemeData build({required Brightness brightness, required AccentOption accent, double textScale = 1}) {
+    final dark = brightness == Brightness.dark;
+    final accentColor = dark ? accent.dark : accent.light;
+    final tokens = NoteItTokens(
+      paper: dark ? AppColors.night : AppColors.paper,
+      raised: dark ? AppColors.nightRaised : AppColors.paperRaised,
+      sunken: dark ? AppColors.nightHigh : AppColors.paperSunken,
+      line: dark ? AppColors.nightLine : AppColors.paperLine,
+      ink: dark ? AppColors.moon : AppColors.ink,
+      inkSoft: dark ? AppColors.moonSoft : AppColors.inkSoft,
+      inkFaint: dark ? AppColors.moonFaint : AppColors.inkFaint,
+      accent: accentColor,
+      accentSoft: accentColor.withValues(alpha: dark ? 0.22 : 0.12),
+      highlighter: accentColor.withValues(alpha: dark ? 0.34 : 0.22),
+      success: AppColors.success,
+      warning: AppColors.warning,
+      danger: AppColors.danger,
+      isDark: dark,
+    );
+
+    final scheme = ColorScheme.fromSeed(seedColor: accentColor, brightness: brightness).copyWith(
+      primary: accentColor,
+      onPrimary: dark ? AppColors.night : Colors.white,
+      surface: tokens.raised,
+      onSurface: tokens.ink,
+      onSurfaceVariant: tokens.inkSoft,
+      outline: tokens.line,
+      outlineVariant: tokens.line,
+      error: AppColors.danger,
+      surfaceContainerLowest: tokens.paper,
+      surfaceContainerLow: tokens.raised,
+      surfaceContainer: tokens.raised,
+      surfaceContainerHigh: tokens.sunken,
+      surfaceContainerHighest: tokens.sunken,
+    );
+
+    final textTheme = _textTheme(tokens);
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: tokens.paper,
+      canvasColor: tokens.paper,
+      fontFamily: kBodyFont,
+      textTheme: textTheme,
+      extensions: [tokens],
+      splashFactory: InkSparkle.splashFactory,
+      visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: tokens.paper,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: tokens.ink,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: textTheme.titleLarge,
+        systemOverlayStyle: dark
+            ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent)
+            : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent),
+      ),
+      cardTheme: CardThemeData(
+        color: tokens.raised,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: Radii.card,
+          side: BorderSide(color: tokens.line),
+        ),
+      ),
+      dividerTheme: DividerThemeData(color: tokens.line, thickness: 1, space: 1),
+      iconTheme: IconThemeData(color: tokens.ink, size: 22),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: tokens.sunken,
+        hintStyle: textTheme.bodyLarge?.copyWith(color: tokens.inkFaint),
+        contentPadding: const EdgeInsets.symmetric(horizontal: Gap.lg, vertical: Gap.md + 2),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(Radii.md), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(Radii.md), borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(Radii.md),
+          borderSide: BorderSide(color: accentColor, width: 1.6),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(Radii.md),
+          borderSide: const BorderSide(color: AppColors.danger),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(64, 52),
+          textStyle: textTheme.labelLarge,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(64, 52),
+          foregroundColor: tokens.ink,
+          side: BorderSide(color: tokens.line, width: 1.2),
+          textStyle: textTheme.labelLarge,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(minimumSize: const Size(48, 44), textStyle: textTheme.labelLarge),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: tokens.sunken,
+        selectedColor: tokens.accentSoft,
+        side: BorderSide.none,
+        labelStyle: textTheme.labelMedium?.copyWith(color: tokens.ink),
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 2),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: tokens.raised,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        dragHandleColor: tokens.line,
+        shape: const RoundedRectangleBorder(borderRadius: Radii.sheet),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: tokens.raised,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.xl)),
+        titleTextStyle: textTheme.titleLarge,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: tokens.raised,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.md),
+          side: BorderSide(color: tokens.line),
+        ),
+        textStyle: textTheme.bodyMedium,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: tokens.ink,
+        contentTextStyle: textTheme.bodyMedium?.copyWith(color: tokens.paper),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        side: BorderSide(color: tokens.inkFaint, width: 1.6),
+      ),
+      switchTheme: SwitchThemeData(trackOutlineColor: WidgetStateProperty.all(Colors.transparent)),
+      listTileTheme: ListTileThemeData(
+        iconColor: tokens.inkSoft,
+        titleTextStyle: textTheme.bodyLarge,
+        subtitleTextStyle: textTheme.bodySmall,
+        contentPadding: const EdgeInsets.symmetric(horizontal: Gap.lg),
+        minVerticalPadding: Gap.md,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: accentColor,
+        linearTrackColor: tokens.sunken,
+        circularTrackColor: tokens.sunken,
+      ),
+      cupertinoOverrideTheme: CupertinoThemeData(primaryColor: accentColor),
+    );
+  }
+
+  static TextTheme _textTheme(NoteItTokens t) {
+    // Display styles use Fraunces for Latin glyphs and fall back to Readex for
+    // Arabic so mixed-script titles render with consistent weight.
+    const fallback = [kBodyFont];
+    TextStyle display(double size, FontWeight w, {double h = 1.12}) => TextStyle(
+      fontFamily: kDisplayFont,
+      fontFamilyFallback: fallback,
+      fontSize: size,
+      fontWeight: w,
+      height: h,
+      letterSpacing: -0.4,
+      color: t.ink,
+      fontVariations: [
+        FontVariation('wght', w.value.toDouble()),
+        const FontVariation('SOFT', 60),
+        const FontVariation('opsz', 48),
+      ],
+    );
+    TextStyle body(double size, FontWeight w, Color c, {double h = 1.45}) => TextStyle(
+      fontFamily: kBodyFont,
+      fontSize: size,
+      fontWeight: w,
+      height: h,
+      color: c,
+      fontVariations: [FontVariation('wght', w.value.toDouble())],
+    );
+    return TextTheme(
+      displayLarge: display(44, FontWeight.w600),
+      displayMedium: display(36, FontWeight.w600),
+      displaySmall: display(30, FontWeight.w600),
+      headlineLarge: display(28, FontWeight.w600, h: 1.18),
+      headlineMedium: display(24, FontWeight.w600, h: 1.2),
+      headlineSmall: display(21, FontWeight.w600, h: 1.22),
+      titleLarge: body(19, FontWeight.w600, t.ink, h: 1.3),
+      titleMedium: body(16, FontWeight.w600, t.ink, h: 1.35),
+      titleSmall: body(14, FontWeight.w600, t.ink, h: 1.35),
+      bodyLarge: body(16, FontWeight.w400, t.ink),
+      bodyMedium: body(14.5, FontWeight.w400, t.ink),
+      bodySmall: body(12.5, FontWeight.w400, t.inkSoft),
+      labelLarge: body(15, FontWeight.w600, t.ink, h: 1.2),
+      labelMedium: body(13, FontWeight.w500, t.inkSoft, h: 1.2),
+      labelSmall: body(11.5, FontWeight.w500, t.inkFaint, h: 1.2),
+    );
+  }
+}

@@ -1,0 +1,371 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/drift.dart' show OrderingTerm, Value;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:get/get.dart' hide Value;
+import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
+
+import '../../core/di/injector.dart';
+import '../../core/localization/app_translations.dart';
+import '../../core/services/settings_service.dart';
+import '../../core/utils/formatters.dart';
+import '../../data/database/app_database.dart';
+import '../../data/repositories/change_tracker.dart';
+import '../../data/repositories/task_repository_impl.dart';
+import '../../domain/entities/entities.dart';
+import '../../domain/repositories/repositories.dart';
+import '../../domain/services/task_planner.dart';
+import '../../routes/app_routes.dart';
+
+/// Local (offline) notifications: task reminders, recurring reminders, the
+/// daily summary and voice-capture results.
+///
+/// Every scheduled notification is mirrored in the `scheduled_notifications`
+/// table so the whole set can be rebuilt deterministically after a reboot,
+/// timezone change, permission grant, backup restore or sync.
+class NotificationService extends GetxService {
+  final _plugin = FlutterLocalNotificationsPlugin();
+  final AppDatabase _db = sl<AppDatabase>();
+
+  final permissionGranted = RxnBool();
+  final exactAlarms = true.obs;
+  String _tzName = 'UTC';
+  Timer? _rescheduleDebounce;
+
+  static const chReminders = 'reminders';
+  static const chSummary = 'summary';
+  static const chAi = 'ai';
+  static const _summaryId = 1;
+  static const _captureBase = 2000000;
+
+  /// Rolling window: iOS allows 64 pending notifications per app, so we only
+  /// keep the next ~14 days scheduled and refresh on every app start.
+  static const _horizonDays = 14;
+  static const _maxPending = 60;
+
+  /// Payload of the notification that launched the app (handled after the
+  /// first frame).
+  String? launchPayload;
+
+  Future<NotificationService> init() async {
+    tzdata.initializeTimeZones();
+    await _syncTimezone();
+    const android = AndroidInitializationSettings('@drawable/ic_stat_noteit');
+    const darwin = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+    await _plugin.initialize(
+      settings: const InitializationSettings(android: android, iOS: darwin),
+      onDidReceiveNotificationResponse: (r) => handlePayload(r.payload, actionId: r.actionId),
+      onDidReceiveBackgroundNotificationResponse: notificationActionInBackground,
+    );
+    final launch = await _plugin.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp ?? false) launchPayload = launch!.notificationResponse?.payload;
+    await _createChannels();
+    await refreshPermissionState();
+    return this;
+  }
+
+  Future<void> _syncTimezone() async {
+    try {
+      final info = await FlutterTimezone.getLocalTimezone();
+      _tzName = info.identifier;
+      tz.setLocalLocation(tz.getLocation(_tzName));
+    } catch (_) {
+      tz.setLocalLocation(tz.UTC);
+    }
+  }
+
+  /// Called on resume: if the device timezone changed, floating reminders
+  /// ("09:00 local") must be re-anchored.
+  Future<void> checkTimezoneChange() async {
+    final before = _tzName;
+    await _syncTimezone();
+    if (before != _tzName) await rescheduleAll();
+  }
+
+  AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  IOSFlutterLocalNotificationsPlugin? get _ios =>
+      _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+
+  Future<void> _createChannels() async {
+    final a = _android;
+    if (a == null) return;
+    await a.createNotificationChannel(
+      AndroidNotificationChannel(chReminders, 'channel_reminders'.tr, importance: Importance.high),
+    );
+    await a.createNotificationChannel(
+      AndroidNotificationChannel(chSummary, 'channel_summary'.tr, importance: Importance.defaultImportance),
+    );
+    await a.createNotificationChannel(
+      AndroidNotificationChannel(chAi, 'channel_ai'.tr, importance: Importance.defaultImportance),
+    );
+  }
+
+  Future<void> refreshPermissionState() async {
+    if (Platform.isAndroid) {
+      permissionGranted.value = await _android?.areNotificationsEnabled();
+      exactAlarms.value = await _android?.canScheduleExactNotifications() ?? false;
+    } else if (Platform.isIOS) {
+      final s = await _ios?.checkPermissions();
+      permissionGranted.value = s?.isEnabled;
+    }
+  }
+
+  /// Asks only when the user does something that needs notifications.
+  Future<bool> requestPermission() async {
+    bool? granted;
+    if (Platform.isAndroid) {
+      granted = await _android?.requestNotificationsPermission();
+    } else if (Platform.isIOS) {
+      granted = await _ios?.requestPermissions(alert: true, badge: true, sound: true);
+    }
+    await refreshPermissionState();
+    if (granted ?? false) await rescheduleAll();
+    return granted ?? false;
+  }
+
+  Future<void> requestExactAlarms() async {
+    await _android?.requestExactAlarmsPermission();
+    await refreshPermissionState();
+    await rescheduleAll();
+  }
+
+  AndroidScheduleMode get _mode =>
+      exactAlarms.value ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle;
+
+  NotificationDetails _details(
+    String channel, {
+    List<AndroidNotificationAction> actions = const [],
+    String? channelName,
+  }) => NotificationDetails(
+    android: AndroidNotificationDetails(
+      channel,
+      channelName ?? 'channel_$channel'.tr,
+      importance: channel == chReminders ? Importance.high : Importance.defaultImportance,
+      priority: channel == chReminders ? Priority.high : Priority.defaultPriority,
+      category: channel == chReminders ? AndroidNotificationCategory.reminder : null,
+      actions: actions,
+      // Hide note/task text on the lock screen.
+      visibility: NotificationVisibility.private,
+    ),
+    iOS: const DarwinNotificationDetails(threadIdentifier: 'noteit'),
+  );
+
+  /// Debounced full rebuild, triggered by data changes.
+  void scheduleRefresh() {
+    _rescheduleDebounce?.cancel();
+    _rescheduleDebounce = Timer(const Duration(seconds: 2), rescheduleAll);
+  }
+
+  /// Rebuilds every reminder from the database (source of truth).
+  Future<void> rescheduleAll() async {
+    if (permissionGranted.value == false) return;
+    final tasks = await sl<TaskRepository>().allActive();
+    final keys = (await sl<TaskRepository>().watchCompletions().first)
+        .map((c) => TaskPlanner.key(c.taskId, c.date))
+        .toSet();
+    final now = DateTime.now();
+    final today = LocalDate.fromDateTime(now);
+    final planned = <_Planned>[];
+
+    for (final t in tasks) {
+      if (t.isSubtask || t.reminderMinutesBefore == null) continue;
+      final minute = t.dueMinute ?? 9 * 60;
+      if (t.isRecurring) {
+        for (final d in t.recurrence!.occurrences(today, today.addDays(_horizonDays))) {
+          if (keys.contains(TaskPlanner.key(t.id, d))) continue;
+          final at = d.atMinute(minute).subtract(Duration(minutes: t.reminderMinutesBefore!));
+          if (at.isAfter(now)) planned.add(_Planned(t, at, d));
+        }
+      } else if (!t.isDone && t.dueDate != null) {
+        final at = t.dueDate!.atMinute(minute).subtract(Duration(minutes: t.reminderMinutesBefore!));
+        if (at.isAfter(now)) planned.add(_Planned(t, at, t.dueDate!));
+      }
+    }
+    planned.sort((a, b) => a.at.compareTo(b.at));
+
+    // Cancel what we scheduled before, then schedule the new window.
+    for (final row in await _db.select(_db.scheduledNotifications).get()) {
+      await _plugin.cancel(id: row.id + 100);
+    }
+    await _db.delete(_db.scheduledNotifications).go();
+
+    for (final p in planned.take(_maxPending - 2)) {
+      final id = await _db
+          .into(_db.scheduledNotifications)
+          .insert(
+            ScheduledNotificationsCompanion.insert(
+              kind: 'task',
+              entityId: Value(p.task.id),
+              fireAt: p.at.toUtc(),
+              title: p.task.title,
+              body: p.task.dueMinute == null
+                  ? Fmt.relativeDate(p.date)
+                  : 'notif_task_due'.trWith({'time': Fmt.minuteOfDay(p.task.dueMinute!)}),
+              payload: Value(jsonEncode({'type': 'task', 'id': p.task.id, 'date': p.date.key})),
+            ),
+          );
+      final row = await (_db.select(_db.scheduledNotifications)..where((r) => r.id.equals(id))).getSingle();
+      await _schedule(
+        row,
+        actions: [
+          AndroidNotificationAction('done', 'notif_mark_done'.tr, showsUserInterface: false, cancelNotification: true),
+          AndroidNotificationAction('snooze', 'notif_snooze'.tr, showsUserInterface: false, cancelNotification: true),
+        ],
+      );
+    }
+    await _scheduleDailySummary(tasks, keys);
+  }
+
+  Future<void> _schedule(ScheduledNotificationRow row, {List<AndroidNotificationAction> actions = const []}) async {
+    try {
+      await _plugin.zonedSchedule(
+        id: row.id + 100, // ids < 100 are reserved for fixed notifications
+        title: row.title,
+        body: row.body,
+        scheduledDate: tz.TZDateTime.from(row.fireAt, tz.local),
+        notificationDetails: _details(chReminders, actions: actions),
+        androidScheduleMode: _mode,
+        payload: row.payload,
+      );
+    } on PlatformException {
+      // Exact alarm revoked between check and call: fall back to inexact.
+      exactAlarms.value = false;
+      await _plugin.zonedSchedule(
+        id: row.id + 100,
+        title: row.title,
+        body: row.body,
+        scheduledDate: tz.TZDateTime.from(row.fireAt, tz.local),
+        notificationDetails: _details(chReminders, actions: actions),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: row.payload,
+      );
+    }
+  }
+
+  Future<void> _scheduleDailySummary(List<TaskItem> tasks, Set<String> keys) async {
+    await _plugin.cancel(id: _summaryId);
+    final settings = Get.find<SettingsService>();
+    if (!settings.dailySummary.value) return;
+    final now = DateTime.now();
+    final minute = settings.dailySummaryMinute.value;
+    var day = LocalDate.fromDateTime(now);
+    if (day.atMinute(minute).isBefore(now)) day = day.addDays(1);
+    final b = TaskPlanner.bucket(tasks, keys, today: day);
+    final count = b.today.length + b.overdue.length + b.routinesToday.length;
+    await _plugin.zonedSchedule(
+      id: _summaryId,
+      title: 'notif_daily_title'.tr,
+      body: count == 0 ? 'notif_daily_empty'.tr : 'notif_daily_body'.trWith({'count': count}),
+      scheduledDate: tz.TZDateTime.from(day.atMinute(minute), tz.local),
+      notificationDetails: _details(chSummary),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      payload: jsonEncode({'type': 'today'}),
+    );
+  }
+
+  Future<void> showCaptureResult(String captureId, {required String title, required String body}) async {
+    await _plugin.show(
+      id: _captureBase + captureId.hashCode.abs() % 100000,
+      title: title,
+      body: body,
+      notificationDetails: _details(chAi),
+      payload: jsonEncode({'type': 'capture', 'id': captureId}),
+    );
+  }
+
+  /// Upcoming reminders for the in-app reminders screen.
+  Future<List<ScheduledNotificationRow>> upcoming() =>
+      (_db.select(_db.scheduledNotifications)..orderBy([(r) => OrderingTerm.asc(r.fireAt)])).get();
+
+  /// Routes a notification tap or action. Payloads are app-generated JSON
+  /// and are still parsed defensively.
+  Future<void> handlePayload(String? payload, {String? actionId}) async {
+    if (payload == null) return;
+    Map<String, dynamic> p;
+    try {
+      final d = jsonDecode(payload);
+      if (d is! Map<String, dynamic>) return;
+      p = d;
+    } catch (_) {
+      return;
+    }
+    final id = p['id'];
+    switch (p['type']) {
+      case 'task' when id is String:
+        final repo = sl<TaskRepository>();
+        final task = await repo.getTask(id);
+        if (task == null) return;
+        if (actionId == 'done') {
+          final date = LocalDate.tryParse(p['date'] as String?);
+          task.isRecurring && date != null
+              ? await repo.setOccurrenceDone(id, date, true)
+              : await repo.setDone(id, true);
+          return;
+        }
+        if (actionId == 'snooze') {
+          await _plugin.zonedSchedule(
+            id: 3000000 + id.hashCode.abs() % 100000,
+            title: task.title,
+            body: 'notif_snooze'.tr,
+            scheduledDate: tz.TZDateTime.now(tz.local).add(const Duration(minutes: 10)),
+            notificationDetails: _details(chReminders),
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            payload: payload,
+          );
+          return;
+        }
+        await Get.toNamed(Routes.task, arguments: id);
+      case 'capture' when id is String:
+        await Get.toNamed(Routes.captureResult, arguments: id);
+      case 'today':
+        Get.until((r) => r.settings.name == Routes.home || r.isFirst);
+    }
+  }
+}
+
+class _Planned {
+  const _Planned(this.task, this.at, this.date);
+  final TaskItem task;
+  final DateTime at;
+  final LocalDate date;
+}
+
+/// Handles "Mark done" from a notification while the app is not running.
+/// Runs in a background isolate: opens its own database connection (Drift
+/// shares the file safely across isolates in WAL mode).
+@pragma('vm:entry-point')
+Future<void> notificationActionInBackground(NotificationResponse r) async {
+  if (r.actionId != 'done' || r.payload == null) return;
+  WidgetsFlutterBinding.ensureInitialized();
+  Map<String, dynamic> p;
+  try {
+    p = jsonDecode(r.payload!) as Map<String, dynamic>;
+  } catch (_) {
+    return;
+  }
+  final id = p['id'];
+  if (p['type'] != 'task' || id is! String) return;
+  final db = AppDatabase.open();
+  try {
+    final tracker = ChangeTracker(db);
+    await tracker.load();
+    final repo = TaskRepositoryImpl(db, tracker);
+    final task = await repo.getTask(id);
+    if (task == null) return;
+    final date = LocalDate.tryParse(p['date'] as String?);
+    task.isRecurring && date != null ? await repo.setOccurrenceDone(id, date, true) : await repo.setDone(id, true);
+  } finally {
+    await db.close();
+  }
+}

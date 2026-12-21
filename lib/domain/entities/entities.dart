@@ -1,0 +1,364 @@
+import 'package:flutter/foundation.dart';
+
+import 'local_date.dart';
+import 'recurrence.dart';
+
+export 'local_date.dart';
+export 'recurrence.dart';
+
+enum NoteSource { manual, voice, import, ai }
+
+enum TaskPriority {
+  none,
+  low,
+  medium,
+  high;
+
+  static TaskPriority fromIndex(int? i) => (i != null && i >= 0 && i < values.length) ? values[i] : none;
+}
+
+@immutable
+class Note {
+  const Note({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.plainText,
+    required this.createdAt,
+    required this.updatedAt,
+    this.folderId,
+    this.tagIds = const [],
+    this.tint = 0,
+    this.isPinned = false,
+    this.isFavorite = false,
+    this.isArchived = false,
+    this.source = NoteSource.manual,
+    this.trashedAt,
+  });
+
+  final String id;
+  final String title;
+
+  /// Rich text as a Quill Delta JSON string. Empty string = empty doc.
+  final String body;
+
+  /// Plain-text projection of [body] used for previews and search.
+  final String plainText;
+  final String? folderId;
+  final List<String> tagIds;
+  final int tint;
+  final bool isPinned;
+  final bool isFavorite;
+  final bool isArchived;
+  final NoteSource source;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  /// User-visible trash (restorable). Permanent deletes are sync tombstones
+  /// handled by the data layer and never surface as entities.
+  final DateTime? trashedAt;
+
+  bool get isTrashed => trashedAt != null;
+  bool get isEmpty => title.trim().isEmpty && plainText.trim().isEmpty;
+
+  Note copyWith({
+    String? title,
+    String? body,
+    String? plainText,
+    String? folderId,
+    bool clearFolder = false,
+    List<String>? tagIds,
+    int? tint,
+    bool? isPinned,
+    bool? isFavorite,
+    bool? isArchived,
+    NoteSource? source,
+    DateTime? updatedAt,
+    DateTime? trashedAt,
+    bool restore = false,
+  }) => Note(
+    id: id,
+    title: title ?? this.title,
+    body: body ?? this.body,
+    plainText: plainText ?? this.plainText,
+    folderId: clearFolder ? null : (folderId ?? this.folderId),
+    tagIds: tagIds ?? this.tagIds,
+    tint: tint ?? this.tint,
+    isPinned: isPinned ?? this.isPinned,
+    isFavorite: isFavorite ?? this.isFavorite,
+    isArchived: isArchived ?? this.isArchived,
+    source: source ?? this.source,
+    createdAt: createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    trashedAt: restore ? null : (trashedAt ?? this.trashedAt),
+  );
+}
+
+@immutable
+class TaskItem {
+  const TaskItem({
+    required this.id,
+    required this.title,
+    required this.createdAt,
+    required this.updatedAt,
+    this.notes = '',
+    this.priority = TaskPriority.none,
+    this.dueDate,
+    this.dueMinute,
+    this.reminderMinutesBefore,
+    this.isDone = false,
+    this.completedAt,
+    this.folderId,
+    this.tagIds = const [],
+    this.parentId,
+    this.sortOrder = 0,
+    this.recurrence,
+    this.plannedFor,
+    this.sourceCaptureId,
+    this.trashedAt,
+  });
+
+  final String id;
+  final String title;
+  final String notes;
+  final TaskPriority priority;
+
+  /// Floating due date. For recurring tasks this is unused; the rule's
+  /// occurrences are the due dates.
+  final LocalDate? dueDate;
+
+  /// Optional wall-clock minute of day (0..1439) for due time.
+  final int? dueMinute;
+
+  /// Reminder offset before due time; null = no reminder.
+  final int? reminderMinutesBefore;
+  final bool isDone;
+  final DateTime? completedAt;
+  final String? folderId;
+  final List<String> tagIds;
+  final String? parentId;
+  final int sortOrder;
+  final RecurrenceRule? recurrence;
+
+  /// "Plan for day" — puts a task on a daily list without a hard deadline.
+  final LocalDate? plannedFor;
+  final String? sourceCaptureId;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime? trashedAt;
+
+  bool get isTrashed => trashedAt != null;
+  bool get isRecurring => recurrence != null;
+  bool get isSubtask => parentId != null;
+  bool get hasReminder => reminderMinutesBefore != null && dueDate != null;
+
+  /// Local due DateTime (end of day when no time is set).
+  DateTime? get dueDateTime {
+    final d = dueDate;
+    if (d == null) return null;
+    return d.atMinute(dueMinute ?? (23 * 60 + 59));
+  }
+
+  bool isOverdue(DateTime now) {
+    if (isDone || isRecurring) return false;
+    final due = dueDateTime;
+    return due != null && due.isBefore(now);
+  }
+
+  TaskItem copyWith({
+    String? title,
+    String? notes,
+    TaskPriority? priority,
+    LocalDate? dueDate,
+    bool clearDue = false,
+    int? dueMinute,
+    bool clearDueMinute = false,
+    int? reminderMinutesBefore,
+    bool clearReminder = false,
+    bool? isDone,
+    DateTime? completedAt,
+    bool clearCompletedAt = false,
+    String? folderId,
+    bool clearFolder = false,
+    List<String>? tagIds,
+    String? parentId,
+    int? sortOrder,
+    RecurrenceRule? recurrence,
+    bool clearRecurrence = false,
+    LocalDate? plannedFor,
+    bool clearPlanned = false,
+    DateTime? updatedAt,
+    DateTime? trashedAt,
+    bool restore = false,
+  }) => TaskItem(
+    id: id,
+    title: title ?? this.title,
+    notes: notes ?? this.notes,
+    priority: priority ?? this.priority,
+    dueDate: clearDue ? null : (dueDate ?? this.dueDate),
+    dueMinute: (clearDue || clearDueMinute) ? null : (dueMinute ?? this.dueMinute),
+    reminderMinutesBefore: clearReminder ? null : (reminderMinutesBefore ?? this.reminderMinutesBefore),
+    isDone: isDone ?? this.isDone,
+    completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
+    folderId: clearFolder ? null : (folderId ?? this.folderId),
+    tagIds: tagIds ?? this.tagIds,
+    parentId: parentId ?? this.parentId,
+    sortOrder: sortOrder ?? this.sortOrder,
+    recurrence: clearRecurrence ? null : (recurrence ?? this.recurrence),
+    plannedFor: clearPlanned ? null : (plannedFor ?? this.plannedFor),
+    sourceCaptureId: sourceCaptureId,
+    createdAt: createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    trashedAt: restore ? null : (trashedAt ?? this.trashedAt),
+  );
+}
+
+/// A completion record for one occurrence of a recurring task.
+@immutable
+class OccurrenceCompletion {
+  const OccurrenceCompletion({required this.id, required this.taskId, required this.date, required this.completedAt});
+  final String id;
+  final String taskId;
+  final LocalDate date;
+  final DateTime completedAt;
+}
+
+enum FolderKind { notes, tasks, both }
+
+@immutable
+class Folder {
+  const Folder({
+    required this.id,
+    required this.name,
+    required this.color,
+    required this.createdAt,
+    required this.updatedAt,
+    this.icon = 'folder',
+    this.kind = FolderKind.both,
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final String name;
+  final int color;
+  final String icon;
+  final FolderKind kind;
+  final int sortOrder;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  Folder copyWith({String? name, int? color, String? icon, FolderKind? kind, int? sortOrder, DateTime? updatedAt}) =>
+      Folder(
+        id: id,
+        name: name ?? this.name,
+        color: color ?? this.color,
+        icon: icon ?? this.icon,
+        kind: kind ?? this.kind,
+        sortOrder: sortOrder ?? this.sortOrder,
+        createdAt: createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+}
+
+@immutable
+class Tag {
+  const Tag({
+    required this.id,
+    required this.name,
+    required this.color,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  final String id;
+  final String name;
+  final int color;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+}
+
+enum AttachmentOwner { note, task, none }
+
+@immutable
+class Attachment {
+  const Attachment({
+    required this.id,
+    required this.fileName,
+    required this.mimeType,
+    required this.sizeBytes,
+    required this.sha256,
+    required this.relativePath,
+    required this.createdAt,
+    this.ownerType = AttachmentOwner.none,
+    this.ownerId,
+  });
+
+  final String id;
+
+  /// Original file name, preserved exactly for export/share.
+  final String fileName;
+  final String mimeType;
+  final int sizeBytes;
+  final String sha256;
+
+  /// Path relative to the app's private attachment directory. Never absolute,
+  /// so a backup can be restored on another device.
+  final String relativePath;
+  final AttachmentOwner ownerType;
+  final String? ownerId;
+  final DateTime createdAt;
+
+  bool get isImage => mimeType.startsWith('image/');
+  bool get isAudio => mimeType.startsWith('audio/');
+  bool get isVideo => mimeType.startsWith('video/');
+  bool get isPdf => mimeType == 'application/pdf';
+  bool get isText => mimeType.startsWith('text/') || mimeType == 'application/json' || mimeType == 'application/xml';
+}
+
+/// State machine of a voice capture through the offline AI pipeline.
+/// Persisted so a capture survives app termination at any step.
+enum CaptureStatus {
+  recording,
+  recorded,
+  transcribing,
+  transcribed,
+  analyzing,
+  completed,
+  needsModel,
+  failed;
+
+  bool get isTerminal => this == completed || this == failed || this == needsModel;
+  bool get isWorking => this == transcribing || this == analyzing;
+}
+
+@immutable
+class VoiceCapture {
+  const VoiceCapture({
+    required this.id,
+    required this.audioPath,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+    this.durationMs = 0,
+    this.transcript,
+    this.language,
+    this.resultJson,
+    this.error,
+    this.attempts = 0,
+  });
+
+  final String id;
+
+  /// Relative path within the recordings directory.
+  final String audioPath;
+  final CaptureStatus status;
+  final int durationMs;
+  final String? transcript;
+  final String? language;
+
+  /// Validated organizer output plus ids of created entries.
+  final String? resultJson;
+  final String? error;
+  final int attempts;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+}

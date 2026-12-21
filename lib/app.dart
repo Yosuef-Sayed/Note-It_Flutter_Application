@@ -1,0 +1,85 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
+import 'package:get/get.dart';
+
+import 'bootstrap.dart';
+import 'core/localization/app_translations.dart';
+import 'core/services/settings_service.dart';
+import 'core/theme/app_theme.dart';
+import 'features/notifications/notification_service.dart';
+import 'features/purchases/media_sync_view.dart';
+import 'features/shared/stores.dart';
+import 'features/synchronization/sync_service.dart';
+import 'features/voice_recording/capture_pipeline.dart';
+import 'routes/app_pages.dart';
+import 'routes/app_routes.dart';
+
+class NoteItApp extends StatefulWidget {
+  const NoteItApp({super.key});
+  @override
+  State<NoteItApp> createState() => _NoteItAppState();
+}
+
+class _NoteItAppState extends State<NoteItApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => bootstrapDeferred());
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
+  }
+
+  void _onResume() {
+    Get.find<TaskStore>().refreshToday();
+    final ns = Get.find<NotificationService>();
+    ns.refreshPermissionState();
+    ns.checkTimezoneChange();
+    Get.find<CapturePipeline>().kick();
+    Get.find<SyncService>().syncNow();
+    Get.find<EntitlementService>().refreshFromServer();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Get.find<SettingsService>();
+    return Obx(
+      () => GetMaterialApp(
+        title: 'Note It!',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.build(brightness: Brightness.light, accent: s.accent.value),
+        darkTheme: AppTheme.build(brightness: Brightness.dark, accent: s.accent.value),
+        themeMode: s.themeMode.value,
+        translations: AppTranslations(),
+        locale: s.effectiveLocale,
+        fallbackLocale: const Locale('en'),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          FlutterQuillLocalizations.delegate,
+        ],
+        initialRoute: s.onboardingDone.value ? Routes.home : Routes.onboarding,
+        getPages: AppPages.pages,
+        defaultTransition: Transition.native,
+        builder: (context, child) {
+          // Respect the user's font size but cap extreme scales that would
+          // break dense layouts.
+          final mq = MediaQuery.of(context);
+          return MediaQuery(
+            data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.6)),
+            child: child!,
+          );
+        },
+      ),
+    );
+  }
+}

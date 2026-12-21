@@ -1,0 +1,289 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+import '../theme/app_theme.dart';
+import '../theme/app_tokens.dart';
+import 'illustrations.dart';
+import 'paper.dart';
+
+/// Direction of a string from its first strong character, so an English
+/// note inside the Arabic UI (or vice versa) lays out correctly.
+TextDirection? detectDirection(String text) {
+  for (final r in text.runes) {
+    if ((r >= 0x0590 && r <= 0x08FF) || (r >= 0xFB1D && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF)) {
+      return TextDirection.rtl;
+    }
+    if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A) || (r >= 0xC0 && r <= 0x24F)) {
+      return TextDirection.ltr;
+    }
+  }
+  return null;
+}
+
+/// Text that picks its own direction from content, falling back to the
+/// ambient direction for neutral strings (numbers, emoji).
+class AutoDirText extends StatelessWidget {
+  const AutoDirText(this.text, {super.key, this.style, this.maxLines, this.overflow});
+  final String text;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextOverflow? overflow;
+
+  @override
+  Widget build(BuildContext context) {
+    final dir = detectDirection(text) ?? Directionality.of(context);
+    return Text(
+      text,
+      style: style,
+      maxLines: maxLines,
+      overflow: overflow ?? (maxLines != null ? TextOverflow.ellipsis : null),
+      textDirection: dir,
+      textAlign: TextAlign.start,
+    );
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.illustration,
+    required this.title,
+    required this.body,
+    this.action,
+    this.compact = false,
+  });
+  final Illustration illustration;
+  final String title;
+  final String body;
+  final Widget? action;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.xxxl, vertical: Gap.xxl),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: Motion.slow,
+          curve: Motion.stroke,
+          builder: (context, v, child) => Opacity(
+            opacity: v,
+            child: Transform.translate(offset: Offset(0, 16 * (1 - v)), child: child),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IllustrationView(illustration, size: compact ? 110 : 168),
+              const SizedBox(height: Gap.lg),
+              Text(title, style: context.text.headlineSmall, textAlign: TextAlign.center),
+              const SizedBox(height: Gap.sm),
+              Text(
+                body,
+                style: context.text.bodyMedium?.copyWith(color: context.tokens.inkSoft),
+                textAlign: TextAlign.center,
+              ),
+              if (action != null) ...[const SizedBox(height: Gap.xl), action!],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+abstract final class Dialogs {
+  static Future<bool> confirm({
+    required String title,
+    String? message,
+    String? confirmLabel,
+    bool destructive = false,
+  }) async {
+    final ctx = Get.context!;
+    final t = ctx.tokens;
+    final r = await showDialog<bool>(
+      context: ctx,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: message == null ? null : Text(message, style: c.text.bodyMedium?.copyWith(color: t.inkSoft)),
+        actionsPadding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text('cancel'.tr)),
+          FilledButton(
+            style: destructive
+                ? FilledButton.styleFrom(backgroundColor: t.danger, foregroundColor: Colors.white)
+                : null,
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(confirmLabel ?? 'confirm'.tr),
+          ),
+        ],
+      ),
+    );
+    return r ?? false;
+  }
+
+  static Future<String?> prompt({required String title, String initial = '', String? hint, int maxLength = 80}) async {
+    final ctx = Get.context!;
+    final ctrl = TextEditingController(text: initial);
+    final r = await showDialog<String>(
+      context: ctx,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          maxLength: maxLength,
+          decoration: InputDecoration(hintText: hint),
+          onSubmitted: (v) => Navigator.pop(c, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text('cancel'.tr)),
+          FilledButton(onPressed: () => Navigator.pop(c, ctrl.text), child: Text('save'.tr)),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    final v = r?.trim();
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
+  static Future<T?> sheet<T>(Widget child, {bool scroll = true}) {
+    final ctx = Get.context!;
+    return showModalBottomSheet<T>(
+      context: ctx,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
+        child: scroll ? SingleChildScrollView(child: child) : child,
+      ),
+    );
+  }
+}
+
+abstract final class Toast {
+  static void show(String message, {String? actionLabel, VoidCallback? onAction, IconData? icon}) {
+    final ctx = Get.context;
+    if (ctx == null) return;
+    final m = ScaffoldMessenger.maybeOf(ctx);
+    if (m == null) return;
+    m.hideCurrentSnackBar();
+    m.showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            if (icon != null) ...[Icon(icon, color: ctx.tokens.paper, size: 20), const SizedBox(width: Gap.sm)],
+            Expanded(child: Text(message)),
+          ],
+        ),
+        action: actionLabel == null
+            ? null
+            : SnackBarAction(label: actionLabel, textColor: ctx.tokens.accent, onPressed: onAction ?? () {}),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+}
+
+/// A sheet row used in action sheets.
+class SheetAction extends StatelessWidget {
+  const SheetAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.danger = false,
+    this.trailing,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool danger;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = danger ? context.tokens.danger : context.tokens.ink;
+    return ListTile(
+      leading: Icon(icon, color: c),
+      title: Text(label, style: context.text.bodyLarge?.copyWith(color: c)),
+      trailing: trailing,
+      onTap: () {
+        Haptics.light();
+        onTap();
+      },
+    );
+  }
+}
+
+/// Small rounded pill used for metadata (due date, tag, folder).
+class MetaPill extends StatelessWidget {
+  const MetaPill({super.key, required this.label, this.icon, this.color, this.filled = false, this.onTap});
+  final String label;
+  final IconData? icon;
+  final Color? color;
+  final bool filled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = color ?? t.inkSoft;
+    final child = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: filled ? c.withValues(alpha: 0.14) : Colors.transparent,
+        borderRadius: BorderRadius.circular(Radii.pill),
+        border: filled ? null : Border.all(color: t.line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 13, color: c), const SizedBox(width: 4)],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.labelSmall?.copyWith(color: c, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+    return onTap == null ? child : GestureDetector(onTap: onTap, child: child);
+  }
+}
+
+class IconCircleButton extends StatelessWidget {
+  const IconCircleButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+    this.color,
+    this.background,
+  });
+  final IconData icon;
+  final VoidCallback onTap;
+  final String? tooltip;
+  final Color? color;
+  final Color? background;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Tooltip(
+      message: tooltip ?? '',
+      child: Material(
+        color: background ?? t.raised,
+        shape: CircleBorder(side: BorderSide(color: t.line)),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 21, color: color ?? t.ink)),
+        ),
+      ),
+    );
+  }
+}

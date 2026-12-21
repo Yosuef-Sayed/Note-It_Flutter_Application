@@ -1,0 +1,39 @@
+import 'package:get/get.dart';
+import 'package:get_it/get_it.dart';
+
+import '../../data/database/app_database.dart';
+import '../../data/repositories/change_tracker.dart';
+import '../../data/repositories/note_repository_impl.dart';
+import '../../data/repositories/other_repositories_impl.dart';
+import '../../data/repositories/task_repository_impl.dart';
+import '../../domain/repositories/repositories.dart';
+import '../services/file_storage.dart';
+import '../services/settings_service.dart';
+
+/// Service locator for data-layer singletons (repositories, platform
+/// services). GetX controllers resolve their dependencies from here, which
+/// keeps them testable: tests register fakes in [sl].
+final GetIt sl = GetIt.instance;
+
+Future<void> configureDependencies({AppDatabase? database}) async {
+  final db = database ?? AppDatabase.open();
+  sl.registerSingleton<AppDatabase>(db, dispose: (d) => d.close());
+
+  final tracker = ChangeTracker(db);
+  await tracker.load();
+  sl.registerSingleton<ChangeTracker>(tracker);
+  sl.registerLazySingleton<FileStorage>(FileStorage.new);
+
+  sl.registerLazySingleton<NoteRepository>(() => NoteRepositoryImpl(db, tracker));
+  sl.registerLazySingleton<TaskRepository>(() => TaskRepositoryImpl(db, tracker));
+  sl.registerLazySingleton<OrganizationRepository>(() => OrganizationRepositoryImpl(db, tracker));
+  sl.registerLazySingleton<AttachmentRepository>(() => AttachmentRepositoryImpl(db, sl<FileStorage>()));
+  sl.registerLazySingleton<CaptureRepository>(() => CaptureRepositoryImpl(db));
+  sl.registerLazySingleton<SearchRepository>(
+    () => SearchRepositoryImpl(db, sl<NoteRepository>(), sl<TaskRepository>()),
+  );
+
+  // App-wide reactive services live in GetX so views can Obx() them.
+  final settings = await SettingsService(db).load();
+  Get.put<SettingsService>(settings, permanent: true);
+}

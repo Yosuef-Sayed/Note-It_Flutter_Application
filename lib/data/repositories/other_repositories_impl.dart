@@ -1,0 +1,432 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:mime/mime.dart';
+import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
+
+import '../../core/services/file_storage.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/text_normalizer.dart';
+import '../../domain/entities/entities.dart';
+import '../../domain/repositories/repositories.dart';
+import '../database/app_database.dart';
+import 'change_tracker.dart';
+import 'mappers.dart';
+
+const _uuid = Uuid();
+
+class OrganizationRepositoryImpl implements OrganizationRepository {
+  OrganizationRepositoryImpl(this._db, this._tracker);
+  final AppDatabase _db;
+  final ChangeTracker _tracker;
+
+  @override
+  Stream<List<Folder>> watchFolders() =>
+      (_db.select(_db.folders)
+            ..where((f) => f.deletedAt.isNull())
+            ..orderBy([(f) => OrderingTerm.asc(f.sortOrder), (f) => OrderingTerm.asc(f.createdAt)]))
+          .watch()
+          .map((r) => r.map((e) => e.toEntity()).toList());
+
+  @override
+  Stream<List<Tag>> watchTags() =>
+      (_db.select(_db.tags)
+            ..where((t) => t.deletedAt.isNull())
+            ..orderBy([(t) => OrderingTerm.asc(t.name.collate(Collate.noCase))]))
+          .watch()
+          .map((r) => r.map((e) => e.toEntity()).toList());
+
+  @override
+  Future<List<Folder>> folders() => watchFolders().first;
+
+  @override
+  Future<List<Tag>> tags() => watchTags().first;
+
+  @override
+  Future<Folder> createFolder(
+    String name,
+    int color, {
+    String icon = 'folder',
+    FolderKind kind = FolderKind.both,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await _db
+        .into(_db.folders)
+        .insert(
+          FoldersCompanion.insert(
+            id: id,
+            name: name.trim(),
+            color: color,
+            createdAt: now,
+            updatedAt: now,
+            icon: Value(icon),
+            kind: Value(kind.index),
+            sortOrder: Value(now.millisecondsSinceEpoch ~/ 1000),
+          ),
+        );
+    await _tracker.track(SyncEntity.folders, id);
+    return (await (_db.select(_db.folders)..where((f) => f.id.equals(id))).getSingle()).toEntity();
+  }
+
+  @override
+  Future<void> saveFolder(Folder f) async {
+    await (_db.update(_db.folders)..where((x) => x.id.equals(f.id))).write(
+      FoldersCompanion(
+        name: Value(f.name.trim()),
+        color: Value(f.color),
+        icon: Value(f.icon),
+        kind: Value(f.kind.index),
+        sortOrder: Value(f.sortOrder),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+    await _tracker.track(SyncEntity.folders, f.id);
+  }
+
+  @override
+  Future<void> deleteFolder(String id) async {
+    final now = DateTime.now().toUtc();
+    await _db.transaction(() async {
+      // Contents move to "no folder" rather than being deleted.
+      final noteIds =
+          await (_db.selectOnly(_db.notes)
+                ..addColumns([_db.notes.id])
+                ..where(_db.notes.folderId.equals(id)))
+              .map((r) => r.read(_db.notes.id)!)
+              .get();
+      final taskIds =
+          await (_db.selectOnly(_db.tasks)
+                ..addColumns([_db.tasks.id])
+                ..where(_db.tasks.folderId.equals(id)))
+              .map((r) => r.read(_db.tasks.id)!)
+              .get();
+      await (_db.update(
+        _db.notes,
+      )..where((n) => n.folderId.equals(id))).write(NotesCompanion(folderId: const Value(null), updatedAt: Value(now)));
+      await (_db.update(
+        _db.tasks,
+      )..where((t) => t.folderId.equals(id))).write(TasksCompanion(folderId: const Value(null), updatedAt: Value(now)));
+      for (final n in noteIds) {
+        await _tracker.track(SyncEntity.notes, n);
+      }
+      for (final t in taskIds) {
+        await _tracker.track(SyncEntity.tasks, t);
+      }
+      if (_tracker.keepTombstones) {
+        await (_db.update(
+          _db.folders,
+        )..where((f) => f.id.equals(id))).write(FoldersCompanion(deletedAt: Value(now), updatedAt: Value(now)));
+        await _tracker.track(SyncEntity.folders, id);
+      } else {
+        await (_db.delete(_db.folders)..where((f) => f.id.equals(id))).go();
+      }
+    });
+  }
+
+  @override
+  Future<Tag> createTag(String name, int color) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await _db
+        .into(_db.tags)
+        .insert(TagsCompanion.insert(id: id, name: _cleanTag(name), color: color, createdAt: now, updatedAt: now));
+    await _tracker.track(SyncEntity.tags, id);
+    return (await (_db.select(_db.tags)..where((t) => t.id.equals(id))).getSingle()).toEntity();
+  }
+
+  /// Finds a tag by normalized name or creates it (used by the AI organizer).
+  @override
+  Future<Tag> ensureTag(String name) async {
+    final clean = _cleanTag(name);
+    final key = TextNormalizer.normalize(clean);
+    for (final t in await tags()) {
+      if (TextNormalizer.normalize(t.name) == key) return t;
+    }
+    final color = AppColors.labelColors[key.hashCode.abs() % AppColors.labelColors.length];
+    return createTag(clean, color.toARGB32());
+  }
+
+  static String _cleanTag(String s) {
+    final t = s.trim().replaceAll(RegExp(r'^#+'), '').replaceAll(RegExp(r'\s+'), ' ');
+    return t.length > 40 ? t.substring(0, 40) : (t.isEmpty ? 'tag' : t);
+  }
+
+  @override
+  Future<void> renameTag(String id, String name, int color) async {
+    await (_db.update(_db.tags)..where((t) => t.id.equals(id))).write(
+      TagsCompanion(name: Value(_cleanTag(name)), color: Value(color), updatedAt: Value(DateTime.now().toUtc())),
+    );
+    await _tracker.track(SyncEntity.tags, id);
+  }
+
+  @override
+  Future<void> deleteTag(String id) async {
+    final now = DateTime.now().toUtc();
+    // Remove the id from every note/task that references it.
+    await _db.transaction(() async {
+      for (final n in await (_db.select(_db.notes)..where((x) => x.tagIds.like('%"$id"%'))).get()) {
+        final ids = decodeIds(n.tagIds)..remove(id);
+        await (_db.update(
+          _db.notes,
+        )..where((x) => x.id.equals(n.id))).write(NotesCompanion(tagIds: Value(encodeIds(ids)), updatedAt: Value(now)));
+        await _tracker.track(SyncEntity.notes, n.id);
+      }
+      for (final t in await (_db.select(_db.tasks)..where((x) => x.tagIds.like('%"$id"%'))).get()) {
+        final ids = decodeIds(t.tagIds)..remove(id);
+        await (_db.update(
+          _db.tasks,
+        )..where((x) => x.id.equals(t.id))).write(TasksCompanion(tagIds: Value(encodeIds(ids)), updatedAt: Value(now)));
+        await _tracker.track(SyncEntity.tasks, t.id);
+      }
+      if (_tracker.keepTombstones) {
+        await (_db.update(
+          _db.tags,
+        )..where((t) => t.id.equals(id))).write(TagsCompanion(deletedAt: Value(now), updatedAt: Value(now)));
+        await _tracker.track(SyncEntity.tags, id);
+      } else {
+        await (_db.delete(_db.tags)..where((t) => t.id.equals(id))).go();
+      }
+    });
+  }
+}
+
+class AttachmentRepositoryImpl implements AttachmentRepository {
+  AttachmentRepositoryImpl(this._db, this._files);
+  final AppDatabase _db;
+  final FileStorage _files;
+
+  /// Hard cap per imported file to protect device storage (2 GiB).
+  static const maxFileBytes = 2 * 1024 * 1024 * 1024;
+
+  @override
+  Stream<List<Attachment>> watchFor(AttachmentOwner owner, String? ownerId) {
+    final s = _db.select(_db.attachments)
+      ..where((a) => a.deletedAt.isNull() & a.ownerType.equals(owner.index))
+      ..orderBy([(a) => OrderingTerm.desc(a.createdAt)]);
+    if (ownerId != null) s.where((a) => a.ownerId.equals(ownerId));
+    return s.watch().map((r) => r.map((e) => e.toEntity()).toList());
+  }
+
+  @override
+  Stream<List<Attachment>> watchAll() =>
+      (_db.select(_db.attachments)
+            ..where((a) => a.deletedAt.isNull())
+            ..orderBy([(a) => OrderingTerm.desc(a.createdAt)]))
+          .watch()
+          .map((r) => r.map((e) => e.toEntity()).toList());
+
+  @override
+  Stream<int> watchTotalBytes() {
+    final sum = _db.attachments.sizeBytes.sum();
+    return (_db.selectOnly(_db.attachments)
+          ..addColumns([sum])
+          ..where(_db.attachments.deletedAt.isNull()))
+        .watchSingle()
+        .map((r) => r.read(sum) ?? 0);
+  }
+
+  @override
+  Future<Attachment> importFile(
+    String sourcePath, {
+    required String fileName,
+    AttachmentOwner owner = AttachmentOwner.none,
+    String? ownerId,
+  }) async {
+    final src = File(sourcePath);
+    final stat = await src.stat();
+    if (stat.type != FileSystemEntityType.file) {
+      throw const FileSystemException('Not a regular file');
+    }
+    if (stat.size > maxFileBytes) {
+      throw const FileSystemException('File too large');
+    }
+    final id = _uuid.v4();
+    final safeName = FileStorage.sanitizeFileName(fileName);
+    final base = (await _files.attachmentsDir()).path;
+    final relative = p.join(id, safeName);
+    final dest = File(FileStorage.resolveInside(base, relative));
+    await dest.parent.create(recursive: true);
+    await src.copy(dest.path);
+    final hash = await FileStorage.sha256Of(dest);
+    final header = await _readHeader(dest);
+    final mimeType = lookupMimeType(safeName, headerBytes: header) ?? 'application/octet-stream';
+    final now = DateTime.now().toUtc();
+    await _db
+        .into(_db.attachments)
+        .insert(
+          AttachmentsCompanion.insert(
+            id: id,
+            fileName: fileName.length > 255 ? fileName.substring(0, 255) : fileName,
+            mimeType: mimeType,
+            sizeBytes: stat.size,
+            sha256: hash,
+            relativePath: relative,
+            createdAt: now,
+            updatedAt: now,
+            ownerType: Value(owner.index),
+            ownerId: Value(ownerId),
+          ),
+        );
+    return (await (_db.select(_db.attachments)..where((a) => a.id.equals(id))).getSingle()).toEntity();
+  }
+
+  Future<List<int>> _readHeader(File f) async {
+    final raf = await f.open();
+    try {
+      return await raf.read(defaultMagicNumbersMaxLength);
+    } finally {
+      await raf.close();
+    }
+  }
+
+  @override
+  Future<String> absolutePath(Attachment a) async =>
+      FileStorage.resolveInside((await _files.attachmentsDir()).path, a.relativePath);
+
+  @override
+  Future<void> attach(String id, AttachmentOwner owner, String? ownerId) =>
+      (_db.update(_db.attachments)..where((a) => a.id.equals(id))).write(
+        AttachmentsCompanion(
+          ownerType: Value(owner.index),
+          ownerId: Value(ownerId),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ),
+      );
+
+  @override
+  Future<void> delete(String id) async {
+    final row = await (_db.select(_db.attachments)..where((a) => a.id.equals(id))).getSingleOrNull();
+    if (row == null) return;
+    try {
+      final path = FileStorage.resolveInside((await _files.attachmentsDir()).path, row.relativePath);
+      final dir = Directory(p.dirname(path));
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } on FileSystemException {
+      // Row is removed even if the file is already gone.
+    }
+    await (_db.delete(_db.attachments)..where((a) => a.id.equals(id))).go();
+  }
+}
+
+class CaptureRepositoryImpl implements CaptureRepository {
+  CaptureRepositoryImpl(this._db);
+  final AppDatabase _db;
+
+  @override
+  Stream<List<VoiceCapture>> watchRecent({int limit = 30}) =>
+      (_db.select(_db.captures)
+            ..orderBy([(c) => OrderingTerm.desc(c.createdAt)])
+            ..limit(limit))
+          .watch()
+          .map((r) => r.map((e) => e.toEntity()).toList());
+
+  @override
+  Stream<VoiceCapture?> watchCapture(String id) =>
+      (_db.select(_db.captures)..where((c) => c.id.equals(id))).watchSingleOrNull().map((r) => r?.toEntity());
+
+  @override
+  Future<VoiceCapture?> get(String id) async =>
+      (await (_db.select(_db.captures)..where((c) => c.id.equals(id))).getSingleOrNull())?.toEntity();
+
+  @override
+  Future<VoiceCapture> create({required String audioPath, int durationMs = 0}) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await _db
+        .into(_db.captures)
+        .insert(
+          CapturesCompanion.insert(
+            id: id,
+            audioPath: audioPath,
+            status: CaptureStatus.recorded.index,
+            createdAt: now,
+            updatedAt: now,
+            durationMs: Value(durationMs),
+          ),
+        );
+    return (await get(id))!;
+  }
+
+  @override
+  Future<void> update(
+    String id, {
+    CaptureStatus? status,
+    int? durationMs,
+    String? transcript,
+    String? language,
+    String? resultJson,
+    String? error,
+    bool clearError = false,
+    bool incrementAttempts = false,
+  }) async {
+    if (incrementAttempts) {
+      await _db.customStatement('UPDATE captures SET attempts = attempts + 1 WHERE id = ?', [id]);
+    }
+    await (_db.update(_db.captures)..where((c) => c.id.equals(id))).write(
+      CapturesCompanion(
+        status: status == null ? const Value.absent() : Value(status.index),
+        durationMs: durationMs == null ? const Value.absent() : Value(durationMs),
+        transcript: transcript == null ? const Value.absent() : Value(transcript),
+        language: language == null ? const Value.absent() : Value(language),
+        resultJson: resultJson == null ? const Value.absent() : Value(resultJson),
+        error: clearError ? const Value(null) : (error == null ? const Value.absent() : Value(error)),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+  }
+
+  /// Captures that still need work (including ones interrupted by the OS
+  /// killing the app mid-step: those are "working" states on cold start).
+  @override
+  Future<List<VoiceCapture>> pending() async {
+    final working = [
+      CaptureStatus.recorded,
+      CaptureStatus.transcribing,
+      CaptureStatus.transcribed,
+      CaptureStatus.analyzing,
+    ].map((s) => s.index).toList();
+    final rows =
+        await (_db.select(_db.captures)
+              ..where((c) => c.status.isIn(working))
+              ..orderBy([(c) => OrderingTerm.asc(c.createdAt)]))
+            .get();
+    return rows.map((r) => r.toEntity()).toList();
+  }
+
+  @override
+  Future<void> delete(String id) => (_db.delete(_db.captures)..where((c) => c.id.equals(id))).go();
+}
+
+class SearchRepositoryImpl implements SearchRepository {
+  SearchRepositoryImpl(this._db, this._notes, this._tasks);
+  final AppDatabase _db;
+  final NoteRepository _notes;
+  final TaskRepository _tasks;
+
+  @override
+  Future<List<SearchHit>> search(String query) async {
+    final fts = TextNormalizer.toFtsQuery(query);
+    if (fts == null) return const [];
+    final hits = await _db.searchIds(fts);
+    final noteIds = [
+      for (final h in hits)
+        if (h.$1 == 'note') h.$2,
+    ];
+    final taskIds = [
+      for (final h in hits)
+        if (h.$1 == 'task') h.$2,
+    ];
+    final notes = {for (final n in await _notes.byIds(noteIds)) n.id: n};
+    final tasks = {for (final t in await _tasks.byIds(taskIds)) t.id: t};
+    // Preserve FTS rank order across both types.
+    return [
+      for (final h in hits)
+        if (h.$1 == 'note' && notes[h.$2] != null && !notes[h.$2]!.isTrashed)
+          SearchHit.note(notes[h.$2]!)
+        else if (h.$1 == 'task' && tasks[h.$2] != null && !tasks[h.$2]!.isTrashed)
+          SearchHit.task(tasks[h.$2]!),
+    ];
+  }
+}

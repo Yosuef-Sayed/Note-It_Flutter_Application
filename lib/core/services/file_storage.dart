@@ -1,0 +1,75 @@
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+/// Owns the app-private directory layout. Every path handed out is
+/// guaranteed to stay inside the app sandbox.
+class FileStorage {
+  FileStorage({Directory? root}) : _rootOverride = root;
+  final Directory? _rootOverride;
+  Directory? _root;
+
+  Future<Directory> root() async {
+    if (_root != null) return _root!;
+    _root = _rootOverride ?? await getApplicationSupportDirectory();
+    return _root!;
+  }
+
+  Future<Directory> dir(String name) async {
+    final d = Directory(p.join((await root()).path, name));
+    if (!await d.exists()) await d.create(recursive: true);
+    return d;
+  }
+
+  Future<Directory> attachmentsDir() => dir('attachments');
+  Future<Directory> recordingsDir() => dir('recordings');
+  Future<Directory> modelsDir() => dir('models');
+  Future<Directory> exportsDir() => dir('exports');
+  Future<Directory> tempDir() => dir('tmp');
+
+  /// Resolves [relative] under [base] and refuses anything that escapes it
+  /// (`..`, absolute paths, symlink-style tricks in names).
+  static String resolveInside(String base, String relative) {
+    if (relative.isEmpty || p.isAbsolute(relative)) {
+      throw const FileSystemException('Unsafe path');
+    }
+    final full = p.normalize(p.join(base, relative));
+    if (!p.isWithin(p.normalize(base), full)) {
+      throw FileSystemException('Path escapes sandbox', relative);
+    }
+    return full;
+  }
+
+  /// Makes a user/remote-supplied file name safe to store while keeping it
+  /// recognizable. The original name is preserved separately in the DB.
+  static String sanitizeFileName(String name) {
+    var base = p.basename(name.replaceAll('\\', '/'));
+    base = base.replaceAll(RegExp(r'[\x00-\x1F\x7F<>:"/\\|?*]'), '_').trim();
+    while (base.startsWith('.')) {
+      base = base.substring(1);
+    }
+    if (base.isEmpty) base = 'file';
+    if (base.length > 120) {
+      final ext = p.extension(base);
+      final keep = ext.length < 16 ? ext : '';
+      base = base.substring(0, 120 - keep.length) + keep;
+    }
+    return base;
+  }
+
+  static Future<String> sha256Of(File f) async {
+    final digest = await sha256.bind(f.openRead()).first;
+    return digest.toString();
+  }
+
+  Future<int> directorySize(Directory d) async {
+    if (!await d.exists()) return 0;
+    var total = 0;
+    await for (final e in d.list(recursive: true, followLinks: false)) {
+      if (e is File) total += await e.length();
+    }
+    return total;
+  }
+}

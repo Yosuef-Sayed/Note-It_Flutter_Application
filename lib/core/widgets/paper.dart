@@ -1,0 +1,462 @@
+import 'dart:math' as math;
+import 'dart:ui' show PointMode;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:get/get.dart';
+
+import '../services/settings_service.dart';
+import '../theme/app_theme.dart';
+import '../theme/app_tokens.dart';
+
+/// Subtle dotted-notebook texture used behind primary screens.
+class DotGrid extends StatelessWidget {
+  const DotGrid({super.key, required this.child, this.spacing = 22});
+  final Widget child;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return CustomPaint(
+      painter: _DotGridPainter(
+        color: t.ink.withValues(alpha: t.isDark ? 0.07 : 0.075),
+        spacing: spacing,
+      ),
+      child: child,
+    );
+  }
+}
+
+class _DotGridPainter extends CustomPainter {
+  _DotGridPainter({required this.color, required this.spacing});
+  final Color color;
+  final double spacing;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.6;
+    final points = <Offset>[];
+    for (double y = spacing / 2; y < size.height; y += spacing) {
+      for (double x = spacing / 2; x < size.width; x += spacing) {
+        points.add(Offset(x, y));
+      }
+    }
+    canvas.drawPoints(PointMode.points, points, p);
+  }
+
+  @override
+  bool shouldRepaint(_DotGridPainter old) =>
+      old.color != color || old.spacing != spacing;
+}
+
+/// A heading with a hand-drawn highlighter swash behind its lower half —
+/// the signature typographic element of Note It!.
+class HighlightTitle extends StatelessWidget {
+  const HighlightTitle(this.text, {super.key, this.style, this.color});
+  final String text;
+  final TextStyle? style;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = style ?? context.text.headlineMedium!;
+    // Align keeps the swash hugging the text even inside Expanded.
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1,
+      child: CustomPaint(
+        painter: _SwashPainter(
+          color: color ?? context.tokens.highlighter,
+          rtl: context.isRtl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Text(text, style: s),
+        ),
+      ),
+    );
+  }
+}
+
+class _SwashPainter extends CustomPainter {
+  _SwashPainter({required this.color, required this.rtl});
+  final Color color;
+  final bool rtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final top = size.height * 0.52;
+    final bottom = size.height * 0.92;
+    final slant = 6.0;
+    final path = Path()
+      ..moveTo(-4, top + 3)
+      ..quadraticBezierTo(size.width * 0.5, top - 2, size.width + 4, top)
+      ..lineTo(size.width + 4 - slant, bottom)
+      ..quadraticBezierTo(size.width * 0.5, bottom + 2, -4 + slant, bottom - 1)
+      ..close();
+    if (rtl) {
+      canvas.save();
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
+    canvas.drawPath(path, Paint()..color = color);
+    if (rtl) canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SwashPainter old) => old.color != color || old.rtl != rtl;
+}
+
+/// Card with a notebook "margin rail" on its leading edge. Directional, so
+/// the rail sits on the right in Arabic.
+class MarginCard extends StatelessWidget {
+  const MarginCard({
+    super.key,
+    required this.child,
+    this.railColor,
+    this.color,
+    this.onTap,
+    this.onLongPress,
+    this.padding = const EdgeInsets.all(Gap.lg),
+    this.selected = false,
+  });
+
+  final Widget child;
+  final Color? railColor;
+  final Color? color;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final EdgeInsetsGeometry padding;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Pressable(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: AnimatedContainer(
+        duration: Motion.fast,
+        decoration: BoxDecoration(
+          color: color ?? t.raised,
+          borderRadius: Radii.card,
+          border: Border.all(
+            color: selected ? t.accent : t.line,
+            width: selected ? 1.6 : 1,
+          ),
+          boxShadow: t.softShadow,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: [
+            if (railColor != null)
+              PositionedDirectional(
+                start: 0,
+                top: 0,
+                bottom: 0,
+                child: Container(width: 4, color: railColor),
+              ),
+            Padding(padding: padding, child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Scales down slightly while pressed and gives a light haptic tick.
+class Pressable extends StatefulWidget {
+  const Pressable({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.onLongPress,
+    this.scale = 0.97,
+    this.semanticLabel,
+  });
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final double scale;
+  final String? semanticLabel;
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool _down = false;
+
+  void _set(bool v) {
+    if (widget.onTap == null && widget.onLongPress == null) return;
+    if (_down != v) setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: widget.onTap != null,
+      label: widget.semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _set(true),
+        onTapUp: (_) => _set(false),
+        onTapCancel: () => _set(false),
+        onTap: widget.onTap == null
+            ? null
+            : () {
+                Haptics.light();
+                widget.onTap!();
+              },
+        onLongPress: widget.onLongPress == null
+            ? null
+            : () {
+                Haptics.medium();
+                widget.onLongPress!();
+              },
+        child: AnimatedScale(
+          scale: _down ? widget.scale : 1,
+          duration: Motion.fast,
+          curve: Motion.stroke,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+abstract final class Haptics {
+  static bool get _on =>
+      !Get.isRegistered<SettingsService>() ||
+      Get.find<SettingsService>().haptics.value;
+  static void light() {
+    if (_on) HapticFeedback.selectionClick();
+  }
+
+  static void medium() {
+    if (_on) HapticFeedback.mediumImpact();
+  }
+
+  static void success() {
+    if (_on) HapticFeedback.lightImpact();
+  }
+}
+
+/// Round checkbox whose tick is drawn like a pen stroke.
+class InkCheck extends StatelessWidget {
+  const InkCheck({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.color,
+    this.size = 26,
+  });
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Color? color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = color ?? t.accent;
+    return Semantics(
+      checked: value,
+      button: true,
+      child: InkResponse(
+        radius: kMinTouch / 2,
+        onTap: () {
+          if (!value) Haptics.success();
+          onChanged(!value);
+        },
+        child: SizedBox(
+          width: kMinTouch,
+          height: kMinTouch,
+          child: Center(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: value ? 1 : 0),
+              duration: Motion.medium,
+              curve: Motion.stroke,
+              builder: (context, v, _) => CustomPaint(
+                size: Size.square(size),
+                painter: _InkCheckPainter(
+                  progress: v,
+                  color: c,
+                  border: Color.lerp(t.inkFaint, c, v)!,
+                  fillBg: t.raised,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InkCheckPainter extends CustomPainter {
+  _InkCheckPainter({
+    required this.progress,
+    required this.color,
+    required this.border,
+    required this.fillBg,
+  });
+  final double progress;
+  final Color color;
+  final Color border;
+  final Color fillBg;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.width / 2;
+    final center = Offset(r, r);
+    canvas.drawCircle(
+      center,
+      r - 1,
+      Paint()..color = Color.lerp(fillBg, color, progress)!,
+    );
+    canvas.drawCircle(
+      center,
+      r - 1,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..color = border,
+    );
+    if (progress <= 0) return;
+    final path = Path()
+      ..moveTo(size.width * 0.28, size.height * 0.52)
+      ..lineTo(size.width * 0.44, size.height * 0.67)
+      ..lineTo(size.width * 0.74, size.height * 0.36);
+    final metric = path.computeMetrics().first;
+    final drawn = metric.extractPath(
+      0,
+      metric.length * math.min(1, progress * 1.1),
+    );
+    canvas.drawPath(
+      drawn,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = Colors.white,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_InkCheckPainter o) =>
+      o.progress != progress || o.color != color || o.border != border;
+}
+
+/// Shimmering placeholder block for loading states.
+class Skeleton extends StatefulWidget {
+  const Skeleton({super.key, this.height = 16, this.width, this.radius = 8});
+  final double height;
+  final double? width;
+  final double radius;
+
+  @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1300),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) => Container(
+        height: widget.height,
+        width: widget.width,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(widget.radius),
+          gradient: LinearGradient(
+            begin: Alignment(-1 + _c.value * 3, 0),
+            end: Alignment(_c.value * 3, 0),
+            colors: [t.sunken, t.line.withValues(alpha: 0.6), t.sunken],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SkeletonList extends StatelessWidget {
+  const SkeletonList({super.key, this.count = 5});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => ListView.separated(
+    padding: const EdgeInsets.all(Gap.xl),
+    physics: const NeverScrollableScrollPhysics(),
+    itemCount: count,
+    separatorBuilder: (_, _) => const SizedBox(height: Gap.md),
+    itemBuilder: (_, i) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Skeleton(height: 18, width: 120.0 + (i * 37) % 120),
+        const SizedBox(height: Gap.sm),
+        const Skeleton(height: 12),
+        const SizedBox(height: Gap.xs),
+        Skeleton(height: 12, width: 180.0 + (i * 23) % 80),
+      ],
+    ),
+  );
+}
+
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.title, {super.key, this.trailing, this.count});
+  final String title;
+  final Widget? trailing;
+  final int? count;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.lg, Gap.xs, Gap.sm),
+      child: Row(
+        children: [
+          Text(
+            title.toUpperCase(),
+            style: context.text.labelMedium?.copyWith(
+              letterSpacing: context.isRtl ? 0 : 1.1,
+              color: t.inkSoft,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (count != null) ...[
+            const SizedBox(width: Gap.sm),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                color: t.sunken,
+                borderRadius: BorderRadius.circular(Radii.pill),
+              ),
+              child: Text('$count', style: context.text.labelSmall),
+            ),
+          ],
+          const Spacer(),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
