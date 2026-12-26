@@ -159,6 +159,8 @@ abstract final class Dialogs {
     required String title,
     String initial = '',
     String? hint,
+    String? help,
+    String? action,
     int maxLength = 80,
     TextInputType? keyboard,
   }) async {
@@ -183,13 +185,18 @@ abstract final class Dialogs {
                 autofocus: true,
                 maxLength: maxLength,
                 keyboardType: keyboard,
-                decoration: InputDecoration(hintText: hint, errorText: field.error.value),
+                decoration: InputDecoration(
+                  hintText: hint,
+                  helperText: help,
+                  helperMaxLines: 5,
+                  errorText: field.error.value,
+                ),
                 onSubmitted: (_) => submit(),
               ),
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(c), child: Text('cancel'.tr)),
-              FilledButton(onPressed: submit, child: Text('save'.tr)),
+              FilledButton(onPressed: submit, child: Text(action ?? 'save'.tr)),
             ],
           ),
         );

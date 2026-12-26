@@ -37,6 +37,8 @@
 		<true/>
 		<key>LSSupportsOpeningDocumentsInPlace</key>
 		<false/>
+		<key>NSFaceIDUsageDescription</key>
+		<string>Note It! uses Face ID to open the private notes you locked with it.</string>
 		<key>NSMicrophoneUsageDescription</key>
 		<string>Note It! uses the microphone to record voice captures. Audio is processed on your device and never uploaded unless you buy Media Sync and choose to sync it.</string>
 		<key>UIApplicationSceneManifest</key>

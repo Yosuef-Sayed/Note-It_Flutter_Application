@@ -31,6 +31,7 @@ void main() {
     Routes.purchase: (_) => null,
     Routes.trash: (_) => null,
     Routes.archive: (_) => null,
+    Routes.privateSpace: (_) => null,
     Routes.reminders: (_) => null,
     Routes.flashcards: (_) => null,
     Routes.deck: (ids) => ids['deck'],

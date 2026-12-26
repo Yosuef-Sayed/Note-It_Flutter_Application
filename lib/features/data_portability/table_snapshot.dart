@@ -6,6 +6,7 @@ import '../../core/utils/text_normalizer.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/services/note_sealer.dart';
 
 /// What happened to one incoming row.
 enum RowResult { added, updated, kept, rejected }
@@ -58,6 +59,9 @@ class TableSnapshot {
   /// would crash the screen that reads it.
   static const _ranges = <String, (num, num)>{
     'folders.kind': (0, 2),
+    'folders.lock': (0, 2),
+    'notes.lock': (0, 2),
+    'tasks.kind': (0, 1),
     'notes.kind': (0, 1),
     'notes.source': (0, 3),
     'notes.tint': (0, 0xFFFFFFFF),
@@ -145,6 +149,7 @@ class TableSnapshot {
         }
         if (c.name == 'recurrence') return RecurrenceRule.tryDecode(jsonEncode(v))?.encode();
         if (v is! String) return null;
+        if (key == 'notes.cipher') return isSealedText(v) ? v : null;
         if (_dates.contains(key)) return LocalDate.tryParse(v)?.key;
         if (c.name == 'id' || c.name.endsWith('_id')) return isId(v) ? v : null;
         final max = _lengths[key];
@@ -184,6 +189,12 @@ class TableSnapshot {
     }
     if (_lengths.keys.any((k) => k == '${table.actualTableName}.name') && '${values['name']}'.trim().isEmpty) {
       return RowResult.rejected;
+    }
+    // The lock and the encryption go together, whatever the file says.
+    if (table.actualTableName == 'notes') {
+      final sealed = values['cipher'] != null;
+      if (sealed != ((values['lock'] as int? ?? 0) > 0)) values['lock'] = sealed ? 1 : 0;
+      if (sealed) values.addAll({'title': '', 'body': '', 'plain_text': ''});
     }
     return identity == null ? _mergeById(db, tracker, values) : _addIfMissing(db, values);
   }

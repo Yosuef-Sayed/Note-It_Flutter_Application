@@ -11,7 +11,10 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../routes/app_routes.dart';
 import '../organization/pickers.dart';
+import '../privacy/unlock_panel.dart';
+import '../shared/stores.dart';
 import 'appearance_sheet.dart';
 import 'export/export_files.dart';
 import 'note_export.dart';
@@ -20,7 +23,38 @@ import 'note_export.dart';
 abstract final class NoteActions {
   static NoteRepository get _repo => sl<NoteRepository>();
 
-  static Future<void> sheet(Note note, {bool fromEditor = false}) => Dialogs.sheet(
+  /// Opens a note, asking for the lock first when it has one.
+  static Future<void> open(Note note) async {
+    if (note.isLocked && !await PrivacyGate.ensure()) return;
+    await Get.toNamed(Routes.note, arguments: note.id);
+  }
+
+  /// Locks, hides or unlocks a note after opening the private space.
+  static Future<void> setLock(Note note, LockLevel level, {bool fromEditor = false}) async {
+    if (!await PrivacyGate.ensure()) return;
+    final fresh = await _repo.getNote(note.id);
+    if (fresh == null) return;
+    final folder = Get.find<OrganizationStore>().folder(fresh.folderId);
+    if (folder != null && folder.lock.index > level.index) return Toast.show('in_locked_folder'.tr);
+    await _repo.setLock(note.id, level);
+    if (fromEditor) Get.back();
+    final message = switch (level) {
+      LockLevel.open => 'note_unlocked'.tr,
+      LockLevel.locked => 'note_locked'.tr,
+      LockLevel.hidden => 'note_hidden'.tr,
+    };
+    // The words are also in the recording they came from.
+    final copy = level != LockLevel.open && fresh.sourceCaptureId != null ? '\n${'voice_copy_kept'.tr}' : '';
+    Toast.show('$message$copy', icon: level == LockLevel.open ? Icons.lock_open_rounded : Icons.lock_rounded);
+  }
+
+  static Future<void> sheet(Note note, {bool fromEditor = false}) async {
+    // What a locked note is called or filed under is private too.
+    if (note.isLocked && !await PrivacyGate.ensure()) return;
+    await _sheet(note, fromEditor: fromEditor);
+  }
+
+  static Future<void> _sheet(Note note, {required bool fromEditor}) => Dialogs.sheet(
     Builder(
       builder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -56,6 +90,8 @@ abstract final class NoteActions {
               Get.back();
               final picked = await FolderPicker.show(current: note.folderId);
               if (picked == null) return;
+              final target = Get.find<OrganizationStore>().folder(picked);
+              if (target != null && target.lock != LockLevel.open && !await PrivacyGate.ensure()) return;
               final fresh = await _repo.getNote(note.id);
               if (fresh == null) return;
               await _repo.save(picked.isEmpty ? fresh.copyWith(clearFolder: true) : fresh.copyWith(folderId: picked));
@@ -72,6 +108,24 @@ abstract final class NoteActions {
               if (fresh != null) await _repo.save(fresh.copyWith(tagIds: picked));
             },
           ),
+          for (final (level, icon, label) in [
+            if (note.lock != LockLevel.locked)
+              (
+                LockLevel.locked,
+                Icons.lock_outline_rounded,
+                note.lock == LockLevel.hidden ? 'unhide_note'.tr : 'lock_note'.tr,
+              ),
+            if (note.lock != LockLevel.hidden) (LockLevel.hidden, Icons.visibility_off_outlined, 'hide_note'.tr),
+            if (note.isLocked) (LockLevel.open, Icons.lock_open_rounded, 'unlock_note'.tr),
+          ])
+            SheetAction(
+              icon: icon,
+              label: label,
+              onTap: () {
+                Get.back();
+                setLock(note, level, fromEditor: fromEditor);
+              },
+            ),
           SheetAction(
             icon: Icons.ios_share_rounded,
             label: 'export_note'.tr,
@@ -91,11 +145,24 @@ abstract final class NoteActions {
           ),
           SheetAction(
             icon: Icons.delete_outline_rounded,
-            label: 'trash'.tr,
+            label: note.lock == LockLevel.hidden ? 'delete'.tr : 'trash'.tr,
             danger: true,
-            onTap: () {
+            onTap: () async {
               Get.back();
-              _repo.trash(note.id);
+              if (note.lock == LockLevel.hidden) {
+                // Listing it in Trash would give it away.
+                if (!await Dialogs.confirm(
+                  title: 'delete'.tr,
+                  message: 'delete_private_body'.tr,
+                  confirmLabel: 'delete'.tr,
+                  destructive: true,
+                )) {
+                  return;
+                }
+                if (fromEditor) Get.back();
+                return _repo.deleteForever(note.id);
+              }
+              await _repo.trash(note.id);
               if (fromEditor) Get.back();
               Toast.show('moved_to_trash'.tr, actionLabel: 'undo'.tr, onAction: () => _repo.restore(note.id));
             },

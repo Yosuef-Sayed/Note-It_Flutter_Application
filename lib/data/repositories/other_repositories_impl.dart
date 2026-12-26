@@ -10,6 +10,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/text_normalizer.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../domain/services/note_sealer.dart';
 import '../database/app_database.dart';
 import 'change_tracker.dart';
 import 'flashcard_repository.dart';
@@ -139,7 +140,8 @@ class OrganizationRepositoryImpl implements OrganizationRepository {
   }
 
   /// Finds a tag by normalized name or creates it (used by the AI organizer).
-  static const _liveNote = 'n.deleted_at IS NULL AND n.trashed_at IS NULL';
+  // Hidden notes don't show up in counts either.
+  static const _liveNote = 'n.deleted_at IS NULL AND n.trashed_at IS NULL AND n.lock < 2';
   static const _liveTask = 't.deleted_at IS NULL AND t.trashed_at IS NULL AND t.is_done = 0 AND t.parent_id IS NULL';
 
   Stream<Map<String, ({int notes, int tasks})>> _usage(String sql, ResultSetImplementation<dynamic, dynamic> table) =>
@@ -254,9 +256,18 @@ class OrganizationRepositoryImpl implements OrganizationRepository {
 }
 
 class AttachmentRepositoryImpl implements AttachmentRepository {
-  AttachmentRepositoryImpl(this._db, this._files);
+  AttachmentRepositoryImpl(this._db, this._files, {NoteSealer Function()? sealer}) : _sealerOf = sealer ?? NoSealer.new;
   final AppDatabase _db;
   final FileStorage _files;
+  final NoteSealer Function() _sealerOf;
+  NoteSealer get _sealer => _sealerOf();
+
+  /// Files of locked notes keep their name encrypted as well.
+  Attachment _entity(AttachmentRow r) {
+    final a = r.toEntity();
+    if (!r.isEncrypted) return a;
+    return a.copyWith(fileName: _sealer.unseal(r.fileName) ?? '');
+  }
 
   /// Hard cap per imported file to protect device storage (2 GiB).
   static const maxFileBytes = 2 * 1024 * 1024 * 1024;
@@ -267,16 +278,17 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
       ..where((a) => a.deletedAt.isNull() & a.ownerType.equals(owner.index))
       ..orderBy([(a) => OrderingTerm.asc(a.sortOrder), (a) => OrderingTerm.asc(a.createdAt)]);
     if (ownerId != null) s.where((a) => a.ownerId.equals(ownerId));
-    return s.watch().map((r) => r.map((e) => e.toEntity()).toList());
+    return s.watch().map((r) => r.map(_entity).toList());
   }
 
   @override
   Stream<List<Attachment>> watchAll() =>
       (_db.select(_db.attachments)
-            ..where((a) => a.deletedAt.isNull())
+            // Files of locked notes are only seen in their note.
+            ..where((a) => a.deletedAt.isNull() & a.isEncrypted.equals(false))
             ..orderBy([(a) => OrderingTerm.desc(a.createdAt)]))
           .watch()
-          .map((r) => r.map((e) => e.toEntity()).toList());
+          .map((r) => r.map(_entity).toList());
 
   @override
   Stream<int> watchTotalBytes() {
@@ -330,7 +342,8 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
             ownerId: Value(ownerId),
           ),
         );
-    return (await (_db.select(_db.attachments)..where((a) => a.id.equals(id))).getSingle()).toEntity();
+    if (owner == AttachmentOwner.note && await _noteIsLocked(ownerId)) await _encrypt(id);
+    return _entity(await (_db.select(_db.attachments)..where((a) => a.id.equals(id))).getSingle());
   }
 
   Future<List<int>> _readHeader(File f) async {
@@ -343,18 +356,98 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
   }
 
   @override
-  Future<String> absolutePath(Attachment a) async =>
-      FileStorage.resolveInside((await _files.attachmentsDir()).path, a.relativePath);
+  Future<String> absolutePath(Attachment a) async {
+    final stored = FileStorage.resolveInside((await _files.attachmentsDir()).path, a.relativePath);
+    if (!a.isEncrypted) return stored;
+    if (!_sealer.isOpen) throw const PrivateSpaceClosed();
+    final dir = Directory(p.join((await _files.dir('tmp/private')).path, a.id));
+    final name = FileStorage.sanitizeFileName(a.fileName);
+    final clear = File(FileStorage.resolveInside(dir.path, name));
+    if (await clear.exists()) return clear.path;
+    await dir.create(recursive: true);
+    // Opened under another name first: two viewers asking at once must not
+    // see half a file.
+    final part = '${clear.path}.${_uuid.v4()}';
+    await _sealer.unsealFile(stored, part);
+    await File(part).rename(clear.path);
+    return clear.path;
+  }
+
+  Future<bool> _noteIsLocked(String? noteId) async {
+    if (noteId == null) return false;
+    final n = await (_db.select(_db.notes)..where((n) => n.id.equals(noteId))).getSingleOrNull();
+    return n?.cipher != null;
+  }
 
   @override
-  Future<void> attach(String id, AttachmentOwner owner, String? ownerId) =>
-      (_db.update(_db.attachments)..where((a) => a.id.equals(id))).write(
-        AttachmentsCompanion(
-          ownerType: Value(owner.index),
-          ownerId: Value(ownerId),
-          updatedAt: Value(DateTime.now().toUtc()),
-        ),
-      );
+  Future<void> setEncrypted(String noteId, {required bool encrypted}) async {
+    final rows =
+        await (_db.select(_db.attachments)..where(
+              (a) =>
+                  a.ownerType.equals(AttachmentOwner.note.index) &
+                  a.ownerId.equals(noteId) &
+                  a.isEncrypted.equals(!encrypted),
+            ))
+            .get();
+    for (final r in rows) {
+      encrypted ? await _encrypt(r.id) : await _decrypt(r);
+    }
+  }
+
+  Future<void> _encrypt(String id) async {
+    final r = await (_db.select(_db.attachments)..where((a) => a.id.equals(id))).getSingle();
+    if (r.isEncrypted) return;
+    await _swap(r, p.join(r.id, 'sealed'), _sealer.sealFile, name: _sealer.seal(r.fileName), encrypted: true);
+  }
+
+  Future<void> _decrypt(AttachmentRow r) async {
+    final name = _sealer.unseal(r.fileName);
+    if (name == null) throw const PrivateSpaceClosed();
+    final path = p.join(r.id, FileStorage.sanitizeFileName(name));
+    await _swap(r, path, _sealer.unsealFile, name: name, encrypted: false);
+  }
+
+  /// Writes the other form of a file next to it, points the row at it, and
+  /// only then removes the first: at every moment one complete copy exists.
+  Future<void> _swap(
+    AttachmentRow r,
+    String to,
+    Future<void> Function(String, String) convert, {
+    required String name,
+    required bool encrypted,
+  }) async {
+    final base = (await _files.attachmentsDir()).path;
+    final from = File(FileStorage.resolveInside(base, r.relativePath));
+    final target = to == r.relativePath ? '$to.1' : to;
+    final dest = File(FileStorage.resolveInside(base, target));
+    if (!await from.exists()) return;
+    await convert(from.path, dest.path);
+    final hash = await FileStorage.sha256Of(dest);
+    await (_db.update(_db.attachments)..where((a) => a.id.equals(r.id))).write(
+      AttachmentsCompanion(
+        fileName: Value(name),
+        relativePath: Value(target),
+        sha256: Value(hash),
+        isEncrypted: Value(encrypted),
+        // A copy uploaded in the other form no longer matches.
+        remoteKey: const Value(null),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+    await from.delete();
+  }
+
+  @override
+  Future<void> attach(String id, AttachmentOwner owner, String? ownerId) async {
+    await (_db.update(_db.attachments)..where((a) => a.id.equals(id))).write(
+      AttachmentsCompanion(
+        ownerType: Value(owner.index),
+        ownerId: Value(ownerId),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+    if (owner == AttachmentOwner.note && await _noteIsLocked(ownerId)) await _encrypt(id);
+  }
 
   @override
   Future<void> setLayout(String id, {required int x, required int y, required int w, required int h}) =>

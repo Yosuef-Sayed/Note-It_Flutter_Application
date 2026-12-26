@@ -209,7 +209,8 @@ class CapturePipeline extends GetxService {
     return OrganizerContext(
       recordedAt: recordedAt.toLocal(),
       weekStart: _settings.weekStart.value,
-      folders: await org.folders(),
+      // Nothing can be filed in a locked folder without unlocking it.
+      folders: (await org.folders()).where((f) => f.lock == LockLevel.open).toList(),
       tags: await org.watchTags().first,
     );
   }

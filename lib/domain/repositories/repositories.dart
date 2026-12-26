@@ -12,7 +12,11 @@ class NoteQuery {
     this.favoritesOnly = false,
     this.sort = NoteSort.updated,
     this.limit,
+    this.private = false,
   });
+
+  /// Locked and hidden notes instead of the ordinary ones.
+  final bool private;
 
   /// Page size (null = all). Lists grow it as the user scrolls.
   final int? limit;
@@ -44,6 +48,13 @@ abstract interface class NoteRepository {
     String? sourceCaptureId,
   });
   Future<void> save(Note note);
+
+  /// Locks, hides or unlocks a note. Its text, history and attachments are
+  /// encrypted (or restored) in place. The private space must be open.
+  Future<void> setLock(String id, LockLevel level);
+
+  /// The same for every note in a folder, and for notes added to it later.
+  Future<void> setFolderLock(String folderId, LockLevel level);
 
   /// Moves one note between two neighbours of the custom order (null = the
   /// edge of the list). Touches a single row in the common case. [from] is
@@ -158,7 +169,13 @@ abstract interface class AttachmentRepository {
     AttachmentOwner owner = AttachmentOwner.none,
     String? ownerId,
   });
+
+  /// Where the file can be read. Files of locked notes are first decrypted
+  /// into a folder that is emptied when the private space closes.
   Future<String> absolutePath(Attachment a);
+
+  /// Encrypts (or restores) the stored files of one note.
+  Future<void> setEncrypted(String noteId, {required bool encrypted});
   Future<void> attach(String id, AttachmentOwner owner, String? ownerId);
   Future<void> delete(String id);
 

@@ -10,6 +10,7 @@ import '../../core/services/settings_service.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
+import '../privacy/vault_service.dart';
 
 /// Panels that open above the keyboard without taking focus from the text.
 enum EditorPanel { none, ai, size }
@@ -64,6 +65,7 @@ class NoteEditorController extends GetxController {
     quill = q.QuillController.basic();
     // Nothing typed is lost if the app is closed within the autosave delay.
     _lifecycle = AppLifecycleListener(onInactive: save, onPause: save);
+    VaultService.to.beforeLock.add(save);
     _look();
     _load();
   }
@@ -379,6 +381,7 @@ class NoteEditorController extends GetxController {
   @override
   void onClose() {
     _lifecycle.dispose();
+    VaultService.to.beforeLock.remove(save);
     _debounce?.cancel();
     _stats?.cancel();
     _docSub?.cancel();

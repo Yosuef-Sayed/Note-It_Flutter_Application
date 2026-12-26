@@ -11,11 +11,14 @@ import 'package:note_it/data/repositories/change_tracker.dart';
 import 'package:note_it/data/repositories/note_repository_impl.dart';
 import 'package:note_it/data/repositories/other_repositories_impl.dart';
 import 'package:note_it/domain/entities/entities.dart';
+import 'package:note_it/features/privacy/vault_service.dart';
 import 'package:note_it/features/data_portability/backup_service.dart';
 import 'package:note_it/features/notes/export/export_files.dart';
 import 'package:note_it/features/notes/export/markdown_import.dart';
 import 'package:note_it/features/notes/export/note_package.dart';
 import 'package:note_it/features/notes/note_export.dart';
+
+import '../support/fake_vault.dart';
 
 void main() {
   late Directory tmp;
@@ -33,7 +36,12 @@ void main() {
     final tracker = ChangeTracker(db);
     notes = NoteRepositoryImpl(db, tracker);
     attachments = AttachmentRepositoryImpl(db, files);
-    backup = BackupService(db, files, tracker);
+    backup = BackupService(
+      db,
+      files,
+      tracker,
+      vault: VaultService(db, files, keys: FakeKeys(), stretch: quick),
+    );
   });
   tearDown(() async {
     await db.close();

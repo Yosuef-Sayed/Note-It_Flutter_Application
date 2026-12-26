@@ -6,16 +6,19 @@ import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
+import '../../core/security/vault_crypto.dart';
 import '../../core/services/file_storage.dart';
 import '../../core/utils/text_normalizer.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
 import '../../domain/entities/entities.dart';
+import '../../domain/services/note_sealer.dart';
 import '../../data/repositories/mappers.dart';
 import '../notes/code/code_languages.dart';
 import '../notes/export/export_files.dart';
 import '../notes/export/markdown_import.dart';
 import '../notes/note_export.dart';
+import '../privacy/vault_service.dart';
 import 'table_snapshot.dart';
 
 class BackupError implements Exception {
@@ -26,10 +29,13 @@ class BackupError implements Exception {
 }
 
 class RestoreResult {
-  const RestoreResult({required this.notes, required this.tasks, required this.files});
+  const RestoreResult({required this.notes, required this.tasks, required this.files, this.lockedOut = 0});
   final int notes;
   final int tasks;
   final int files;
+
+  /// Private notes left out because the recovery code wasn't given.
+  final int lockedOut;
 }
 
 /// Full-fidelity backup in the documented `.noteit` format (see
@@ -40,10 +46,12 @@ class RestoreResult {
 /// data. Imports are untrusted input: entry names are validated, sizes are
 /// capped (zip-bomb protection) and every record is type-checked.
 class BackupService {
-  BackupService(this._db, this._files, this._tracker);
+  BackupService(this._db, this._files, this._tracker, {VaultService? vault}) : _vaultOrNull = vault;
   final AppDatabase _db;
   final FileStorage _files;
   final ChangeTracker _tracker;
+  final VaultService? _vaultOrNull;
+  VaultService get _vault => _vaultOrNull ?? VaultService.to;
 
   static const format = 'noteit-backup';
 
@@ -79,6 +87,9 @@ class BackupService {
         for (final e in kv)
           if (_isPreference(e.key)) e.key: e.value,
       };
+      // Locked notes stay encrypted in the backup; this lets the recovery
+      // code open them elsewhere.
+      if (_vault.portable case final v?) data['vault'] = v;
     });
 
     final files = <(File, String)>[];
@@ -115,7 +126,13 @@ class BackupService {
     return File(path);
   }
 
-  Future<RestoreResult> restore(String path) async {
+  /// [foreignKey] is asked for when the backup has private notes from another
+  /// private space than the one on this phone. It returns that space's key,
+  /// or null to leave those notes out. This phone's space must be open then.
+  Future<RestoreResult> restore(
+    String path, {
+    Future<Uint8List?> Function(Map<Object?, Object?> vault)? foreignKey,
+  }) async {
     final input = InputFileStream(path);
     try {
       final archive = ZipDecoder().decodeStream(input);
@@ -131,6 +148,7 @@ class BackupService {
       final data = jsonDecode(utf8.decode(dataFile.readBytes()!));
       if (data is! Map) throw const BackupError('invalid');
 
+      final lockedOut = await _bringPrivate(data, foreignKey);
       final changed = <String, int>{};
       await _db.transaction(() async {
         for (final t in TableSnapshot.all(_db)) {
@@ -158,7 +176,12 @@ class BackupService {
       for (final row in _list(data['recordings'])) {
         await _restoreRecording(archive, recordings, row);
       }
-      return RestoreResult(notes: changed['notes'] ?? 0, tasks: changed['tasks'] ?? 0, files: files);
+      return RestoreResult(
+        notes: changed['notes'] ?? 0,
+        tasks: changed['tasks'] ?? 0,
+        files: files,
+        lockedOut: lockedOut,
+      );
     } on FormatException {
       throw const BackupError('invalid');
     } finally {
@@ -166,23 +189,84 @@ class BackupService {
     }
   }
 
+  /// The key of the backup's own private space while its rows are read.
+  Uint8List? _otherKey;
+
+  /// Makes the backup's private notes readable by this phone's private space:
+  /// takes over the space when there is none, or re-encrypts its notes.
+  /// Returns how many notes had to be left out.
+  Future<int> _bringPrivate(Map data, Future<Uint8List?> Function(Map<Object?, Object?>)? foreignKey) async {
+    _otherKey = null;
+    final notes = _list(data['notes']), history = _list(data['noteHistory']), files = _list(data['attachments']);
+    bool sealed(Object? v) => v is String && isSealedText(v);
+    final locked = {
+      for (final n in notes)
+        if (sealed(n['cipher'])) n['id'],
+    };
+    if (locked.isEmpty) return 0;
+    final vault = data['vault'];
+    if (VaultService.isPortable(vault)) {
+      if (!_vault.exists.value) await _vault.adopt(vault as Map);
+      if (_vault.id == (vault as Map)['id']) return 0;
+      final key = await foreignKey?.call(vault);
+      if (key != null && _vault.isOpen) {
+        _otherKey = key;
+        String again(Object? v) => _vault.seal(VaultCrypto.openText(key, v! as String));
+        try {
+          for (final n in notes) {
+            if (sealed(n['cipher'])) n['cipher'] = again(n['cipher']);
+          }
+          for (final h in history) {
+            if (sealed(h['body'])) h['body'] = again(h['body']);
+          }
+          for (final f in files) {
+            if (sealed(f['fileName'])) f['fileName'] = again(f['fileName']);
+          }
+          return 0;
+        } on VaultDamaged {
+          throw const BackupError('invalid');
+        }
+      }
+    }
+    // Without the key these rows would be unreadable for good.
+    data['notes'] = notes.where((n) => !locked.contains(n['id'])).toList();
+    data['noteHistory'] = history.where((h) => !locked.contains(h['noteId'])).toList();
+    data['attachments'] = files.where((f) => !locked.contains(f['ownerId'])).toList();
+    return locked.length;
+  }
+
   /// Unpacks one file into private storage and records it only once its size
   /// and hash are right.
   Future<bool> _restoreAttachment(Archive archive, TableSnapshot table, Map row) async {
     final id = row['id'];
-    final fileName = _str(row['fileName'], 255);
+    final sealed = row['isEncrypted'] == true;
+    final fileName = _str(row['fileName'], sealed ? 4000 : 255);
+    if (sealed && !isSealedText(fileName)) return false;
     final entry = row['path'] is String ? archive.findFile(row['path'] as String) : null;
     if (!TableSnapshot.isId(id) || fileName.isEmpty || entry == null) return false;
     final local = await (_db.select(_db.attachments)..where((x) => x.id.equals(id as String))).getSingleOrNull();
     if (local != null && local.deletedAt == null) return false;
     final base = (await _files.attachmentsDir()).path;
-    final relative = p.join(id as String, FileStorage.sanitizeFileName(fileName));
+    final relative = p.join(id as String, sealed ? 'sealed' : FileStorage.sanitizeFileName(fileName));
     final dest = File(FileStorage.resolveInside(base, relative));
     await _extract(entry, dest);
-    final hash = await FileStorage.sha256Of(dest);
+    var hash = await FileStorage.sha256Of(dest);
     if (row['sha256'] is String && row['sha256'] != hash) {
       await dest.parent.delete(recursive: true);
       return false;
+    }
+    if (_otherKey case final key? when sealed) {
+      final clear = '${dest.path}.clear';
+      try {
+        await VaultCrypto.openFile(key, dest.path, clear);
+        await _vault.sealFile(clear, dest.path);
+        hash = await FileStorage.sha256Of(dest);
+      } on VaultDamaged {
+        await dest.parent.delete(recursive: true);
+        return false;
+      } finally {
+        if (await File(clear).exists()) await File(clear).delete();
+      }
     }
     final mime = _str(row['mimeType'], 120);
     final result = await table.import(
@@ -193,7 +277,7 @@ class BackupService {
         'file_name': fileName,
         'relative_path': relative,
         'sha256': hash,
-        'size_bytes': await dest.length(),
+        if (!sealed) 'size_bytes': await dest.length(),
         'mime_type': mime.isEmpty ? 'application/octet-stream' : mime,
       },
     );
@@ -251,14 +335,20 @@ class BackupService {
 
   /// Every note as a file other apps can open: Markdown for text, the
   /// source file for code. A note with attachments gets its own folder, with
-  /// the original files next to it.
+  /// the original files next to it. Locked notes are left out: these files
+  /// can be read by anyone.
   Future<File> exportNotes() async {
     final out = await _files.exportsDir();
     final path = p.join(out.path, 'NoteIt-notes-${DateTime.now().millisecondsSinceEpoch}.zip');
-    final notes = await (_db.select(_db.notes)..where((n) => n.deletedAt.isNull() & n.trashedAt.isNull())).get();
-    final rows = await (_db.select(
-      _db.attachments,
-    )..where((a) => a.deletedAt.isNull() & a.ownerType.equals(AttachmentOwner.note.index))).get();
+    final notes = await (_db.select(
+      _db.notes,
+    )..where((n) => n.deletedAt.isNull() & n.trashedAt.isNull() & n.cipher.isNull())).get();
+    final rows =
+        await (_db.select(_db.attachments)..where(
+              (a) =>
+                  a.deletedAt.isNull() & a.ownerType.equals(AttachmentOwner.note.index) & a.isEncrypted.equals(false),
+            ))
+            .get();
     final owned = <String, List<Attachment>>{};
     for (final a in rows) {
       if (a.ownerId case final id?) (owned[id] ??= []).add(a.toEntity());

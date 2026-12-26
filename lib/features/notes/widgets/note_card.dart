@@ -10,10 +10,10 @@ import '../../../core/widgets/common.dart';
 import '../../../core/widgets/paper.dart';
 import '../../../core/services/settings_service.dart';
 import '../../../domain/entities/entities.dart';
-import '../../../routes/app_routes.dart';
 import '../../plans/plan_service.dart';
 import '../../shared/stores.dart';
 import '../code/code_languages.dart';
+import '../note_actions.dart';
 
 /// A note rendered as a sheet of paper with a folded corner.
 class NoteCard extends StatelessWidget {
@@ -47,10 +47,11 @@ class NoteCard extends StatelessWidget {
     final t = context.tokens;
     final org = Get.find<OrganizationStore>();
     final folder = org.folder(note.folderId);
-    final code = note.isCode;
+    final code = note.isCode && !note.isSealed;
     final bg = code ? (t.isDark ? const Color(0xFF16181F) : const Color(0xFFF3F4FA)) : t.noteFill(note.tint, color);
     final edged = style != null;
-    final title = note.title.trim();
+    final locked = note.isSealed;
+    final title = locked ? 'locked_note'.tr : note.title.trim();
     final preview = note.plainText.trim();
     final Widget previewText = code
         ? _CodePreview(note.plainText, lines: list ? 3 : (edged ? 3 : (compact ? 4 : 7)))
@@ -62,7 +63,7 @@ class NoteCard extends StatelessWidget {
           );
 
     return Pressable(
-      onTap: () => Get.toNamed(Routes.note, arguments: note.id),
+      onTap: () => NoteActions.open(note),
       onLongPress: onLongPress,
       child: NoteSheet(
         style: style,
@@ -75,6 +76,10 @@ class NoteCard extends StatelessWidget {
             children: [
               Row(
                 children: [
+                  if (note.isLocked) ...[
+                    Icon(Icons.lock_rounded, size: 14, color: t.inkSoft),
+                    const SizedBox(width: 4),
+                  ],
                   if (note.isPinned) ...[
                     Icon(Icons.push_pin_rounded, size: 14, color: t.accent),
                     const SizedBox(width: 4),

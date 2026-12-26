@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -13,6 +14,7 @@ import 'package:note_it/core/di/injector.dart';
 import 'package:note_it/core/localization/app_translations.dart';
 import 'package:note_it/core/theme/app_colors.dart';
 import 'package:note_it/core/theme/app_theme.dart';
+import 'package:note_it/core/services/file_storage.dart';
 import 'package:note_it/data/database/app_database.dart';
 import 'package:note_it/features/ai_assistant/ai_engines.dart';
 import 'package:note_it/features/clock/alarm_service.dart';
@@ -20,6 +22,7 @@ import 'package:note_it/features/clock/time_services.dart';
 import 'package:note_it/features/model_management/model_manager.dart';
 import 'package:note_it/features/notifications/notification_service.dart';
 import 'package:note_it/features/plans/plan_service.dart';
+import 'package:note_it/features/privacy/vault_service.dart';
 import 'package:note_it/features/purchases/media_sync_view.dart';
 import 'package:note_it/features/shared/stores.dart';
 import 'package:note_it/features/synchronization/sync_service.dart';
@@ -27,6 +30,8 @@ import 'package:note_it/features/voice_recording/capture_pipeline.dart';
 import 'package:note_it/features/voice_recording/recorder_service.dart';
 import 'package:note_it/routes/app_pages.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+
+import 'fake_vault.dart';
 
 /// Real repositories on an in-memory database, real screens and strings; no
 /// platform plugins. Widget tests exercise the same wiring as the app.
@@ -52,8 +57,13 @@ class Harness {
       buildSignature: '',
     );
     await initializeDateFormatting();
+    final db = AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+    // Nothing plugin-backed: screens may look for files.
+    final files = FileStorage(root: await Directory.systemTemp.createTemp('noteit_test'));
     final kv = await configureDependencies(
-      database: AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true)),
+      database: db,
+      files: files,
+      vault: VaultService(db, files, keys: FakeKeys(), stretch: quick),
     );
     Get.put(TaskStore(), permanent: true);
     Get.put(OrganizationStore(), permanent: true);

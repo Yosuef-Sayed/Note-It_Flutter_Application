@@ -1,4 +1,5 @@
 import Flutter
+import LocalAuthentication
 import UIKit
 import UserNotifications
 import alarm
@@ -22,7 +23,50 @@ import os
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NoteItDevice") {
       DeviceInfoChannel.register(messenger: registrar.messenger())
       LaunchActions.register(messenger: registrar.messenger())
+      PrivacyShield.register(messenger: registrar.messenger())
     }
+  }
+}
+
+/// Covers the app while private notes are open and it isn't in front, so the
+/// app switcher has nothing to show.
+final class PrivacyShield {
+  private static let shared = PrivacyShield()
+  private var on = false
+  private var cover: UIView?
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "noteit/system", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "hasDeviceLock":
+        result(LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil))
+      case "shieldScreen":
+        shared.on = call.arguments as? Bool ?? false
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    let center = NotificationCenter.default
+    center.addObserver(shared, selector: #selector(hide), name: UIApplication.willResignActiveNotification, object: nil)
+    center.addObserver(shared, selector: #selector(show), name: UIApplication.didBecomeActiveNotification, object: nil)
+  }
+
+  @objc private func hide() {
+    guard on, cover == nil else { return }
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    guard let window = scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) else { return }
+    let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+    view.frame = window.bounds
+    view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    window.addSubview(view)
+    cover = view
+  }
+
+  @objc private func show() {
+    cover?.removeFromSuperview()
+    cover = nil
   }
 }
 

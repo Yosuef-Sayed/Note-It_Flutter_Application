@@ -26,4 +26,5 @@ abstract final class Routes {
   static const pomodoro = '/pomodoro';
   static const counters = '/counters';
   static const matrix = '/matrix';
+  static const privateSpace = '/private';
 }

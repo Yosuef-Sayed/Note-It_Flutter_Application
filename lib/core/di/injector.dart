@@ -9,6 +9,8 @@ import '../../data/repositories/note_repository_impl.dart';
 import '../../data/repositories/other_repositories_impl.dart';
 import '../../data/repositories/task_repository_impl.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../domain/services/note_sealer.dart';
+import '../../features/privacy/vault_service.dart';
 import '../services/file_storage.dart';
 import '../services/settings_service.dart';
 
@@ -19,7 +21,11 @@ final GetIt sl = GetIt.instance;
 
 /// Registers the data layer and returns the stored key-value snapshot, so
 /// startup needs a single query for settings, sync state and clock tools.
-Future<Map<String, String>> configureDependencies({AppDatabase? database, FileStorage? files}) async {
+Future<Map<String, String>> configureDependencies({
+  AppDatabase? database,
+  FileStorage? files,
+  VaultService? vault,
+}) async {
   final db = database ?? AppDatabase.open();
   sl.registerSingleton<AppDatabase>(db, dispose: (d) => d.close());
 
@@ -28,10 +34,19 @@ Future<Map<String, String>> configureDependencies({AppDatabase? database, FileSt
   sl.registerSingleton<ChangeTracker>(tracker);
   sl.registerLazySingleton<FileStorage>(() => files ?? FileStorage());
 
-  sl.registerLazySingleton<NoteRepository>(() => NoteRepositoryImpl(db, tracker));
+  final private = (vault ?? VaultService(db, sl<FileStorage>()))..apply(kv);
+  sl.registerSingleton<NoteSealer>(private);
+  Get.put<VaultService>(private, permanent: true);
+
+  sl.registerLazySingleton<NoteRepository>(
+    () =>
+        NoteRepositoryImpl(db, tracker, sealer: () => sl<NoteSealer>(), attachments: () => sl<AttachmentRepository>()),
+  );
   sl.registerLazySingleton<TaskRepository>(() => TaskRepositoryImpl(db, tracker));
   sl.registerLazySingleton<OrganizationRepository>(() => OrganizationRepositoryImpl(db, tracker));
-  sl.registerLazySingleton<AttachmentRepository>(() => AttachmentRepositoryImpl(db, sl<FileStorage>()));
+  sl.registerLazySingleton<AttachmentRepository>(
+    () => AttachmentRepositoryImpl(db, sl<FileStorage>(), sealer: () => sl<NoteSealer>()),
+  );
   sl.registerLazySingleton<CaptureRepository>(() => CaptureRepositoryImpl(db));
   sl.registerLazySingleton<SearchRepository>(
     () => SearchRepositoryImpl(db, sl<NoteRepository>(), sl<TaskRepository>()),

@@ -98,6 +98,9 @@ class AppDatabase extends _$AppDatabase {
       // WAL gives concurrent readers while the AI worker isolate writes.
       await customStatement('PRAGMA journal_mode = WAL');
       await customStatement('PRAGMA synchronous = NORMAL');
+      // Overwrites what is deleted, so text that was locked or removed can't
+      // be read out of unused parts of the file.
+      await customStatement('PRAGMA secure_delete = ON');
     },
   );
 
@@ -128,6 +131,16 @@ class AppDatabase extends _$AppDatabase {
         [entityId, entityType, title, body],
       );
     });
+  }
+
+  /// Clears out leftovers of earlier edits, from the file and the search
+  /// index, and keeps the index clean from now on. Rewrites the whole file;
+  /// needed once, when private notes are set up.
+  Future<void> scrub() async {
+    await customStatement("INSERT INTO search_index(search_index, rank) VALUES('secure-delete', 1)");
+    await customStatement("INSERT INTO search_index(search_index) VALUES('optimize')");
+    await customStatement('VACUUM');
+    await customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 
   Future<void> removeSearch(String entityId) =>

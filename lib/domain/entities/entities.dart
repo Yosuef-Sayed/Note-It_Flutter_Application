@@ -446,6 +446,24 @@ class Attachment {
   final String? ownerId;
   final DateTime createdAt;
 
+  Attachment copyWith({String? fileName}) => Attachment(
+    id: id,
+    fileName: fileName ?? this.fileName,
+    mimeType: mimeType,
+    sizeBytes: sizeBytes,
+    sha256: sha256,
+    relativePath: relativePath,
+    ownerType: ownerType,
+    ownerId: ownerId,
+    createdAt: createdAt,
+    gridX: gridX,
+    gridY: gridY,
+    gridW: gridW,
+    gridH: gridH,
+    sortOrder: sortOrder,
+    isEncrypted: isEncrypted,
+  );
+
   bool get isImage => mimeType.startsWith('image/');
   bool get isAudio => mimeType.startsWith('audio/');
   bool get isVideo => mimeType.startsWith('video/');

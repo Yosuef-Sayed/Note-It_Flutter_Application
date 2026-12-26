@@ -17,6 +17,7 @@ import 'features/clock/time_services.dart';
 import 'features/model_management/model_manager.dart';
 import 'features/notifications/notification_service.dart';
 import 'features/plans/plan_service.dart';
+import 'features/privacy/vault_service.dart';
 import 'features/purchases/media_sync_view.dart';
 import 'features/shared/stores.dart';
 import 'features/synchronization/sync_service.dart';
@@ -40,6 +41,8 @@ Future<void> bootstrap() async {
   DateFormat.useNativeDigitsByDefaultFor('ar', false);
 
   final kv = await configureDependencies();
+  // Readable copies of locked files, if the app was killed while open.
+  unawaited(VaultService.to.clearOpened());
 
   Get.put(TaskStore(), permanent: true);
   Get.put(OrganizationStore(), permanent: true);

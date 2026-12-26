@@ -1,6 +1,7 @@
 package com.codejoint.noteit
 
 import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -58,6 +59,8 @@ class MainActivity : FlutterActivity() {
                 getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         "isBatteryUnrestricted" ->
             getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        "hasDeviceLock" ->
+            getSystemService(KeyguardManager::class.java).isDeviceSecure
         "openFullScreenSettings" ->
             if (Build.VERSION.SDK_INT >= 34) {
                 open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
@@ -67,6 +70,12 @@ class MainActivity : FlutterActivity() {
         "openBatterySettings" ->
             open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         else -> null
+    }
+
+    /** While private notes are open: no screenshots, no app switcher preview. */
+    private fun shieldScreen(on: Boolean) {
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        if (on) window.addFlags(flag) else window.clearFlags(flag)
     }
 
     private fun open(intent: Intent): Boolean = try {
@@ -87,7 +96,12 @@ class MainActivity : FlutterActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/system")
             .setMethodCallHandler { call, result ->
-                system(call.method)?.let(result::success) ?: result.notImplemented()
+                if (call.method == "shieldScreen") {
+                    shieldScreen(call.arguments == true)
+                    result.success(null)
+                } else {
+                    system(call.method)?.let(result::success) ?: result.notImplemented()
+                }
             }
         launchChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/launch").also {
             it.setMethodCallHandler { call, result ->

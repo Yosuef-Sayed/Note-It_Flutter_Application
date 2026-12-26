@@ -14,6 +14,9 @@ import 'package:note_it/data/repositories/task_repository_impl.dart';
 import 'package:note_it/domain/entities/entities.dart';
 import 'package:note_it/features/data_portability/backup_service.dart';
 import 'package:note_it/features/data_portability/table_snapshot.dart';
+import 'package:note_it/features/privacy/vault_service.dart';
+
+import '../support/fake_vault.dart';
 
 void main() {
   late Directory tmp;
@@ -28,7 +31,8 @@ void main() {
     final tracker = ChangeTracker(db);
     await tracker.load();
     final files = FileStorage(root: Directory('${tmp.path}/$name')..createSync());
-    return (db, BackupService(db, files, tracker), files);
+    final vault = VaultService(db, files, keys: FakeKeys(), stretch: quick);
+    return (db, BackupService(db, files, tracker, vault: vault), files);
   }
 
   test('full backup round-trips notes, tasks, routines and files to a new device', () async {
@@ -74,7 +78,10 @@ void main() {
   /// Puts one row in [t] with a telling value in every column.
   Future<void> fill(AppDatabase db, TableSnapshot t) async {
     const id = '11111111-2222-4333-8444-555555555555';
-    Object value(GeneratedColumn c) => switch (c.name) {
+    // Locked notes and their files are covered in vault_test.dart.
+    Object? value(GeneratedColumn c) => switch (c.name) {
+      'lock' || 'is_encrypted' when t.name != 'folders' => 0,
+      'cipher' => null,
       'tag_ids' => '["$id"]',
       'weekdays' => '[1,3]',
       'recurrence' => RecurrenceRule(

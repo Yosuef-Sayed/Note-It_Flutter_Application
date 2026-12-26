@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,8 @@ import '../../core/widgets/paper.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
 import '../clock/alarm_service.dart';
+import '../privacy/unlock_panel.dart';
+import '../privacy/vault_service.dart';
 import '../notifications/notification_service.dart';
 import '../notes/note_import.dart';
 import 'backup_service.dart';
@@ -55,6 +58,23 @@ class _BackupViewState extends State<BackupView> {
     final dest = '${tmp.path}/${DateTime.now().microsecondsSinceEpoch}_${FileStorage.sanitizeFileName(f.name)}';
     await f.xFile.saveTo(dest);
     return dest;
+  }
+
+  /// Notes from another private space need its recovery code and this one
+  /// open, since they are encrypted again for it.
+  static Future<Uint8List?> _foreignKey(Map<Object?, Object?> vault) async {
+    while (true) {
+      final code = await Dialogs.prompt(
+        title: 'recovery_enter'.tr,
+        help: 'private_backup_code'.tr,
+        hint: 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX',
+        action: 'continue'.tr,
+      );
+      if (code == null) return null;
+      final key = VaultService.keyOf(vault, code);
+      if (key != null) return await PrivacyGate.ensure() ? key : null;
+      Toast.error('recovery_wrong'.tr);
+    }
   }
 
   @override
@@ -116,11 +136,12 @@ class _BackupViewState extends State<BackupView> {
                   if (path == null) return;
                   if (!await Dialogs.confirm(title: 'backup_restore_action'.tr, message: 'backup_restore_confirm'.tr))
                     return;
-                  final r = await _svc.restore(path);
+                  final r = await _svc.restore(path, foreignKey: _foreignKey);
                   await Get.find<AlarmService>().resync();
                   await Get.find<NotificationService>().rescheduleAll();
                   Toast.show(
-                    '${'backup_restored'.trWith({'notes': r.notes, 'tasks': r.tasks})}${r.files > 0 ? ' · ${'including_files'.trWith({'count': r.files})}' : ''}',
+                    '${'backup_restored'.trWith({'notes': r.notes, 'tasks': r.tasks})}${r.files > 0 ? ' · ${'including_files'.trWith({'count': r.files})}' : ''}'
+                    '${r.lockedOut > 0 ? ' · ${'private_left_out'.trWith({'n': r.lockedOut})}' : ''}',
                   );
                 }),
               ),
@@ -128,7 +149,7 @@ class _BackupViewState extends State<BackupView> {
               tile(
                 Icons.description_outlined,
                 'export_notes_md'.tr,
-                null,
+                VaultService.to.exists.value ? 'private_not_exported'.tr : null,
                 () => _run(() async {
                   await _share(await _svc.exportNotes(), 'application/zip');
                 }),

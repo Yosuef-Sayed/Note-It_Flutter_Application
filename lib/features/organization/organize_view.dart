@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../core/di/injector.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -12,6 +13,8 @@ import '../../core/widgets/paper.dart';
 import '../../core/widgets/pickers.dart';
 import '../../domain/entities/entities.dart';
 import '../notes/notes_view.dart';
+import '../../domain/repositories/repositories.dart';
+import '../privacy/unlock_panel.dart';
 import '../shared/stores.dart';
 import '../shell/home_shell.dart';
 import 'pickers.dart';
@@ -160,6 +163,19 @@ class _OrganizeViewState extends State<OrganizeView> {
               FolderEditor.edit(f);
             },
           ),
+          for (final (level, icon, label) in [
+            if (f.lock != LockLevel.locked) (LockLevel.locked, Icons.lock_outline_rounded, 'lock_folder'.tr),
+            if (f.lock != LockLevel.hidden) (LockLevel.hidden, Icons.visibility_off_outlined, 'hide_folder'.tr),
+            if (f.lock != LockLevel.open) (LockLevel.open, Icons.lock_open_rounded, 'unlock_folder'.tr),
+          ])
+            SheetAction(
+              icon: icon,
+              label: label,
+              onTap: () {
+                Get.back();
+                _lockFolder(f, level);
+              },
+            ),
           SheetAction(
             icon: Icons.delete_outline_rounded,
             label: 'delete'.tr,
@@ -176,6 +192,20 @@ class _OrganizeViewState extends State<OrganizeView> {
       ),
     ),
   );
+
+  Future<void> _lockFolder(Folder f, LockLevel level) async {
+    final open = level == LockLevel.open;
+    final ok = await Dialogs.confirm(
+      title: open ? 'unlock_folder'.tr : 'lock_folder'.tr,
+      message: (open ? 'unlock_folder_body' : 'lock_folder_body').trWith({'name': f.name}),
+    );
+    if (!ok || !await PrivacyGate.ensure()) return;
+    await sl<NoteRepository>().setFolderLock(f.id, level);
+    Toast.success(
+      open ? 'note_unlocked'.tr : 'folder_locked'.tr,
+      icon: open ? Icons.lock_open_rounded : Icons.lock_rounded,
+    );
+  }
 
   void _tagMenu(Tag g) => Dialogs.sheet<void>(
     Builder(
@@ -275,7 +305,15 @@ class _FolderCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(FolderEditor.icon(folder.icon), color: color, size: 26),
+              Row(
+                children: [
+                  Icon(FolderEditor.icon(folder.icon), color: color, size: 26),
+                  if (folder.lock != LockLevel.open) ...[
+                    const SizedBox(width: Gap.xs),
+                    Icon(Icons.lock_rounded, color: t.inkSoft, size: 16),
+                  ],
+                ],
+              ),
               const Spacer(),
               AutoDirText(folder.name, maxLines: 1, style: context.text.titleMedium),
               const SizedBox(height: 2),

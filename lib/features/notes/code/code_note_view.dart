@@ -21,6 +21,7 @@ import '../../../core/widgets/common.dart';
 import '../../../core/widgets/pickers.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/repositories/repositories.dart';
+import '../../privacy/vault_service.dart';
 import '../note_actions.dart';
 import '../note_export.dart';
 import 'code_languages.dart';
@@ -52,6 +53,7 @@ class CodeNoteController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    VaultService.to.beforeLock.add(save);
     _seen = code.codeLines;
     code.addListener(_onCode);
     title.addListener(_schedule);
@@ -204,6 +206,7 @@ class CodeNoteController extends GetxController {
     } else {
       save();
     }
+    VaultService.to.beforeLock.remove(save);
     _analysis?.cancel();
     _debounce?.cancel();
     code.removeListener(_onCode);
