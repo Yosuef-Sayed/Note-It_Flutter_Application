@@ -5,7 +5,6 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
-import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
 import '../shared/stores.dart';
 
@@ -20,7 +19,7 @@ abstract final class FolderPicker {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.sm),
-            child: Row(children: [Text('move_to_folder'.tr, style: Get.context!.text.titleLarge)]),
+            child: Row(children: [Builder(builder: (context) => Text('move_to_folder'.tr, style: context.text.titleLarge))]),
           ),
           ListTile(
             leading: const Icon(Icons.inbox_outlined),
@@ -30,7 +29,7 @@ abstract final class FolderPicker {
           ),
           for (final f in folders)
             ListTile(
-              leading: Icon(Icons.folder_rounded, color: Color(f.color)),
+              leading: Icon(FolderEditor.icon(f.icon), color: Color(f.color)),
               title: Text(f.name),
               trailing: current == f.id ? const Icon(Icons.check_rounded) : null,
               onTap: () => Get.back(result: f.id),
@@ -50,32 +49,166 @@ abstract final class FolderPicker {
   );
 }
 
+/// Create or edit a folder: name, icon and color in one place.
 abstract final class FolderEditor {
-  static Future<Folder?> create({FolderKind kind = FolderKind.both}) async {
-    final name = await Dialogs.prompt(title: 'new_folder'.tr, hint: 'folder_name'.tr);
-    if (name == null) return null;
+  static const icons = <String, IconData>{
+    'folder': Icons.folder_rounded,
+    'work': Icons.work_rounded,
+    'school': Icons.school_rounded,
+    'home': Icons.home_rounded,
+    'person': Icons.person_rounded,
+    'heart': Icons.favorite_rounded,
+    'health': Icons.monitor_heart_rounded,
+    'shopping': Icons.shopping_bag_rounded,
+    'money': Icons.account_balance_wallet_rounded,
+    'travel': Icons.flight_takeoff_rounded,
+    'idea': Icons.lightbulb_rounded,
+    'code': Icons.code_rounded,
+    'book': Icons.menu_book_rounded,
+    'music': Icons.music_note_rounded,
+    'mosque': Icons.mosque_rounded,
+    'star': Icons.star_rounded,
+  };
+
+  static IconData icon(String key) => icons[key] ?? Icons.folder_rounded;
+
+  static Future<Folder?> create({FolderKind kind = FolderKind.both}) => _edit(kind: kind);
+  static Future<Folder?> edit(Folder f) => _edit(folder: f, kind: f.kind);
+
+  static Future<Folder?> _edit({Folder? folder, required FolderKind kind}) {
     final org = Get.find<OrganizationStore>();
-    final color = AppColors.labelColors[org.folders.length % AppColors.labelColors.length];
-    return org.repo.createFolder(name, color.toARGB32(), kind: kind);
+    final field = RequiredText(TextEditingController(text: folder?.name ?? ''));
+    final color =
+        (folder?.color ?? AppColors.labelColors[org.folders.length % AppColors.labelColors.length].toARGB32()).obs;
+    final icon = (folder?.icon ?? 'folder').obs;
+    return Dialogs.sheet<Folder>(
+      Builder(
+        builder: (context) {
+          Future<void> save() async {
+            if (!field.check()) return;
+            final name = field.controller.text.trim();
+            if (folder != null) {
+              final f = folder.copyWith(name: name, color: color.value, icon: icon.value);
+              await org.repo.saveFolder(f);
+              Get.back(result: f);
+            } else {
+              Get.back(result: await org.repo.createFolder(name, color.value, icon: icon.value, kind: kind));
+            }
+          }
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.xl),
+            child: Obx(
+              () => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(folder == null ? 'new_folder'.tr : 'edit_folder'.tr, style: context.text.titleLarge),
+                  const SizedBox(height: Gap.md),
+                  TextField(
+                    controller: field.controller,
+                    focusNode: field.focus,
+                    autofocus: folder == null,
+                    maxLength: 40,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => save(),
+                    decoration: InputDecoration(
+                      hintText: 'folder_name'.tr,
+                      errorText: field.error.value,
+                      prefixIcon: Icon(FolderEditor.icon(icon.value), color: Color(color.value)),
+                    ),
+                  ),
+                  Text('icon'.tr, style: context.text.labelMedium),
+                  const SizedBox(height: Gap.sm),
+                  Wrap(
+                    spacing: Gap.sm,
+                    runSpacing: Gap.sm,
+                    children: [
+                      for (final e in icons.entries)
+                        _Pick(
+                          selected: icon.value == e.key,
+                          color: Color(color.value),
+                          onTap: () => icon.value = e.key,
+                          child: Icon(e.value, size: 20, color: Color(color.value)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: Gap.lg),
+                  Text('color'.tr, style: context.text.labelMedium),
+                  const SizedBox(height: Gap.sm),
+                  Wrap(
+                    spacing: Gap.sm,
+                    runSpacing: Gap.sm,
+                    children: [
+                      for (final c in AppColors.labelColors)
+                        _Pick(
+                          selected: color.value == c.toARGB32(),
+                          color: c,
+                          onTap: () => color.value = c.toARGB32(),
+                          child: CircleAvatar(radius: 11, backgroundColor: c),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: Gap.xl),
+                  FilledButton(onPressed: save, child: Text('save'.tr)),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+      onDisposed: field.dispose,
+    );
   }
+}
+
+class _Pick extends StatelessWidget {
+  const _Pick({required this.selected, required this.color, required this.onTap, required this.child});
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => InkResponse(
+    onTap: onTap,
+    radius: 26,
+    child: AnimatedContainer(
+      duration: Motion.fast,
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: selected ? color.withValues(alpha: 0.16) : Colors.transparent,
+        borderRadius: BorderRadius.circular(Radii.md),
+        border: Border.all(color: selected ? color : context.tokens.line, width: selected ? 2 : 1),
+      ),
+      child: Center(child: child),
+    ),
+  );
 }
 
 /// Multi-select tag picker with inline creation. Returns null if dismissed.
 abstract final class TagPicker {
   static Future<List<String>?> show({List<String> selected = const []}) {
     final chosen = selected.toSet().obs;
-    final ctrl = TextEditingController();
+    final field = RequiredText(TextEditingController());
+    final ctrl = field.controller;
     return Dialogs.sheet<List<String>>(
       Builder(
         builder: (context) {
           final t = context.tokens;
           final org = Get.find<OrganizationStore>();
           Future<void> add() async {
-            final name = ctrl.text.trim();
-            if (name.isEmpty) return;
+            if (!field.check()) return;
+            final name = ctrl.text;
+            ctrl.clear();
             final tag = await org.repo.ensureTag(name);
             chosen.add(tag.id);
-            ctrl.clear();
+          }
+
+          Future<void> done() async {
+            // A tag typed but not yet added is what the person meant to add.
+            if (ctrl.text.trim().isNotEmpty) await add();
+            Get.back(result: chosen.toList());
           }
 
           return Padding(
@@ -86,14 +219,24 @@ abstract final class TagPicker {
               children: [
                 Text('add_tags'.tr, style: context.text.titleLarge),
                 const SizedBox(height: Gap.md),
-                TextField(
-                  controller: ctrl,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => add(),
-                  decoration: InputDecoration(
-                    hintText: 'new_tag'.tr,
-                    prefixIcon: const Icon(Icons.tag_rounded),
-                    suffixIcon: IconButton(icon: const Icon(Icons.add_rounded), onPressed: add),
+                Obx(
+                  () => TextField(
+                    controller: ctrl,
+                    focusNode: field.focus,
+                    maxLength: 40,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => add(),
+                    decoration: InputDecoration(
+                      hintText: 'new_tag'.tr,
+                      counterText: '',
+                      errorText: field.error.value,
+                      prefixIcon: const Icon(Icons.tag_rounded),
+                      suffixIcon: IconButton(
+                        tooltip: 'add'.tr,
+                        icon: const Icon(Icons.add_rounded),
+                        onPressed: add,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: Gap.lg),
@@ -121,7 +264,7 @@ abstract final class TagPicker {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: () => Get.back(result: chosen.toList()),
+                    onPressed: done,
                     child: Text('done'.tr),
                   ),
                 ),
@@ -130,143 +273,7 @@ abstract final class TagPicker {
           );
         },
       ),
-      onDisposed: ctrl.dispose,
+      onDisposed: field.dispose,
     );
   }
-}
-
-class OrganizeView extends StatelessWidget {
-  const OrganizeView({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final org = Get.find<OrganizationStore>();
-    final t = context.tokens;
-    return Scaffold(
-      appBar: AppBar(title: Text('organize'.tr)),
-      body: Obx(
-        () => ListView(
-          padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
-          children: [
-            SectionHeader(
-              'folders'.tr,
-              count: org.folders.length,
-              trailing: TextButton.icon(
-                onPressed: () => FolderEditor.create(),
-                icon: const Icon(Icons.add_rounded),
-                label: Text('new_folder'.tr),
-              ),
-            ),
-            if (org.folders.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(Gap.lg),
-                child: Text('no_folders'.tr, style: context.text.bodySmall),
-              ),
-            for (final f in org.folders)
-              Padding(
-                padding: const EdgeInsets.only(bottom: Gap.sm),
-                child: MarginCard(
-                  railColor: Color(f.color),
-                  padding: const EdgeInsetsDirectional.fromSTEB(Gap.lg, Gap.xs, Gap.xs, Gap.xs),
-                  child: Row(
-                    children: [
-                      Icon(Icons.folder_rounded, color: Color(f.color)),
-                      const SizedBox(width: Gap.md),
-                      Expanded(child: Text(f.name, style: context.text.bodyLarge)),
-                      _ColorDotMenu(
-                        color: Color(f.color),
-                        onPick: (c) => org.repo.saveFolder(f.copyWith(color: c.toARGB32())),
-                      ),
-                      IconButton(
-                        tooltip: 'rename'.tr,
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () async {
-                          final n = await Dialogs.prompt(title: 'rename'.tr, initial: f.name);
-                          if (n != null) await org.repo.saveFolder(f.copyWith(name: n));
-                        },
-                      ),
-                      IconButton(
-                        tooltip: 'delete'.tr,
-                        icon: Icon(Icons.delete_outline_rounded, color: t.danger),
-                        onPressed: () async {
-                          if (await Dialogs.confirm(
-                            title: 'delete'.tr,
-                            message: 'delete_folder_confirm'.tr,
-                            destructive: true,
-                          )) {
-                            await org.repo.deleteFolder(f.id);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            const SizedBox(height: Gap.lg),
-            SectionHeader(
-              'tags'.tr,
-              count: org.tags.length,
-              trailing: TextButton.icon(
-                onPressed: () async {
-                  final n = await Dialogs.prompt(title: 'new_tag'.tr, hint: 'tag_name'.tr, maxLength: 40);
-                  if (n != null) await org.repo.ensureTag(n);
-                },
-                icon: const Icon(Icons.add_rounded),
-                label: Text('new_tag'.tr),
-              ),
-            ),
-            if (org.tags.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(Gap.lg),
-                child: Text('no_tags'.tr, style: context.text.bodySmall),
-              ),
-            Wrap(
-              spacing: Gap.sm,
-              runSpacing: Gap.sm,
-              children: [
-                for (final tag in org.tags)
-                  InputChip(
-                    avatar: CircleAvatar(backgroundColor: Color(tag.color), radius: 6),
-                    label: Text('#${tag.name}'),
-                    onPressed: () async {
-                      final n = await Dialogs.prompt(title: 'rename'.tr, initial: tag.name, maxLength: 40);
-                      if (n != null) await org.repo.renameTag(tag.id, n, tag.color);
-                    },
-                    onDeleted: () async {
-                      if (await Dialogs.confirm(
-                        title: 'delete'.tr,
-                        message: 'delete_tag_confirm'.tr,
-                        destructive: true,
-                      )) {
-                        await org.repo.deleteTag(tag.id);
-                      }
-                    },
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ColorDotMenu extends StatelessWidget {
-  const _ColorDotMenu({required this.color, required this.onPick});
-  final Color color;
-  final ValueChanged<Color> onPick;
-
-  @override
-  Widget build(BuildContext context) => PopupMenuButton<Color>(
-    tooltip: 'color'.tr,
-    onSelected: onPick,
-    icon: CircleAvatar(radius: 9, backgroundColor: color),
-    itemBuilder: (_) => [
-      for (final c in AppColors.labelColors)
-        PopupMenuItem(
-          value: c,
-          child: Row(children: [CircleAvatar(radius: 10, backgroundColor: c)]),
-        ),
-    ],
-  );
 }

@@ -92,6 +92,36 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// A text field that must not be empty. Submit buttons stay enabled; calling
+/// [check] on submit shows a clear message under the field instead of
+/// silently doing nothing, and the message clears as soon as they type.
+class RequiredText {
+  RequiredText(this.controller, {this.message = 'field_required'}) {
+    controller.addListener(_clear);
+  }
+  final TextEditingController controller;
+  final String message;
+  final error = RxnString();
+  final focus = FocusNode();
+
+  void _clear() {
+    if (error.value != null && controller.text.trim().isNotEmpty) error.value = null;
+  }
+
+  bool check() {
+    if (controller.text.trim().isNotEmpty) return true;
+    error.value = message.tr;
+    focus.requestFocus();
+    Haptics.medium();
+    return false;
+  }
+
+  void dispose() {
+    controller.dispose();
+    focus.dispose();
+  }
+}
+
 abstract final class Dialogs {
   static Future<bool> confirm({
     required String title,
@@ -122,33 +152,49 @@ abstract final class Dialogs {
     return r ?? false;
   }
 
-  static Future<String?> prompt({required String title, String initial = '', String? hint, int maxLength = 80}) async {
-    final ctx = Get.context!;
-    final ctrl = TextEditingController(text: initial);
+  /// Asks for one line of text. Returns null when cancelled; an empty value
+  /// is refused with an inline message.
+  static Future<String?> prompt({
+    required String title,
+    String initial = '',
+    String? hint,
+    int maxLength = 80,
+    TextInputType? keyboard,
+  }) async {
+    final field = RequiredText(TextEditingController(text: initial));
     final r = await showDialog<String>(
-      context: ctx,
-      builder: (c) => OnDispose(
-        // The dialog keeps using the controller during its exit animation,
-        // so it is released only when the dialog is actually removed.
-        onDispose: ctrl.dispose,
-        child: AlertDialog(
-          title: Text(title),
-          content: TextField(
-            controller: ctrl,
-            autofocus: true,
-            maxLength: maxLength,
-            decoration: InputDecoration(hintText: hint),
-            onSubmitted: (v) => Navigator.pop(c, v),
+      context: Get.context!,
+      builder: (c) {
+        void submit() {
+          if (field.check()) Navigator.pop(c, field.controller.text.trim());
+        }
+
+        return OnDispose(
+          // The dialog keeps using the controller during its exit animation,
+          // so it is released only when the dialog is actually removed.
+          onDispose: field.dispose,
+          child: AlertDialog(
+            title: Text(title),
+            content: Obx(
+              () => TextField(
+                controller: field.controller,
+                focusNode: field.focus,
+                autofocus: true,
+                maxLength: maxLength,
+                keyboardType: keyboard,
+                decoration: InputDecoration(hintText: hint, errorText: field.error.value),
+                onSubmitted: (_) => submit(),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c), child: Text('cancel'.tr)),
+              FilledButton(onPressed: submit, child: Text('save'.tr)),
+            ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: Text('cancel'.tr)),
-            FilledButton(onPressed: () => Navigator.pop(c, ctrl.text), child: Text('save'.tr)),
-          ],
-        ),
-      ),
+        );
+      },
     );
-    final v = r?.trim();
-    return (v == null || v.isEmpty) ? null : v;
+    return r;
   }
 
   /// [onDisposed] runs when the sheet is removed (after its exit animation) —
@@ -204,10 +250,10 @@ enum ToastKind { info, success, undo, error }
 /// "Undo" toasts stay on screen forever.
 abstract final class Toast {
   static Duration durationFor(ToastKind k) => switch (k) {
-    ToastKind.success => const Duration(milliseconds: 2500),
-    ToastKind.info => const Duration(seconds: 3),
+    ToastKind.success => const Duration(milliseconds: 1900),
+    ToastKind.info => const Duration(milliseconds: 2300),
     ToastKind.undo => const Duration(seconds: 5),
-    ToastKind.error => const Duration(seconds: 6),
+    ToastKind.error => const Duration(milliseconds: 4500),
   };
 
   /// Extra bottom space so toasts clear the floating dock and capture button

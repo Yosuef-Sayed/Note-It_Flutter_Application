@@ -9,10 +9,13 @@ import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/formatted_text.dart';
+import '../../core/widgets/common.dart';
+import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../data/repositories/flashcard_repository.dart';
 import '../../domain/entities/flashcards.dart';
 import '../attachments/attachment_strip.dart';
+import 'deck_view.dart';
 import '../../domain/entities/entities.dart' show AttachmentOwner;
 
 class StudyArgs {
@@ -39,6 +42,7 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
   late final _flip = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
   List<Flashcard>? _queue;
   int _i = 0;
+  bool _hasCards = true;
   bool _shown = false;
   int _right = 0;
   int _wrong = 0;
@@ -51,7 +55,11 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
   }
 
   Future<void> _load() async {
-    final q = args.practice ? await repo.practiceQueue(args.deckId!, args.order) : await repo.reviewQueue(deckId: args.deckId);
+    final q = args.practice
+        ? await repo.practiceQueue(args.deckId!, args.order)
+        : await repo.reviewQueue(deckId: args.deckId);
+    _hasCards = q.isNotEmpty || await repo.countCards(deckId: args.deckId) > 0;
+    if (!mounted) return;
     setState(() => _queue = q);
     _watch.start();
   }
@@ -123,6 +131,25 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
   Widget _summary(BuildContext context) {
     final t = context.tokens;
     final total = _right + _wrong;
+    if (!_hasCards) {
+      return Center(
+        child: EmptyState(
+          illustration: Illustration.notes,
+          title: 'deck_empty_title'.tr,
+          body: 'deck_empty_body'.tr,
+          action: args.deckId == null
+              ? FilledButton(onPressed: Get.back, child: Text('close'.tr))
+              : FilledButton.icon(
+                  onPressed: () {
+                    Get.back();
+                    CardEditor.show(deckId: args.deckId!);
+                  },
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text('new_card'.tr),
+                ),
+        ),
+      );
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(Gap.xxl),

@@ -104,6 +104,15 @@ class NoteItTokens extends ThemeExtension<NoteItTokens> {
   }
 }
 
+/// Readable text/icon color on any filled surface: white on deep colors,
+/// near-black ink on light ones (WCAG contrast decides, not the theme).
+Color onColor(Color bg) {
+  final l = bg.computeLuminance();
+  final white = 1.05 / (l + 0.05), dark = (l + 0.05) / (AppColors.night.computeLuminance() + 0.05);
+  // White reads better on saturated mid-tones, so prefer it from 3:1 up.
+  return white >= 3 || white >= dark ? Colors.white : AppColors.night;
+}
+
 extension NoteItThemeX on BuildContext {
   NoteItTokens get tokens => Theme.of(this).extension<NoteItTokens>()!;
   TextTheme get text => Theme.of(this).textTheme;

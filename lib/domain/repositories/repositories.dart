@@ -138,6 +138,10 @@ abstract interface class OrganizationRepository {
   Future<Tag> ensureTag(String name);
   Future<void> renameTag(String id, String name, int color);
   Future<void> deleteTag(String id);
+
+  /// Live usage counts for the Folders & Tags page, keyed by id.
+  Stream<Map<String, ({int notes, int tasks})>> watchFolderUsage();
+  Stream<Map<String, ({int notes, int tasks})>> watchTagUsage();
 }
 
 abstract interface class AttachmentRepository {

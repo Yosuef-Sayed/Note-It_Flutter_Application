@@ -9,11 +9,13 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../data/repositories/flashcard_repository.dart';
 import '../../domain/entities/flashcards.dart';
 import '../../routes/app_routes.dart';
+import 'deck_view.dart';
 import 'study_view.dart';
 
 /// Flashcards home: today's review, learning stats and decks.
@@ -64,6 +66,7 @@ class _FlashcardsViewState extends State<FlashcardsView> {
                           (d) => d.deck.name.toLowerCase().contains(q) || d.deck.description.toLowerCase().contains(q),
                         )
                         .toList();
+              final cards = all.fold(0, (a, d) => a + d.total);
               final due = all.fold(0, (a, d) => a + d.dueCount);
               final fresh = all.fold(0, (a, d) => a + math.min(d.newCount, d.deck.newPerDay));
               return CustomScrollView(
@@ -88,7 +91,7 @@ class _FlashcardsViewState extends State<FlashcardsView> {
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 0),
                       sliver: SliverToBoxAdapter(
-                        child: _TodayCard(due: due, fresh: fresh, repo: repo),
+                        child: _TodayCard(due: due, fresh: fresh, cards: cards, decks: all.length, repo: repo),
                       ),
                     ),
                   if (all.isNotEmpty || _query.isNotEmpty)
@@ -115,23 +118,16 @@ class _FlashcardsViewState extends State<FlashcardsView> {
                   else
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.xl, 120),
-                      sliver: SliverReorderableList(
-                        itemCount: decks.length,
-                        onReorder: (a, b) {
-                          if (q.isNotEmpty) return;
-                          if (b > a) b--;
-                          final ids = decks.map((d) => d.deck.id).toList();
-                          ids.insert(b, ids.removeAt(a));
-                          repo.reorderDecks(ids);
-                        },
-                        itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
-                          key: ValueKey(decks[i].deck.id),
-                          index: i,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: Gap.md),
-                            child: DeckCard(summary: decks[i]),
-                          ),
-                        ),
+                      sliver: SliverDragReorder<DeckSummary>(
+                        items: decks,
+                        idOf: (d) => d.deck.id,
+                        spacing: Gap.md,
+                        itemBuilder: (_, d) => DeckCard(summary: d),
+                        onMenu: (d) => DeckActions.sheet(d.deck),
+                        onMove: q.isEmpty
+                            ? (d, above, below) =>
+                                  repo.moveDeck(d.deck.id, above: above?.deck.id, below: below?.deck.id)
+                            : null,
                       ),
                     ),
                 ],
@@ -145,9 +141,19 @@ class _FlashcardsViewState extends State<FlashcardsView> {
 }
 
 class _TodayCard extends StatelessWidget {
-  const _TodayCard({required this.due, required this.fresh, required this.repo});
+  const _TodayCard({
+    required this.due,
+    required this.fresh,
+    required this.cards,
+    required this.decks,
+    required this.repo,
+  });
   final int due;
   final int fresh;
+
+  /// Totals, to tell "nothing to study yet" from "all caught up".
+  final int cards;
+  final int decks;
   final FlashcardRepository repo;
 
   @override
@@ -174,7 +180,9 @@ class _TodayCard extends StatelessWidget {
           Text('daily_review'.tr, style: context.text.labelLarge?.copyWith(color: Colors.white70)),
           const SizedBox(height: Gap.xs),
           Text(
-            total == 0 ? 'review_all_done'.tr : 'cards_to_review'.trCount(total),
+            total > 0
+                ? 'cards_to_review'.trCount(total)
+                : (cards == 0 ? (decks == 0 ? 'decks_empty_title'.tr : 'review_no_cards'.tr) : 'review_all_done'.tr),
             style: context.text.headlineMedium?.copyWith(color: Colors.white),
           ),
           const SizedBox(height: Gap.sm),
@@ -191,7 +199,14 @@ class _TodayCard extends StatelessWidget {
           ),
           const SizedBox(height: Gap.lg),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: t.accent),
+            // The panel is always deep-toned, so its button is always white with
+            // ink text; the light accent on white was unreadable in dark mode.
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: onColor(Colors.white),
+              disabledBackgroundColor: Colors.white24,
+              disabledForegroundColor: Colors.white70,
+            ),
             onPressed: total == 0 ? null : () => Get.toNamed(Routes.study, arguments: const StudyArgs.review()),
             icon: const Icon(Icons.play_arrow_rounded),
             label: Text('start_review'.tr),
@@ -264,7 +279,7 @@ class DeckCard extends StatelessWidget {
               style: IconButton.styleFrom(backgroundColor: color),
               tooltip: 'study'.tr,
               onPressed: () => Get.toNamed(Routes.study, arguments: StudyArgs.review(deckId: d.id)),
-              icon: const Icon(Icons.play_arrow_rounded, color: Colors.white),
+              icon: Icon(Icons.play_arrow_rounded, color: onColor(color)),
             ),
         ],
       ),

@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../core/widgets/pickers.dart';
@@ -18,6 +19,7 @@ import '../../routes/app_routes.dart';
 import '../recurring_tasks/routines_view.dart';
 import '../shared/stores.dart';
 import '../shell/home_shell.dart';
+import 'task_actions.dart';
 import 'widgets/task_pickers.dart';
 import 'widgets/task_tile.dart';
 
@@ -162,9 +164,13 @@ class TasksView extends StatelessWidget {
                           ),
                           SliverPadding(
                             padding: const EdgeInsets.symmetric(horizontal: Gap.md),
-                            sliver: SliverList.builder(
-                              itemCount: s.$2.length,
-                              itemBuilder: (_, i) => TaskTile(task: s.$2[i]),
+                            sliver: SliverDragReorder<TaskItem>(
+                              key: ValueKey(s.$1),
+                              items: s.$2,
+                              idOf: (x) => x.id,
+                              itemBuilder: (_, x) => TaskTile(task: x),
+                              onMenu: TaskActions.sheet,
+                              onMove: c.filter.value == TaskFilter.done ? null : TaskActions.reorder,
                             ),
                           ),
                         ],
@@ -207,7 +213,8 @@ class TasksView extends StatelessWidget {
 /// Bottom-sheet quick add with live natural-language date detection.
 abstract final class QuickAddTask {
   static Future<void> show({bool routine = false, String? folderId, LocalDate? date, int? minute}) {
-    final title = TextEditingController();
+    final field = RequiredText(TextEditingController());
+    final title = field.controller;
     // `date`/`minute` come from context (e.g. the calendar day). A date or
     // time typed in the title overrides them; one picked with a chip wins.
     final due = Rxn<LocalDate>();
@@ -232,8 +239,8 @@ abstract final class QuickAddTask {
     });
 
     Future<void> save({bool openDetails = false}) async {
+      if (!field.check()) return;
       final raw = title.text.trim();
-      if (raw.isEmpty) return;
       final w = DateResolver.resolve(raw, LocalDate.today());
       final clean = due.value == null && !w.isEmpty ? DateResolver.stripFrom(raw, w) : raw;
       final d = due.value ?? w.date ?? date;
@@ -265,12 +272,14 @@ abstract final class QuickAddTask {
                 children: [
                   TextField(
                     controller: title,
+                    focusNode: field.focus,
                     autofocus: true,
                     style: context.text.titleLarge,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => save(),
                     decoration: InputDecoration(
                       hintText: routine ? 'new_routine'.tr : 'task_title_hint'.tr,
+                      errorText: field.error.value,
                       filled: false,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
@@ -345,7 +354,7 @@ abstract final class QuickAddTask {
           );
         },
       ),
-      onDisposed: title.dispose,
+      onDisposed: field.dispose,
     );
   }
 }

@@ -15,7 +15,7 @@ import '../features/notes/note_router.dart';
 import '../features/notes/trash_archive_view.dart';
 import '../features/notifications/reminders_view.dart';
 import '../features/onboarding/onboarding_view.dart';
-import '../features/organization/pickers.dart';
+import '../features/organization/organize_view.dart';
 import '../features/purchases/media_sync_view.dart';
 import '../features/recurring_tasks/routines_view.dart';
 import '../features/search/search_view.dart';

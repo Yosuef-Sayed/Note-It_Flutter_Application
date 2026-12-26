@@ -139,6 +139,31 @@ class OrganizationRepositoryImpl implements OrganizationRepository {
   }
 
   /// Finds a tag by normalized name or creates it (used by the AI organizer).
+  static const _liveNote = 'n.deleted_at IS NULL AND n.trashed_at IS NULL';
+  static const _liveTask = 't.deleted_at IS NULL AND t.trashed_at IS NULL AND t.is_done = 0 AND t.parent_id IS NULL';
+
+  Stream<Map<String, ({int notes, int tasks})>> _usage(String sql, ResultSetImplementation<dynamic, dynamic> table) =>
+      _db
+          .customSelect(sql, readsFrom: {table, _db.notes, _db.tasks})
+          .watch()
+          .map((rows) => {for (final r in rows) r.read<String>('id'): (notes: r.read<int>('n'), tasks: r.read<int>('t'))});
+
+  @override
+  Stream<Map<String, ({int notes, int tasks})>> watchFolderUsage() => _usage(
+    'SELECT f.id, (SELECT COUNT(*) FROM notes n WHERE n.folder_id = f.id AND $_liveNote) AS n, '
+    '(SELECT COUNT(*) FROM tasks t WHERE t.folder_id = f.id AND $_liveTask) AS t '
+    'FROM folders f WHERE f.deleted_at IS NULL',
+    _db.folders,
+  );
+
+  @override
+  Stream<Map<String, ({int notes, int tasks})>> watchTagUsage() => _usage(
+    "SELECT g.id, (SELECT COUNT(*) FROM notes n WHERE n.tag_ids LIKE '%\"' || g.id || '\"%' AND $_liveNote) AS n, "
+    "(SELECT COUNT(*) FROM tasks t WHERE t.tag_ids LIKE '%\"' || g.id || '\"%' AND $_liveTask) AS t "
+    'FROM tags g WHERE g.deleted_at IS NULL',
+    _db.tags,
+  );
+
   @override
   Future<void> moveFolder(String id, {String? above, String? below}) =>
       _move('folders', SyncEntity.folders, id, above, below, 'sort_order ASC, created_at ASC', _db.folders);

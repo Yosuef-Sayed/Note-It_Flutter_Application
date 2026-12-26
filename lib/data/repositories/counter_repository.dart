@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../database/app_database.dart';
 import 'change_tracker.dart';
+import 'row_order.dart';
 
 @immutable
 class Counter {
@@ -214,16 +215,19 @@ class CounterRepository {
     await add(id, -c.count);
   }
 
-  Future<void> reorder(List<String> ids) async {
-    await _db.transaction(() async {
-      for (var i = 0; i < ids.length; i++) {
-        await (_db.update(_db.counters)..where((c) => c.id.equals(ids[i]))).write(
-          CountersCompanion(sortOrder: Value(i), updatedAt: Value(DateTime.now().toUtc())),
-        );
-      }
-    });
-    for (final id in ids) {
-      await _tracker.track(entity, id);
+  Future<void> moveBetween(String id, {String? above, String? below}) async {
+    final touched = await moveRowBetween(
+      _db,
+      table: _db.counters.actualTableName,
+      id: id,
+      above: above,
+      below: below,
+      listOrder: 'sort_order ASC, created_at ASC',
+      listFilter: 'deleted_at IS NULL',
+      updates: {_db.counters},
+    );
+    for (final x in touched) {
+      await _tracker.track(entity, x);
     }
   }
 

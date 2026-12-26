@@ -9,6 +9,7 @@ import '../../domain/entities/flashcards.dart';
 import '../database/app_database.dart';
 import 'change_tracker.dart';
 import 'mappers.dart';
+import 'row_order.dart';
 
 enum StudyOrder { scheduled, sequential, random }
 
@@ -155,17 +156,54 @@ class FlashcardRepository {
     await _tracker.track(entityDecks, d.id);
   }
 
-  Future<void> reorderDecks(List<String> ids) async {
-    await _db.transaction(() async {
-      for (var i = 0; i < ids.length; i++) {
-        await (_db.update(
-          _db.decks,
-        )..where((d) => d.id.equals(ids[i]))).write(DecksCompanion(sortOrder: Value(i), updatedAt: Value(_utc)));
-      }
-    });
-    for (final id in ids) {
-      await _tracker.track(entityDecks, id);
+  Future<void> moveDeck(String id, {String? above, String? below}) =>
+      _move(_db.decks, entityDecks, id, above, below, 'deleted_at IS NULL', 'sort_order ASC, created_at ASC');
+
+  Future<void> moveCard(String id, {String? above, String? below}) async {
+    final deck = await (_db.select(_db.cards)..where((c) => c.id.equals(id))).map((c) => c.deckId).getSingleOrNull();
+    if (deck == null || !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(deck)) return;
+    await _move(
+      _db.cards,
+      entityCards,
+      id,
+      above,
+      below,
+      "deleted_at IS NULL AND deck_id = '$deck'",
+      'sort_order ASC, created_at ASC',
+    );
+  }
+
+  Future<void> _move(
+    TableInfo<Table, dynamic> table,
+    String entity,
+    String id,
+    String? above,
+    String? below,
+    String filter,
+    String order,
+  ) async {
+    final touched = await moveRowBetween(
+      _db,
+      table: table.actualTableName,
+      id: id,
+      above: above,
+      below: below,
+      listOrder: order,
+      listFilter: filter,
+      updates: {table},
+    );
+    for (final x in touched) {
+      await _tracker.track(entity, x);
     }
+  }
+
+  Future<int> countCards({String? deckId}) async {
+    final n = _db.cards.id.count();
+    final q = _db.selectOnly(_db.cards)
+      ..addColumns([n])
+      ..where(_db.cards.deletedAt.isNull());
+    if (deckId != null) q.where(_db.cards.deckId.equals(deckId));
+    return (await q.getSingle()).read(n) ?? 0;
   }
 
   Future<Deck> duplicateDeck(String id) async {
@@ -277,19 +315,6 @@ class FlashcardRepository {
 
   Future<void> duplicateCard(Flashcard c) =>
       createCard(deckId: c.deckId, front: c.front, back: c.back, tagIds: c.tagIds);
-
-  Future<void> reorderCards(List<String> ids) async {
-    await _db.transaction(() async {
-      for (var i = 0; i < ids.length; i++) {
-        await (_db.update(
-          _db.cards,
-        )..where((c) => c.id.equals(ids[i]))).write(CardsCompanion(sortOrder: Value(i), updatedAt: Value(_utc)));
-      }
-    });
-    for (final id in ids) {
-      await _tracker.track(entityCards, id);
-    }
-  }
 
   Future<void> deleteCard(String id) async {
     await _db.removeSearch(id);

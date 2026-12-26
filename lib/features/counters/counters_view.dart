@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../data/repositories/counter_repository.dart';
@@ -86,27 +87,20 @@ class CountersView extends StatelessWidget {
                 ),
               );
             }
-            return ReorderableListView.builder(
-              padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 120),
-              itemCount: list.length,
-              buildDefaultDragHandles: false,
-              proxyDecorator: (child, _, anim) =>
-                  ScaleTransition(scale: Tween(begin: 1.0, end: 1.03).animate(anim), child: child),
-              onReorder: (a, b) {
-                if (b > a) b--;
-                final ids = list.map((c) => c.id).toList();
-                ids.insert(b, ids.removeAt(a));
-                Haptics.light();
-                repo.reorder(ids);
-              },
-              itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
-                key: ValueKey(list[i].id),
-                index: i,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: Gap.md),
-                  child: _CounterCard(counter: list[i]),
+            return CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 120),
+                  sliver: SliverDragReorder<Counter>(
+                    items: list,
+                    idOf: (c) => c.id,
+                    spacing: Gap.md,
+                    itemBuilder: (_, c) => _CounterCard(counter: c),
+                    onMenu: CounterActions.sheet,
+                    onMove: (c, above, below) => repo.moveBetween(c.id, above: above?.id, below: below?.id),
+                  ),
                 ),
-              ),
+              ],
             );
           },
         ),
@@ -122,6 +116,57 @@ Future<void> _bump(Counter c, int delta) async {
     Toast.success('counter_target_reached'.trWith({'name': c.name}));
   } else {
     delta > 0 ? Haptics.tick() : Haptics.light();
+  }
+}
+
+/// Counter options, shared by its screen's menu and long-press in the list.
+abstract final class CounterActions {
+  static const items = <(String, IconData, String, bool)>[
+    ('edit', Icons.edit_outlined, 'edit', false),
+    ('reset', Icons.restart_alt_rounded, 'reset', false),
+    ('delete', Icons.delete_outline_rounded, 'delete', true),
+  ];
+
+  static Future<void> sheet(Counter c) => Dialogs.sheet(
+    Builder(
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: Icon(counterIcon(c.icon), color: Color(c.color)),
+            title: AutoDirText(c.name, maxLines: 1, style: context.text.titleLarge),
+          ),
+          for (final (id, icon, label, danger) in items)
+            SheetAction(
+              icon: icon,
+              label: label.tr,
+              danger: danger,
+              onTap: () {
+                Get.back();
+                run(id, c);
+              },
+            ),
+          const SizedBox(height: Gap.md),
+        ],
+      ),
+    ),
+  );
+
+  static Future<void> run(String action, Counter c, {bool onDetail = false}) async {
+    final repo = sl<CounterRepository>();
+    switch (action) {
+      case 'edit':
+        await CounterEditor.show(counter: c);
+      case 'reset':
+        // No confirmation: the reset can be undone right away.
+        await repo.reset(c.id);
+        Haptics.medium();
+        Toast.show('counter_reset_done'.tr, actionLabel: 'undo'.tr, onAction: () => repo.undo(c.id));
+      case 'delete':
+        if (!await Dialogs.confirm(title: 'delete'.tr, message: 'counter_delete_confirm'.tr, destructive: true)) return;
+        await repo.delete(c.id);
+        if (onDetail) Get.back();
+    }
   }
 }
 
@@ -175,7 +220,7 @@ class _CounterCard extends StatelessWidget {
               width: 52,
               height: 52,
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
+              child: Icon(Icons.add_rounded, color: onColor(color), size: 28),
             ),
           ),
         ],
@@ -223,33 +268,13 @@ class _CounterFocusViewState extends State<CounterFocusView> with SingleTickerPr
                 icon: const Icon(Icons.undo_rounded),
               ),
               PopupMenuButton<String>(
-                onSelected: (v) async {
-                  switch (v) {
-                    case 'edit':
-                      await CounterEditor.show(counter: c);
-                    case 'reset':
-                      if (await Dialogs.confirm(title: 'reset'.tr, message: 'counter_reset_confirm'.tr)) {
-                        await repo.reset(c.id);
-                        Toast.show('counter_reset_done'.tr, actionLabel: 'undo'.tr, onAction: () => repo.undo(c.id));
-                      }
-                    case 'delete':
-                      if (await Dialogs.confirm(
-                        title: 'delete'.tr,
-                        message: 'counter_delete_confirm'.tr,
-                        destructive: true,
-                      )) {
-                        await repo.delete(c.id);
-                        Get.back();
-                      }
-                  }
-                },
+                onSelected: (v) => CounterActions.run(v, c, onDetail: true),
                 itemBuilder: (_) => [
-                  PopupMenuItem(value: 'edit', child: Text('edit'.tr)),
-                  PopupMenuItem(value: 'reset', child: Text('reset'.tr)),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Text('delete'.tr, style: TextStyle(color: t.danger)),
-                  ),
+                  for (final (id, icon, label, danger) in CounterActions.items)
+                    PopupMenuItem(
+                      value: id,
+                      child: ListTile(leading: Icon(icon, color: danger ? t.danger : null), title: Text(label.tr)),
+                    ),
                 ],
               ),
             ],
@@ -370,12 +395,12 @@ class _CounterFocusViewState extends State<CounterFocusView> with SingleTickerPr
                                 Icon(
                                   c.isComplete ? Icons.check_rounded : counterIcon(c.icon),
                                   size: 64,
-                                  color: Colors.white,
+                                  color: onColor(color),
                                 ),
                                 const SizedBox(height: Gap.sm),
                                 Text(
                                   c.step == 1 ? 'tap_to_count'.tr : '+${c.step}',
-                                  style: context.text.titleLarge?.copyWith(color: Colors.white),
+                                  style: context.text.titleLarge?.copyWith(color: onColor(color)),
                                 ),
                               ],
                             ),
@@ -399,11 +424,9 @@ class _CounterFocusViewState extends State<CounterFocusView> with SingleTickerPr
                       const SizedBox(width: Gap.md),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: () async {
-                            if (await repo.undo(c.id)) Haptics.light();
-                          },
-                          icon: const Icon(Icons.undo_rounded),
-                          label: Text('undo'.tr),
+                          onPressed: c.count == 0 ? null : () => CounterActions.run('reset', c),
+                          icon: const Icon(Icons.restart_alt_rounded),
+                          label: Text('reset'.tr),
                         ),
                       ),
                     ],
@@ -421,7 +444,8 @@ class _CounterFocusViewState extends State<CounterFocusView> with SingleTickerPr
 abstract final class CounterEditor {
   static Future<void> show({Counter? counter}) async {
     final repo = sl<CounterRepository>();
-    final name = TextEditingController(text: counter?.name ?? '');
+    final field = RequiredText(TextEditingController(text: counter?.name ?? ''));
+    final name = field.controller;
     final desc = TextEditingController(text: counter?.description ?? '');
     final target = TextEditingController(text: counter?.target?.toString() ?? '');
     final step = TextEditingController(text: '${counter?.step ?? 1}');
@@ -438,10 +462,13 @@ abstract final class CounterEditor {
             children: [
               Text(counter == null ? 'new_counter'.tr : 'edit_counter'.tr, style: context.text.titleLarge),
               const SizedBox(height: Gap.md),
-              TextField(
-                controller: name,
-                maxLength: 80,
-                decoration: InputDecoration(labelText: 'counter_name'.tr),
+              Obx(
+                () => TextField(
+                  controller: name,
+                  focusNode: field.focus,
+                  maxLength: 80,
+                  decoration: InputDecoration(labelText: 'counter_name'.tr, errorText: field.error.value),
+                ),
               ),
               TextField(
                 controller: desc,
@@ -511,7 +538,7 @@ abstract final class CounterEditor {
               const SizedBox(height: Gap.xl),
               FilledButton(
                 onPressed: () async {
-                  if (name.text.trim().isEmpty) return;
+                  if (!field.check()) return;
                   final tgt = int.tryParse(target.text.trim());
                   final st = (int.tryParse(step.text.trim()) ?? 1).clamp(1, 10000);
                   if (counter == null) {
@@ -545,7 +572,8 @@ abstract final class CounterEditor {
         ),
       ),
       onDisposed: () {
-        for (final c in [name, desc, target, step]) {
+        field.dispose();
+        for (final c in [desc, target, step]) {
           c.dispose();
         }
       },

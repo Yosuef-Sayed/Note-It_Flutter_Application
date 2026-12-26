@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -7,7 +9,9 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/formatted_text.dart';
+import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../data/repositories/flashcard_repository.dart';
 import '../../domain/entities/entities.dart' show AttachmentOwner;
@@ -50,38 +54,13 @@ class _DeckViewState extends State<DeckView> {
             title: AutoDirText(deck.name, maxLines: 1),
             actions: [
               PopupMenuButton<String>(
-                onSelected: (v) => _menu(v, deck),
+                onSelected: (v) => DeckActions.run(v, deck, onDeck: true),
                 itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'rename',
-                    child: ListTile(leading: const Icon(Icons.edit_outlined), title: Text('rename'.tr)),
-                  ),
-                  PopupMenuItem(
-                    value: 'color',
-                    child: ListTile(leading: const Icon(Icons.palette_outlined), title: Text('color'.tr)),
-                  ),
-                  PopupMenuItem(
-                    value: 'limit',
-                    child: ListTile(leading: const Icon(Icons.tune_rounded), title: Text('new_per_day'.tr)),
-                  ),
-                  PopupMenuItem(
-                    value: 'dup',
-                    child: ListTile(leading: const Icon(Icons.copy_all_rounded), title: Text('duplicate'.tr)),
-                  ),
-                  PopupMenuItem(
-                    value: 'archive',
-                    child: ListTile(
-                      leading: Icon(deck.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined),
-                      title: Text(deck.isArchived ? 'unarchive'.tr : 'archive'.tr),
+                  for (final (id, icon, label, danger) in DeckActions._items(deck))
+                    PopupMenuItem(
+                      value: id,
+                      child: ListTile(leading: Icon(icon, color: danger ? t.danger : null), title: Text(label)),
                     ),
-                  ),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: ListTile(
-                      leading: Icon(Icons.delete_outline_rounded, color: t.danger),
-                      title: Text('delete'.tr),
-                    ),
-                  ),
                 ],
               ),
             ],
@@ -89,7 +68,7 @@ class _DeckViewState extends State<DeckView> {
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => CardEditor.show(deckId: deck.id),
             backgroundColor: color,
-            foregroundColor: Colors.white,
+            foregroundColor: onColor(color),
             icon: const Icon(Icons.add_rounded),
             label: Text('new_card'.tr),
           ),
@@ -113,7 +92,7 @@ class _DeckViewState extends State<DeckView> {
                         runSpacing: Gap.sm,
                         children: [
                           FilledButton.icon(
-                            style: FilledButton.styleFrom(backgroundColor: color),
+                            style: FilledButton.styleFrom(backgroundColor: color, foregroundColor: onColor(color)),
                             onPressed: () => Get.toNamed(Routes.study, arguments: StudyArgs.review(deckId: id)),
                             icon: const Icon(Icons.play_arrow_rounded),
                             label: Text('review'.tr),
@@ -141,23 +120,24 @@ class _DeckViewState extends State<DeckView> {
                   ),
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, 120),
-                    sliver: SliverReorderableList(
-                      itemCount: cards.length,
-                      onReorder: (a, b) {
-                        if (_query.isNotEmpty) return;
-                        if (b > a) b--;
-                        final ids = cards.map((c) => c.id).toList();
-                        ids.insert(b, ids.removeAt(a));
-                        repo.reorderCards(ids);
-                      },
-                      itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
-                        key: ValueKey(cards[i].id),
-                        index: i,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: Gap.sm),
-                          child: _CardRow(card: cards[i]),
-                        ),
-                      ),
+                    sliver: cards.isEmpty
+                        ? SliverToBoxAdapter(
+                            child: EmptyState(
+                              compact: true,
+                              illustration: Illustration.notes,
+                              title: _query.isEmpty ? 'deck_empty_title'.tr : 'search_empty'.tr,
+                              body: _query.isEmpty ? 'deck_empty_body'.tr : '',
+                            ),
+                          )
+                        : SliverDragReorder<Flashcard>(
+                      items: cards,
+                      idOf: (c) => c.id,
+                      spacing: Gap.sm,
+                      itemBuilder: (_, c) => _CardRow(card: c),
+                      onMenu: (c) => CardEditor.show(deckId: c.deckId, card: c),
+                      onMove: _query.isEmpty
+                          ? (c, above, below) => repo.moveCard(c.id, above: above?.id, below: below?.id)
+                          : null,
                     ),
                   ),
                 ],
@@ -203,8 +183,61 @@ class _DeckViewState extends State<DeckView> {
     );
     if (order != null) await Get.toNamed(Routes.study, arguments: order);
   }
+}
 
-  Future<void> _menu(String v, Deck d) async {
+/// Deck options, shared by the deck screen's menu and long-press on a deck.
+abstract final class DeckActions {
+  static List<(String, IconData, String, bool)> _items(Deck d) => [
+    ('rename', Icons.edit_outlined, 'rename'.tr, false),
+    ('color', Icons.palette_outlined, 'color'.tr, false),
+    ('limit', Icons.tune_rounded, 'new_per_day'.tr, false),
+    ('dup', Icons.copy_all_rounded, 'duplicate'.tr, false),
+    (
+      'archive',
+      d.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
+      d.isArchived ? 'unarchive'.tr : 'archive'.tr,
+      false,
+    ),
+    ('delete', Icons.delete_outline_rounded, 'delete'.tr, true),
+  ];
+
+  static Future<void> sheet(Deck d) => Dialogs.sheet(
+    Builder(
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: Icon(Icons.style_rounded, color: Color(d.color)),
+            title: AutoDirText(d.name, maxLines: 1, style: context.text.titleLarge),
+          ),
+          SheetAction(
+            icon: Icons.add_rounded,
+            label: 'new_card'.tr,
+            onTap: () {
+              Get.back();
+              CardEditor.show(deckId: d.id);
+            },
+          ),
+          for (final (id, icon, label, danger) in _items(d))
+            SheetAction(
+              icon: icon,
+              label: label,
+              danger: danger,
+              onTap: () {
+                Get.back();
+                run(id, d);
+              },
+            ),
+          const SizedBox(height: Gap.md),
+        ],
+      ),
+    ),
+  );
+
+  /// [onDeck] = called from the deck's own screen, which must close itself
+  /// when the deck goes away.
+  static Future<void> run(String v, Deck d, {bool onDeck = false}) async {
+    final repo = sl<FlashcardRepository>();
     switch (v) {
       case 'rename':
         final n = await Dialogs.prompt(title: 'rename'.tr, initial: d.name, maxLength: 120);
@@ -234,13 +267,13 @@ class _DeckViewState extends State<DeckView> {
       case 'dup':
         final copy = await repo.duplicateDeck(d.id);
         Toast.success('duplicated'.tr);
-        await Get.offNamed(Routes.deck, arguments: copy.id);
+        if (onDeck) unawaited(Get.offNamed(Routes.deck, arguments: copy.id));
       case 'archive':
         await repo.saveDeck(d.copyWith(isArchived: !d.isArchived));
       case 'delete':
         if (await Dialogs.confirm(title: 'delete'.tr, message: 'delete_deck_confirm'.tr, destructive: true)) {
           await repo.deleteDeck(d.id);
-          Get.back();
+          if (onDeck) Get.back();
         }
     }
   }

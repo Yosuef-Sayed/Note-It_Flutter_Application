@@ -89,11 +89,19 @@ abstract final class TaskPlanner {
       return b.priority.index.compareTo(a.priority.index);
     }
 
-    overdue.sort(byTimeThenPriority);
-    todayList.sort(byTimeThenPriority);
-    upcoming.sort(byTimeThenPriority);
-    later.sort(byTimeThenPriority);
-    someday.sort((a, b) => b.priority.index.compareTo(a.priority.index));
+    // A manual order (drag and drop) wins; tasks never dragged share the
+    // default order value and fall back to time, then priority.
+    int manualFirst(TaskItem a, TaskItem b) =>
+        a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : byTimeThenPriority(a, b);
+    // Lists that span several days always stay in date order.
+    int dateThenManual(TaskItem a, TaskItem b) =>
+        a.dueDate != b.dueDate ? byTimeThenPriority(a, b) : manualFirst(a, b);
+
+    overdue.sort(manualFirst);
+    todayList.sort(manualFirst);
+    upcoming.sort(dateThenManual);
+    later.sort(dateThenManual);
+    someday.sort(manualFirst);
     done.sort((a, b) => (b.completedAt ?? b.updatedAt).compareTo(a.completedAt ?? a.updatedAt));
     routines.sort((a, b) {
       if (a.done != b.done) return a.done ? 1 : -1;
