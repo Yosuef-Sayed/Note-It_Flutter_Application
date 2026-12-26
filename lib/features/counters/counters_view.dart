@@ -68,7 +68,7 @@ class CountersView extends StatelessWidget {
                   alignment: WrapAlignment.center,
                   children: [
                     for (final (name, icon, target) in [
-                      ('سبحان الله', 'auto_awesome', 33),
+                      ('سبحان الله', 'mosque', 33),
                       ('counter_example_water'.tr, 'water_drop', 8),
                       ('counter_example_pushups'.tr, 'fitness_center', 50),
                     ])
