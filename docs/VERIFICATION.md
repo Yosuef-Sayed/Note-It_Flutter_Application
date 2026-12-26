@@ -51,3 +51,50 @@ Flutter 3.47.7 / Dart 3.13.5 · Xcode 27.3 · Android phone CPH2687 (Android 16,
 
 ## Security review (implemented controls)
 RLS forced on every table; ownership pinned by trigger; no DELETE policies; entitlements writable only by service role; media bucket gated by server-verified entitlement; service-role key never in the app; session stored in Keychain/Keystore; HTTPS-only network config; Android backups excluded; path-traversal-safe file storage and backup restore; zip-bomb limits; FTS query escaping; CSV formula-injection guard; LLM output sanitized (control & bidi-override chars) and dates recomputed; notifications marked private on lock screen; release builds silence debug logs; captures store error *types*, never transcript text, in error fields.
+
+---
+
+# Verification report — 2026-12-26 (v2 feature expansion)
+
+App ID is now `com.codejoint.noteit`. Automated: `flutter analyze` clean
+(errors/warnings), **99 tests passing** (FSRS scheduling, clock math,
+Eisenhower rules, attachment grid layout incl. a 200-move fuzz test,
+note export TXT/MD/DOCX, glossary term shield, date resolver, organizer
+contract, migrations v1→v2, localization parity incl. plural forms).
+
+## Android — CPH2687, Android 16 (debug, then release APK)
+
+| Feature | Test | Result |
+| --- | --- | --- |
+| Flashcards | create deck → add formatted card → review (FSRS intervals Again 1 min … Easy 18 d) → grade | ✅ |
+| Flashcards | deck creation dialog crash (controller disposed during exit animation) | ✅ fixed, retested |
+| Pomodoro | start, leave screen, return (kept running) | ✅ |
+| Pomodoro | session finished while the app was restarted → recorded at real end, advanced to break | ✅ (release) |
+| Timer | 1-min preset → exact alarm armed → rang on alarm stream, ring screen + notification, Stop | ✅ |
+| Counters | create from template, one-handed taps, live 7-day bar, undo | ✅ |
+| Calendar | month/week/day/agenda, jump picker (day→month→year), drag task to another day (+undo) | ✅ |
+| Quick add | “Dentist tomorrow at 5pm” from a calendar day → saved on the 27th, 17:00 | ✅ (typed date now overrides context) |
+| Priority matrix | auto quadrants, drag Delegate → Do first (+undo) | ✅ |
+| Attachments | image, PDF, Python file attached to a new note (was broken) | ✅ |
+| Attachment grid | long-press drag to another column, corner-handle resize, layout persisted | ✅ |
+| Viewers | PDF pages + counter, highlighted code with line numbers | ✅ |
+| Export | note → Word .docx via share sheet; file validated (all XML parts parse) | ✅ |
+| Tools hub / clock tabs | labels never split mid-word or truncate | ✅ fixed |
+| Release APK | installed over debug, data kept, no crash on launch | ✅ |
+
+Not verified on device yet: an alarm ringing with the app swiped away,
+video playback, Markdown/PDF/TXT export output files, importing files from
+the Notes menu, sync (needs Supabase), purchase flow (needs Play Console).
+
+## iOS — iPhone 17 Pro Max simulator (iOS 26.5)
+
+| Feature | Result |
+| --- | --- |
+| Builds with alarm/pdfx/video_player SwiftPM packages | ✅ |
+| Onboarding: Arabic applies instantly (RTL), dark theme instantly, continue without account | ✅ |
+| Product tour after onboarding | ❌ found → fixed (route future awaited); rebuild not re-verified |
+| Tools hub, Pomodoro, Calendar in Arabic RTL | ✅ |
+
+iOS limits (by design of the platform): alarms ring only while the app is
+alive in the background (a warning notification is shown if it's
+force-quit); background audio/fetch are declared for this.
