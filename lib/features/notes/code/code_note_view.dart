@@ -23,6 +23,7 @@ import '../../../core/widgets/pickers.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/repositories/repositories.dart';
 import '../note_actions.dart';
+import '../note_export.dart';
 import 'code_languages.dart';
 
 class CodeNoteController extends GetxController {
@@ -189,15 +190,10 @@ class CodeNoteController extends GetxController {
     Toast.success('code_formatted'.tr);
   }
 
-  Future<File> exportFile() async {
-    final lang = languageById(language.value);
-    final dir = await sl<FileStorage>().exportsDir();
-    final base = FileStorage.sanitizeFileName(title.text.trim().isEmpty ? 'code' : title.text.trim());
-    // Exact bytes of the code — no re-encoding of line endings.
-    final f = File(p.join(dir.path, '$base.${lang.extension}'));
-    await f.writeAsString(code.text);
-    return f;
-  }
+  Future<File> exportFile() => NoteExporter.writeSource(
+    initial.copyWith(title: title.text, plainText: code.text, codeLanguage: language.value),
+    sl<FileStorage>(),
+  );
 
   @override
   void onClose() {

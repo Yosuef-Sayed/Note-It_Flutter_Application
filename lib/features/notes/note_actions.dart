@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:share_plus/share_plus.dart';
@@ -11,6 +13,7 @@ import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../organization/pickers.dart';
+import 'export/export_files.dart';
 import 'note_export.dart';
 
 /// Long-press / overflow actions shared by the notes list and editor.
@@ -148,6 +151,7 @@ class _TintRow extends StatelessWidget {
 /// Choose a format, then hand the file to the system share sheet (save to
 /// Files/Drive, email, another app…). Nothing is uploaded by Note It!.
 Future<void> exportNote(Note note) async {
+  if (note.isCode) return _shareExport(note, (full) => NoteExporter.writeSource(full, sl<FileStorage>()));
   final f = await Dialogs.sheet<NoteExportFormat>(
     Builder(
       builder: (context) => Column(
@@ -174,11 +178,23 @@ Future<void> exportNote(Note note) async {
     ),
   );
   if (f == null) return;
+  await _shareExport(note, (full) async {
+    final repo = sl<AttachmentRepository>();
+    final files = await ExportFile.prepare(
+      await repo.watchFor(AttachmentOwner.note, full.id).first,
+      repo.absolutePath,
+      withImages: f == NoteExportFormat.pdf || f == NoteExportFormat.docx,
+    );
+    return NoteExporter.write(full, f, sl<FileStorage>(), files: files);
+  });
+}
+
+Future<void> _shareExport(Note note, Future<File> Function(Note full) write) async {
   try {
     // List cards hold only an excerpt; export the complete note.
     final full = await sl<NoteRepository>().getNote(note.id);
     if (full == null) return;
-    final file = await NoteExporter.write(full, f, sl<FileStorage>());
+    final file = await write(full);
     await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], subject: note.title));
   } catch (_) {
     Toast.error('export_failed'.tr);

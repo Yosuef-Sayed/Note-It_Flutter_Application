@@ -15,6 +15,7 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/paper.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
+import '../clock/alarm_service.dart';
 import '../notifications/notification_service.dart';
 import '../notes/note_import.dart';
 import 'backup_service.dart';
@@ -34,8 +35,8 @@ class _BackupViewState extends State<BackupView> {
     setState(() => _busy = true);
     try {
       await job();
-    } on BackupError {
-      Toast.show('backup_invalid'.tr);
+    } on BackupError catch (e) {
+      Toast.error((e.reason == 'newer_version' ? 'backup_newer' : 'backup_invalid').tr);
     } catch (_) {
       Toast.show('something_wrong'.tr);
     } finally {
@@ -116,6 +117,7 @@ class _BackupViewState extends State<BackupView> {
                   if (!await Dialogs.confirm(title: 'backup_restore_action'.tr, message: 'backup_restore_confirm'.tr))
                     return;
                   final r = await _svc.restore(path);
+                  await Get.find<AlarmService>().resync();
                   await Get.find<NotificationService>().rescheduleAll();
                   Toast.show(
                     '${'backup_restored'.trWith({'notes': r.notes, 'tasks': r.tasks})}${r.files > 0 ? ' · ${'including_files'.trWith({'count': r.files})}' : ''}',
@@ -128,7 +130,7 @@ class _BackupViewState extends State<BackupView> {
                 'export_notes_md'.tr,
                 null,
                 () => _run(() async {
-                  await _share(await _svc.exportNotesMarkdown(), 'application/zip');
+                  await _share(await _svc.exportNotes(), 'application/zip');
                 }),
               ),
               tile(

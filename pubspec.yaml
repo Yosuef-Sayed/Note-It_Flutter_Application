@@ -71,6 +71,7 @@ dependencies:
   re_editor: ^0.10.0
   re_highlight: ^0.0.3
   pdf: ^3.14.0
+  vector_math: ^2.4.3
   alarm: ^5.15.0
   vibration: ^3.3.0
   url_launcher: ^6.3.3
@@ -78,6 +79,7 @@ dependencies:
   pdfx: ^2.11.1
 
 dev_dependencies:
+  bidi: ^2.0.13 # reference implementation the PDF text order is tested against
   flutter_test:
     sdk: flutter
   integration_test:
@@ -113,6 +115,9 @@ flutter:
     - assets/lottie/
     - assets/models/
     - assets/sounds/
+    # Joined Arabic letter shapes for PDF export (tool/make_pdf_fonts.py).
+    - assets/fonts/ReadexPdf-Regular.ttf
+    - assets/fonts/ReadexPdf-Bold.ttf
   fonts:
     - family: Readex
       fonts:

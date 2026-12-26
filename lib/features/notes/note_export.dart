@@ -1,14 +1,20 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:archive/archive.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/widgets.dart' show TextDirection;
 import 'package:path/path.dart' as p;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../core/services/file_storage.dart';
+import '../../core/widgets/common.dart' show detectDirection;
 import '../../domain/entities/entities.dart';
+import 'code/code_languages.dart';
+import 'export/export_files.dart';
+import 'export/note_package.dart';
+import 'export/pdf_layout.dart';
 
 /// One run of text with inline styles.
 class DocSpan {
@@ -26,7 +32,19 @@ class DocSpan {
 
 /// One paragraph with its block style.
 class DocLine {
-  const DocLine(this.spans, {this.header, this.list, this.quote = false, this.codeBlock = false});
+  const DocLine(
+    this.spans, {
+    this.header,
+    this.list,
+    this.quote = false,
+    this.codeBlock = false,
+    this.attachmentId,
+    this.rtl,
+  });
+  final bool? rtl;
+
+  /// Set when this line is an attachment placed between lines of text.
+  final String? attachmentId;
   final List<DocSpan> spans;
   final int? header; // 1..3
   final String? list; // bullet | ordered | checked | unchecked
@@ -34,12 +52,10 @@ class DocLine {
   final bool codeBlock;
 
   String get text => spans.map((s) => s.text).join();
-  bool get isRtl => RegExp(r'[\u0600-\u06FF]').hasMatch(text) && _arabicShare(text) >= 0.3;
-  static double _arabicShare(String s) {
-    final letters = s.runes.where((r) => (r >= 0x41 && r <= 0x7A) || (r >= 0x0600 && r <= 0x06FF)).toList();
-    if (letters.isEmpty) return 0;
-    return letters.where((r) => r >= 0x0600).length / letters.length;
-  }
+
+  /// The paragraph's direction in the editor; without one, the direction of
+  /// its first letter, which is how the editor decides too.
+  bool get isRtl => rtl ?? (detectDirection(text) == TextDirection.rtl);
 }
 
 /// Parses the editor's Quill Delta JSON into lines; falls back to plain
@@ -57,13 +73,28 @@ List<DocLine> parseDelta(String body, String plainFallback) {
   }
   final lines = <DocLine>[];
   var spans = <DocSpan>[];
+  var afterEmbed = false;
   for (final op in ops) {
     if (op is! Map) continue;
     final ins = op['insert'];
     final a = (op['attributes'] as Map?) ?? const {};
-    if (ins is! String) continue; // embeds (images etc.) are not text
+    if (ins is Map) {
+      if (ins['attachment'] case final String id) {
+        if (spans.isNotEmpty) lines.add(DocLine(spans));
+        spans = <DocSpan>[];
+        lines.add(DocLine(const [], attachmentId: id));
+        afterEmbed = true;
+      }
+      continue; // other embeds are not text
+    }
+    if (ins is! String) continue;
     final parts = ins.split('\n');
     for (var i = 0; i < parts.length; i++) {
+      // The line break that ends an attachment's own line isn't an empty line.
+      if (afterEmbed) {
+        afterEmbed = false;
+        if (parts[i].isEmpty && parts.length > 1) continue;
+      }
       if (parts[i].isNotEmpty) {
         spans.add(
           DocSpan(
@@ -86,6 +117,7 @@ List<DocLine> parseDelta(String body, String plainFallback) {
             list: a['list'] is String ? a['list'] as String : null,
             quote: a['blockquote'] == true,
             codeBlock: a['code-block'] == true,
+            rtl: a['direction'] == 'rtl' ? true : null,
           ),
         );
         spans = <DocSpan>[];
@@ -94,7 +126,7 @@ List<DocLine> parseDelta(String body, String plainFallback) {
   }
   if (spans.isNotEmpty) lines.add(DocLine(spans));
   // Drop the trailing empty line Quill always keeps.
-  while (lines.isNotEmpty && lines.last.text.isEmpty && lines.last.list == null) {
+  while (lines.isNotEmpty && lines.last.text.isEmpty && lines.last.list == null && lines.last.attachmentId == null) {
     lines.removeLast();
   }
   return lines;
@@ -111,21 +143,41 @@ abstract final class NoteExporter {
     _ => '',
   };
 
-  static String toText(Note note) {
+  /// Attachments in reading order: those between the lines first, then the
+  /// ones kept below the text.
+  static List<ExportFile> _below(List<DocLine> lines, List<ExportFile> files) {
+    final placed = {for (final l in lines) ?l.attachmentId};
+    return [for (final f in files) if (!placed.contains(f.attachment.id)) f];
+  }
+
+  static ExportFile? _file(DocLine l, List<ExportFile> files) =>
+      files.where((f) => f.attachment.id == l.attachmentId).firstOrNull;
+
+  static String toText(Note note, {List<ExportFile> files = const []}) {
     final b = StringBuffer();
     if (note.title.trim().isNotEmpty)
       b
         ..writeln(note.title.trim())
         ..writeln();
     var n = 0;
-    for (final l in parseDelta(note.body, note.plainText)) {
+    final lines = parseDelta(note.body, note.plainText);
+    for (final l in lines) {
+      if (l.attachmentId != null) {
+        if (_file(l, files) case final f?) b.writeln('[${f.name}]');
+        continue;
+      }
       n = l.list == 'ordered' ? n + 1 : 0;
       b.writeln('${_bullet(l, n)}${l.text}');
+    }
+    final below = _below(lines, files);
+    if (below.isNotEmpty) b.writeln();
+    for (final f in below) {
+      b.writeln('[${f.name}]');
     }
     return b.toString().trimRight();
   }
 
-  static String toMarkdown(Note note) {
+  static String toMarkdown(Note note, {List<ExportFile> files = const []}) {
     String inline(DocSpan s) {
       if (s.text.trim().isEmpty) return s.text;
       var t = s.text;
@@ -143,7 +195,18 @@ abstract final class NoteExporter {
         ..writeln();
     var n = 0;
     var inCode = false;
-    for (final l in parseDelta(note.body, note.plainText)) {
+    String link(ExportFile f) {
+      final target = 'attachments/${Uri.encodeComponent(f.name)}';
+      final label = f.name.replaceAll('[', '(').replaceAll(']', ')');
+      return f.attachment.isImage ? '![$label]($target)' : '[$label]($target)';
+    }
+
+    final lines = parseDelta(note.body, note.plainText);
+    for (final l in lines) {
+      if (l.attachmentId != null) {
+        if (_file(l, files) case final f?) b.writeln('\n${link(f)}\n');
+        continue;
+      }
       if (l.codeBlock != inCode) {
         b.writeln('```');
         inCode = l.codeBlock;
@@ -163,76 +226,71 @@ abstract final class NoteExporter {
       b.writeln('$prefix${l.spans.map(inline).join()}');
     }
     if (inCode) b.writeln('```');
+    for (final f in _below(lines, files)) {
+      b.writeln('\n${link(f)}');
+    }
     return b.toString().trimRight();
   }
 
-  static Future<List<int>> toPdf(Note note) async {
-    final font = pw.Font.ttf(await rootBundle.load('assets/fonts/ReadexPro-Variable.ttf'));
+  static Future<List<int>> toPdf(Note note, {List<ExportFile> files = const []}) async {
     final doc = pw.Document(title: note.title, creator: 'Note It!');
+    final layout = await PdfLayout.load(doc);
+    final page = PdfPageFormat.a4;
+    const margin = 48.0;
+    final width = page.width - margin * 2;
     final lines = parseDelta(note.body, note.plainText);
-    final base = pw.TextStyle(font: font, fontSize: 11.5, lineSpacing: 3, fontFallback: [pw.Font.helvetica()]);
-    var n = 0;
-    final widgets = <pw.Widget>[
-      if (note.title.trim().isNotEmpty)
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 12),
-          child: pw.Text(
-            note.title.trim(),
-            style: base.copyWith(fontSize: 22),
-            textDirection: DocLine([DocSpan(note.title)]).isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+    final out = <pw.Widget>[];
+
+    Future<void> attachment(ExportFile f) async {
+      if (f.image case final image?) {
+        // Never wider than the text, never taller than most of a page, never
+        // enlarged past its real size.
+        final fit = [width / image.width, (page.height - margin * 2) * 0.7 / image.height, 1.0].reduce(math.min);
+        out.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 8),
+            child: pw.Center(
+              child: pw.Image(pw.MemoryImage(image.bytes), width: image.width * fit, height: image.height * fit),
+            ),
           ),
-        ),
-    ];
+        );
+      } else {
+        out.addAll(await layout.paragraph(DocLine([DocSpan(f.name, underline: true)], list: 'bullet'), width));
+      }
+    }
+
+    if (note.title.trim().isNotEmpty) {
+      out
+        ..addAll(await layout.paragraph(DocLine([DocSpan(note.title.trim())], header: 1), width))
+        ..add(pw.SizedBox(height: 8));
+    }
+    var n = 0;
     for (final l in lines) {
+      if (l.attachmentId != null) {
+        if (_file(l, files) case final f?) await attachment(f);
+        continue;
+      }
       n = l.list == 'ordered' ? n + 1 : 0;
-      final rtl = l.isRtl;
-      final style = l.header != null ? base.copyWith(fontSize: 20 - l.header! * 2.5) : base;
-      final text = pw.RichText(
-        textDirection: rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-        text: pw.TextSpan(
-          style: style,
-          children: [
-            if (l.list != null) pw.TextSpan(text: _bullet(l, n)),
-            for (final s in l.spans)
-              pw.TextSpan(
-                text: s.text,
-                style: pw.TextStyle(
-                  color: s.code ? PdfColors.blueGrey800 : null,
-                  decoration: s.underline
-                      ? pw.TextDecoration.underline
-                      : (s.strike ? pw.TextDecoration.lineThrough : null),
-                  background: s.code ? const pw.BoxDecoration(color: PdfColors.grey200) : null,
-                ),
-              ),
-          ],
-        ),
-      );
-      widgets.add(
-        pw.Padding(
-          padding: pw.EdgeInsets.only(bottom: l.header != null ? 6 : 3, top: l.header != null ? 8 : 0),
-          child: l.quote || l.codeBlock
-              ? pw.Container(
-                  padding: const pw.EdgeInsets.all(6),
-                  decoration: pw.BoxDecoration(
-                    color: l.codeBlock ? PdfColors.grey100 : null,
-                    border: l.quote ? const pw.Border(left: pw.BorderSide(color: PdfColors.grey400, width: 2)) : null,
-                  ),
-                  child: text,
-                )
-              : text,
-        ),
-      );
+      if (l.header != null) out.add(pw.SizedBox(height: 8));
+      out.addAll(await layout.paragraph(l, width, number: n));
+      if (!l.codeBlock && !l.quote) out.add(pw.SizedBox(height: l.header != null ? 5 : 3));
+    }
+    final below = _below(lines, files);
+    if (below.isNotEmpty) out.add(pw.SizedBox(height: 10));
+    for (final f in below) {
+      await attachment(f);
     }
     doc.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(48),
-        build: (_) => widgets,
+        pageFormat: page,
+        margin: const pw.EdgeInsets.all(margin),
+        maxPages: 2000,
+        build: (_) => out,
         footer: (c) => pw.Align(
           alignment: pw.Alignment.centerRight,
           child: pw.Text(
             '${c.pageNumber} / ${c.pagesCount}',
-            style: base.copyWith(fontSize: 8, color: PdfColors.grey600),
+            style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
           ),
         ),
       ),
@@ -246,8 +304,9 @@ abstract final class NoteExporter {
   /// Minimal, standards-compliant WordprocessingML (opens in Word, Google
   /// Docs, LibreOffice, Pages). Headings use built-in heading styles; Arabic
   /// paragraphs are marked right-to-left.
-  static List<int> toDocx(Note note) {
+  static List<int> toDocx(Note note, {List<ExportFile> files = const []}) {
     final body = StringBuffer();
+    final media = <ExportImage>[];
     void para(List<DocSpan> spans, {String? style, bool rtl = false, String prefix = ''}) {
       body.write('<w:p><w:pPr>');
       if (style != null) body.write('<w:pStyle w:val="$style"/>');
@@ -267,11 +326,42 @@ abstract final class NoteExporter {
       body.write('</w:p>');
     }
 
+    void attachment(ExportFile f) {
+      final image = f.image;
+      if (image == null) return para([DocSpan(f.name, underline: true)], prefix: '• ');
+      media.add(image);
+      final id = media.length;
+      // English Metric Units: 9525 per pixel, capped to the text width.
+      const maxWidth = 6120000, maxHeight = 7200000;
+      final fit = [
+        1.0,
+        maxWidth / (image.width * 9525),
+        maxHeight / (image.height * 9525),
+      ].reduce(math.min);
+      final cx = (image.width * 9525 * fit).round(), cy = (image.height * 9525 * fit).round();
+      final name = _xml(f.name);
+      body.write(
+        '<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+        '<wp:extent cx="$cx" cy="$cy"/><wp:docPr id="$id" name="$name" descr="$name"/>'
+        '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+        '<pic:pic><pic:nvPicPr><pic:cNvPr id="$id" name="$name"/><pic:cNvPicPr/></pic:nvPicPr>'
+        '<pic:blipFill><a:blip r:embed="rIdImg$id"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+        '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
+        '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>',
+      );
+    }
+
     if (note.title.trim().isNotEmpty) {
       para([DocSpan(note.title.trim())], style: 'Title', rtl: DocLine([DocSpan(note.title)]).isRtl);
     }
     var n = 0;
-    for (final l in parseDelta(note.body, note.plainText)) {
+    final lines = parseDelta(note.body, note.plainText);
+    for (final l in lines) {
+      if (l.attachmentId != null) {
+        if (_file(l, files) case final f?) attachment(f);
+        continue;
+      }
       n = l.list == 'ordered' ? n + 1 : 0;
       para(
         l.spans,
@@ -281,11 +371,15 @@ abstract final class NoteExporter {
       );
     }
 
+    _below(lines, files).forEach(attachment);
+
     const ct =
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Default Extension="png" ContentType="image/png"/>'
+        '<Default Extension="jpeg" ContentType="image/jpeg"/>'
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
         '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
         '</Types>';
@@ -294,10 +388,11 @@ abstract final class NoteExporter {
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
         '</Relationships>';
-    const docRels =
+    final docRels =
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        '${[for (var i = 1; i <= media.length; i++) '<Relationship Id="rIdImg$i" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image$i.${media[i - 1].extension}"/>'].join()}'
         '</Relationships>';
     String style(String id, String name, int halfPts, {bool bold = true}) =>
         '<w:style w:type="paragraph" w:styleId="$id"><w:name w:val="$name"/><w:basedOn w:val="Normal"/>'
@@ -313,7 +408,11 @@ abstract final class NoteExporter {
         '</w:styles>';
     final document =
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
         '<w:body>$body<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
         '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="0" w:footer="0" w:gutter="0"/>'
         '</w:sectPr></w:body></w:document>';
@@ -323,25 +422,50 @@ abstract final class NoteExporter {
       ..add(ArchiveFile.string('word/_rels/document.xml.rels', docRels))
       ..add(ArchiveFile.string('word/document.xml', document))
       ..add(ArchiveFile.string('word/styles.xml', styles));
+    for (var i = 0; i < media.length; i++) {
+      archive.add(ArchiveFile.bytes('word/media/image${i + 1}.${media[i].extension}', media[i].bytes));
+    }
     return ZipEncoder().encode(archive);
   }
 
-  /// Writes the export to the app's exports folder and returns the file.
-  static Future<File> write(Note note, NoteExportFormat f, FileStorage storage) async {
+  static String fileStem(Note note) {
+    // A slash in a title is punctuation, not a folder.
+    final title = note.title.trim().replaceAll(RegExp(r'[/\\]'), '-');
+    final name = FileStorage.sanitizeFileName(title.isEmpty ? 'Note' : title);
+    return name.length > 80 ? name.substring(0, 80).trimRight() : name;
+  }
+
+  static String sourceFileName(Note note, {String? stem}) {
+    final ext = languageById(note.codeLanguage).extension;
+    final name = stem ?? fileStem(note);
+    return name.toLowerCase().endsWith('.$ext') ? name : '$name.$ext';
+  }
+
+  /// The source of a code note, byte for byte.
+  static Future<File> writeSource(Note note, FileStorage storage) async =>
+      File(p.join((await storage.exportsDir()).path, sourceFileName(note))).writeAsString(note.plainText);
+
+  static Future<List<int>> encode(Note note, NoteExportFormat f, List<ExportFile> files) async => switch (f) {
+    NoteExportFormat.txt => utf8.encode(toText(note, files: files)),
+    NoteExportFormat.md => utf8.encode(toMarkdown(note, files: files)),
+    NoteExportFormat.pdf => await toPdf(note, files: files),
+    NoteExportFormat.docx => toDocx(note, files: files),
+  };
+
+  /// Writes the export to the app's exports folder and returns the file. A
+  /// note with attachments becomes a zip: the document, the original files
+  /// under `attachments/`, and what Note It! needs to import it back.
+  static Future<File> write(Note note, NoteExportFormat f, FileStorage storage, {List<ExportFile> files = const []}) async {
     final dir = await storage.exportsDir();
-    var name = FileStorage.sanitizeFileName(note.title.trim().isEmpty ? 'Note' : note.title.trim());
-    if (name.length > 80) name = name.substring(0, 80);
-    final file = File(p.join(dir.path, '$name.${f.name}'));
-    switch (f) {
-      case NoteExportFormat.txt:
-        await file.writeAsString(toText(note));
-      case NoteExportFormat.md:
-        await file.writeAsString(toMarkdown(note));
-      case NoteExportFormat.pdf:
-        await file.writeAsBytes(await toPdf(note));
-      case NoteExportFormat.docx:
-        await file.writeAsBytes(toDocx(note));
-    }
-    return file;
+    final stem = fileStem(note);
+    final bytes = await encode(note, f, files);
+    if (files.isEmpty) return File(p.join(dir.path, '$stem.${f.name}')).writeAsBytes(bytes);
+    return NotePackage.write(
+      File(p.join(dir.path, '$stem.zip')),
+      note: note,
+      documentName: '$stem.${f.name}',
+      document: bytes,
+      files: files,
+    );
   }
 }

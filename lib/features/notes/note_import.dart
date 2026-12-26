@@ -11,12 +11,15 @@ import '../../core/widgets/common.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
 import '../data_portability/backup_service.dart';
+import '../../domain/repositories/repositories.dart';
 import 'code/code_languages.dart';
+import 'export/note_package.dart';
 
 /// Imports text, Markdown and source-code files as notes (code files become
 /// code notes with the matching language; content is kept exactly).
 abstract final class NoteImport {
   static List<String> get extensions => {
+    'zip', // a note exported with its attachments
     'txt',
     'md',
     'markdown',
@@ -53,11 +56,32 @@ abstract final class NoteImport {
       local.add(File(path));
       names.add(f.name);
     }
-    final n = await BackupService(
-      sl<AppDatabase>(),
-      sl<FileStorage>(),
-      sl<ChangeTracker>(),
-    ).importTextFiles(local, names: names);
+    var n = 0;
+    final texts = <int>[];
+    for (var i = 0; i < local.length; i++) {
+      if (p.extension(names[i]).toLowerCase() != '.zip') {
+        texts.add(i);
+        continue;
+      }
+      final note = await NotePackage.read(
+        local[i],
+        notes: sl<NoteRepository>(),
+        attachments: sl<AttachmentRepository>(),
+        storage: sl<FileStorage>(),
+      );
+      if (note != null) n++;
+    }
+    if (texts.isNotEmpty) {
+      n += await BackupService(
+        sl<AppDatabase>(),
+        sl<FileStorage>(),
+        sl<ChangeTracker>(),
+      ).importTextFiles([for (final i in texts) local[i]], names: [for (final i in texts) names[i]]);
+    }
+    if (n == 0) {
+      Toast.error('import_nothing'.tr);
+      return 0;
+    }
     Toast.success('import_done'.trWith({'count': n}));
     return n;
   }

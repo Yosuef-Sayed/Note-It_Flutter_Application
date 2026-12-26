@@ -11,7 +11,12 @@ import '../../core/utils/text_normalizer.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
 import '../../domain/entities/entities.dart';
+import '../../data/repositories/mappers.dart';
 import '../notes/code/code_languages.dart';
+import '../notes/export/export_files.dart';
+import '../notes/export/markdown_import.dart';
+import '../notes/note_export.dart';
+import 'table_snapshot.dart';
 
 class BackupError implements Exception {
   const BackupError(this.reason);
@@ -41,10 +46,18 @@ class BackupService {
   final ChangeTracker _tracker;
 
   static const format = 'noteit-backup';
-  static const formatVersion = 1;
+
+  /// 2 adds everything version 1 left out (flashcards, counters, alarms,
+  /// focus sessions, note history, recordings, code notes, attachment
+  /// layout). Version 1 files still restore.
+  static const formatVersion = 2;
   static const _maxEntries = 50000;
   static const _maxTotalBytes = 8 * 1024 * 1024 * 1024; // 8 GiB
   static const _maxDataJson = 256 * 1024 * 1024;
+
+  /// Preferences worth carrying over; the rest of the key-value table is
+  /// device state (running timers, sync position, scheduled alarms).
+  static bool _isPreference(String key) => key.startsWith('pref.') && key != 'pref.onboarding';
 
   String _ts(DateTime? d) => d?.toUtc().toIso8601String() ?? '';
 
@@ -52,107 +65,51 @@ class BackupService {
     final out = await _files.exportsDir();
     final stamp = DateTime.now().toIso8601String().substring(0, 19).replaceAll(':', '-');
     final path = p.join(out.path, 'NoteIt-backup-$stamp.noteit');
-    final notes = await (_db.select(_db.notes)..where((n) => n.deletedAt.isNull())).get();
-    final tasks = await (_db.select(_db.tasks)..where((t) => t.deletedAt.isNull())).get();
-    final folders = await (_db.select(_db.folders)..where((f) => f.deletedAt.isNull())).get();
-    final tags = await (_db.select(_db.tags)..where((t) => t.deletedAt.isNull())).get();
-    final comps = await (_db.select(_db.taskCompletions)..where((c) => c.deletedAt.isNull())).get();
-    final atts = await (_db.select(_db.attachments)..where((a) => a.deletedAt.isNull())).get();
 
-    final data = {
-      'folders': [
-        for (final f in folders)
-          {
-            'id': f.id,
-            'name': f.name,
-            'color': f.color,
-            'icon': f.icon,
-            'kind': f.kind,
-            'sortOrder': f.sortOrder,
-            'createdAt': _ts(f.createdAt),
-            'updatedAt': _ts(f.updatedAt),
-          },
-      ],
-      'tags': [
-        for (final t in tags)
-          {'id': t.id, 'name': t.name, 'color': t.color, 'createdAt': _ts(t.createdAt), 'updatedAt': _ts(t.updatedAt)},
-      ],
-      'notes': [
-        for (final n in notes)
-          {
-            'id': n.id,
-            'title': n.title,
-            'body': n.body,
-            'plainText': n.plainText,
-            'folderId': n.folderId,
-            'tagIds': jsonDecode(n.tagIds),
-            'tint': n.tint,
-            'isPinned': n.isPinned,
-            'isFavorite': n.isFavorite,
-            'isArchived': n.isArchived,
-            'source': n.source,
-            'trashedAt': n.trashedAt == null ? null : _ts(n.trashedAt),
-            'createdAt': _ts(n.createdAt),
-            'updatedAt': _ts(n.updatedAt),
-          },
-      ],
-      'tasks': [
-        for (final t in tasks)
-          {
-            'id': t.id,
-            'title': t.title,
-            'notes': t.notes,
-            'priority': t.priority,
-            'dueDate': t.dueDate,
-            'dueMinute': t.dueMinute,
-            'reminderMinutesBefore': t.reminderMinutesBefore,
-            'isDone': t.isDone,
-            'completedAt': t.completedAt == null ? null : _ts(t.completedAt),
-            'folderId': t.folderId,
-            'tagIds': jsonDecode(t.tagIds),
-            'parentId': t.parentId,
-            'sortOrder': t.sortOrder,
-            'recurrence': t.recurrence == null ? null : jsonDecode(t.recurrence!),
-            'plannedFor': t.plannedFor,
-            'trashedAt': t.trashedAt == null ? null : _ts(t.trashedAt),
-            'createdAt': _ts(t.createdAt),
-            'updatedAt': _ts(t.updatedAt),
-          },
-      ],
-      'completions': [
-        for (final c in comps)
-          {'id': c.id, 'taskId': c.taskId, 'date': c.occurrenceDate, 'completedAt': _ts(c.completedAt)},
-      ],
-      'attachments': [
-        for (final a in atts)
-          {
-            'id': a.id,
-            'fileName': a.fileName,
-            'mimeType': a.mimeType,
-            'sizeBytes': a.sizeBytes,
-            'sha256': a.sha256,
-            'ownerType': a.ownerType,
-            'ownerId': a.ownerId,
-            'createdAt': _ts(a.createdAt),
-            'path': 'files/${a.relativePath}',
-          },
-      ],
-    };
+    final data = <String, Object?>{};
+    // One transaction = one consistent moment, even while the app is in use.
+    await _db.transaction(() async {
+      for (final t in TableSnapshot.all(_db)) {
+        // A recording still in progress has no finished file yet.
+        final where = t.name == 'recordings' ? 'status <> ${CaptureStatus.recording.index}' : null;
+        data[t.name] = await t.export(_db, where: where);
+      }
+      final kv = await _db.select(_db.keyValues).get();
+      data['preferences'] = {
+        for (final e in kv)
+          if (_isPreference(e.key)) e.key: e.value,
+      };
+    });
+
+    final files = <(File, String)>[];
+    for (final (name, folder, base) in [
+      ('attachments', 'files', await _files.attachmentsDir()),
+      ('recordings', 'recordings', await _files.recordingsDir()),
+    ]) {
+      for (final row in data[name]! as List<Map<String, Object?>>) {
+        final relative = row['path']! as String;
+        final f = File(FileStorage.resolveInside(base.path, relative));
+        row['path'] = '$folder/$relative';
+        if (await f.exists()) files.add((f, '$folder/$relative'));
+      }
+    }
+
     final manifest = {
       'format': format,
       'version': formatVersion,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'app': {'name': 'Note It!', 'version': appVersion},
-      'counts': {for (final e in data.entries) e.key: (e.value as List).length},
+      'counts': {
+        for (final e in data.entries)
+          if (e.value case final List rows) e.key: rows.length,
+      },
     };
 
     final enc = ZipFileEncoder()..create(path);
     enc.addArchiveFile(ArchiveFile.string('manifest.json', const JsonEncoder.withIndent('  ').convert(manifest)));
     enc.addArchiveFile(ArchiveFile.string('data.json', jsonEncode(data)));
-    final base = (await _files.attachmentsDir()).path;
-    for (final a in atts) {
-      final f = File(FileStorage.resolveInside(base, a.relativePath));
-      if (await f.exists()) await enc.addFile(f, 'files/${a.relativePath}');
+    for (final (file, name) in files) {
+      await enc.addFile(file, name);
     }
     await enc.close();
     return File(path);
@@ -162,204 +119,115 @@ class BackupService {
     final input = InputFileStream(path);
     try {
       final archive = ZipDecoder().decodeStream(input);
-      if (archive.length > _maxEntries) throw const BackupError('too_many_entries');
-      var total = 0;
-      for (final f in archive) {
-        total += f.size;
-        if (total > _maxTotalBytes) throw const BackupError('too_large');
-        _checkEntryName(f.name);
-      }
+      checkArchive(archive);
       final manifestFile = archive.findFile('manifest.json');
       final dataFile = archive.findFile('data.json');
       if (manifestFile == null || dataFile == null || dataFile.size > _maxDataJson) throw const BackupError('invalid');
       final manifest = jsonDecode(utf8.decode(manifestFile.readBytes()!));
-      if (manifest is! Map || manifest['format'] != format || (manifest['version'] as num? ?? 99) > formatVersion) {
-        throw const BackupError('invalid');
-      }
+      if (manifest is! Map || manifest['format'] != format) throw const BackupError('invalid');
+      final version = manifest['version'];
+      if (version is! num) throw const BackupError('invalid');
+      if (version > formatVersion) throw const BackupError('newer_version');
       final data = jsonDecode(utf8.decode(dataFile.readBytes()!));
       if (data is! Map) throw const BackupError('invalid');
 
-      var notesCount = 0, tasksCount = 0, filesCount = 0;
+      final changed = <String, int>{};
       await _db.transaction(() async {
-        for (final f in _list(data['folders'])) {
-          final id = _uuid(f['id']);
-          final name = _str(f['name'], 80);
-          if (id == null || name.isEmpty) continue;
-          if (!await _incomingNewer(_db.folders, id, f)) continue;
-          await _db
-              .into(_db.folders)
-              .insertOnConflictUpdate(
-                FoldersCompanion.insert(
-                  id: id,
-                  name: name,
-                  color: _int(f['color']) ?? 0xFF6E5BF5,
-                  createdAt: _date(f['createdAt']),
-                  updatedAt: _date(f['updatedAt']),
-                  icon: Value(_str(f['icon'], 40).isEmpty ? 'folder' : _str(f['icon'], 40)),
-                  kind: Value((_int(f['kind']) ?? 2).clamp(0, 2)),
-                  sortOrder: Value(_int(f['sortOrder']) ?? 0),
-                ),
-              );
-          await _tracker.track(SyncEntity.folders, id);
+        for (final t in TableSnapshot.all(_db)) {
+          if (t.name == 'attachments' || t.name == 'recordings') continue; // with their files, below
+          for (final row in _list(data[t.name])) {
+            final r = await t.import(_db, _tracker, row);
+            if (r == RowResult.added || r == RowResult.updated) changed[t.name] = (changed[t.name] ?? 0) + 1;
+          }
         }
-        for (final t in _list(data['tags'])) {
-          final id = _uuid(t['id']);
-          final name = _str(t['name'], 40);
-          if (id == null || name.isEmpty) continue;
-          if (!await _incomingNewer(_db.tags, id, t)) continue;
-          await _db
-              .into(_db.tags)
-              .insertOnConflictUpdate(
-                TagsCompanion.insert(
-                  id: id,
-                  name: name,
-                  color: _int(t['color']) ?? 0xFF6E5BF5,
-                  createdAt: _date(t['createdAt']),
-                  updatedAt: _date(t['updatedAt']),
-                ),
-              );
-          await _tracker.track(SyncEntity.tags, id);
-        }
-        for (final n in _list(data['notes'])) {
-          final id = _uuid(n['id']);
-          if (id == null || !await _incomingNewer(_db.notes, id, n)) continue;
-          final title = _str(n['title'], 2000);
-          final plain = _str(n['plainText'], 2000000);
-          await _db
-              .into(_db.notes)
-              .insertOnConflictUpdate(
-                NotesCompanion.insert(
-                  id: id,
-                  createdAt: _date(n['createdAt']),
-                  updatedAt: _date(n['updatedAt']),
-                  title: Value(title),
-                  body: Value(_str(n['body'], 4000000)),
-                  plainText: Value(plain),
-                  folderId: Value(_uuid(n['folderId'])),
-                  tagIds: Value(_ids(n['tagIds'])),
-                  tint: Value((_int(n['tint']) ?? 0).clamp(0, 7)),
-                  isPinned: Value(n['isPinned'] == true),
-                  isFavorite: Value(n['isFavorite'] == true),
-                  isArchived: Value(n['isArchived'] == true),
-                  source: Value((_int(n['source']) ?? 0).clamp(0, NoteSource.values.length - 1)),
-                  trashedAt: Value(_dateOrNull(n['trashedAt'])),
-                ),
-              );
-          await _db.upsertSearch(
-            entityId: id,
-            entityType: 'note',
-            title: TextNormalizer.normalize(title),
-            body: TextNormalizer.normalize(plain),
-          );
-          await _tracker.track(SyncEntity.notes, id);
-          notesCount++;
-        }
-        for (final t in _list(data['tasks'])) {
-          final id = _uuid(t['id']);
-          final title = _str(t['title'], 2000);
-          if (id == null || title.isEmpty || !await _incomingNewer(_db.tasks, id, t)) continue;
-          final rec = t['recurrence'] == null ? null : RecurrenceRule.tryDecode(jsonEncode(t['recurrence']));
-          final notes = _str(t['notes'], 200000);
-          await _db
-              .into(_db.tasks)
-              .insertOnConflictUpdate(
-                TasksCompanion.insert(
-                  id: id,
-                  title: title,
-                  createdAt: _date(t['createdAt']),
-                  updatedAt: _date(t['updatedAt']),
-                  notes: Value(notes),
-                  priority: Value((_int(t['priority']) ?? 0).clamp(0, 3)),
-                  dueDate: Value(LocalDate.tryParse(t['dueDate'] as String?)?.key),
-                  dueMinute: Value(_minute(t['dueMinute'])),
-                  reminderMinutesBefore: Value(_int(t['reminderMinutesBefore'])),
-                  isDone: Value(t['isDone'] == true),
-                  completedAt: Value(_dateOrNull(t['completedAt'])),
-                  folderId: Value(_uuid(t['folderId'])),
-                  tagIds: Value(_ids(t['tagIds'])),
-                  parentId: Value(_uuid(t['parentId'])),
-                  sortOrder: Value(_int(t['sortOrder']) ?? 0),
-                  recurrence: Value(rec?.encode()),
-                  plannedFor: Value(LocalDate.tryParse(t['plannedFor'] as String?)?.key),
-                  trashedAt: Value(_dateOrNull(t['trashedAt'])),
-                ),
-              );
-          await _db.upsertSearch(
-            entityId: id,
-            entityType: 'task',
-            title: TextNormalizer.normalize(title),
-            body: TextNormalizer.normalize(notes),
-          );
-          await _tracker.track(SyncEntity.tasks, id);
-          tasksCount++;
-        }
-        for (final c in _list(data['completions'])) {
-          final id = _uuid(c['id']);
-          final taskId = _uuid(c['taskId']);
-          final date = LocalDate.tryParse(c['date'] as String?);
-          if (id == null || taskId == null || date == null) continue;
-          final now = DateTime.now().toUtc();
-          await _db
-              .into(_db.taskCompletions)
-              .insert(
-                TaskCompletionsCompanion.insert(
-                  id: id,
-                  taskId: taskId,
-                  occurrenceDate: date.key,
-                  completedAt: _dateOrNull(c['completedAt']) ?? now,
-                  createdAt: now,
-                  updatedAt: now,
-                ),
-                mode: InsertMode.insertOrIgnore,
-              );
-          await _tracker.track(SyncEntity.completions, id);
+        // Preferences only fill gaps: what's set on this device stays.
+        if (data['preferences'] case final Map prefs) {
+          for (final MapEntry(:key, :value) in prefs.entries) {
+            if (key is! String || value is! String || !_isPreference(key) || value.length > 10000) continue;
+            if (await _db.getKv(key) == null) await _db.setKv(key, value);
+          }
         }
       });
 
-      // Files: extract into private storage, verifying size and hash.
-      final base = (await _files.attachmentsDir()).path;
-      for (final a in _list(data['attachments'])) {
-        final id = _uuid(a['id']);
-        final fileName = _str(a['fileName'], 255);
-        final entry = a['path'] is String ? archive.findFile(a['path'] as String) : null;
-        if (id == null || fileName.isEmpty || entry == null) continue;
-        final exists = await (_db.select(_db.attachments)..where((x) => x.id.equals(id))).getSingleOrNull();
-        if (exists != null) continue;
-        final relative = p.join(id, FileStorage.sanitizeFileName(fileName));
-        final dest = File(FileStorage.resolveInside(base, relative));
-        await dest.parent.create(recursive: true);
-        final out = OutputFileStream(dest.path);
-        entry.writeContent(out);
-        await out.close();
-        final hash = await FileStorage.sha256Of(dest);
-        if (a['sha256'] is String && a['sha256'] != hash) {
-          await dest.parent.delete(recursive: true);
-          continue;
-        }
-        final now = DateTime.now().toUtc();
-        await _db
-            .into(_db.attachments)
-            .insert(
-              AttachmentsCompanion.insert(
-                id: id,
-                fileName: fileName,
-                mimeType: _str(a['mimeType'], 120).isEmpty ? 'application/octet-stream' : _str(a['mimeType'], 120),
-                sizeBytes: await dest.length(),
-                sha256: hash,
-                relativePath: relative,
-                createdAt: _dateOrNull(a['createdAt']) ?? now,
-                updatedAt: now,
-                ownerType: Value((_int(a['ownerType']) ?? 2).clamp(0, 2)),
-                ownerId: Value(_uuid(a['ownerId'])),
-              ),
-            );
-        filesCount++;
+      var files = 0;
+      final attachments = TableSnapshot.attachments(_db);
+      for (final row in _list(data['attachments'])) {
+        if (await _restoreAttachment(archive, attachments, row)) files++;
       }
-      return RestoreResult(notes: notesCount, tasks: tasksCount, files: filesCount);
+      final recordings = TableSnapshot.captures(_db);
+      for (final row in _list(data['recordings'])) {
+        await _restoreRecording(archive, recordings, row);
+      }
+      return RestoreResult(notes: changed['notes'] ?? 0, tasks: changed['tasks'] ?? 0, files: files);
     } on FormatException {
       throw const BackupError('invalid');
     } finally {
       await input.close();
+    }
+  }
+
+  /// Unpacks one file into private storage and records it only once its size
+  /// and hash are right.
+  Future<bool> _restoreAttachment(Archive archive, TableSnapshot table, Map row) async {
+    final id = row['id'];
+    final fileName = _str(row['fileName'], 255);
+    final entry = row['path'] is String ? archive.findFile(row['path'] as String) : null;
+    if (!TableSnapshot.isId(id) || fileName.isEmpty || entry == null) return false;
+    final local = await (_db.select(_db.attachments)..where((x) => x.id.equals(id as String))).getSingleOrNull();
+    if (local != null && local.deletedAt == null) return false;
+    final base = (await _files.attachmentsDir()).path;
+    final relative = p.join(id as String, FileStorage.sanitizeFileName(fileName));
+    final dest = File(FileStorage.resolveInside(base, relative));
+    await _extract(entry, dest);
+    final hash = await FileStorage.sha256Of(dest);
+    if (row['sha256'] is String && row['sha256'] != hash) {
+      await dest.parent.delete(recursive: true);
+      return false;
+    }
+    final mime = _str(row['mimeType'], 120);
+    final result = await table.import(
+      _db,
+      _tracker,
+      row,
+      fixed: {
+        'file_name': fileName,
+        'relative_path': relative,
+        'sha256': hash,
+        'size_bytes': await dest.length(),
+        'mime_type': mime.isEmpty ? 'application/octet-stream' : mime,
+      },
+    );
+    return result == RowResult.added || result == RowResult.updated;
+  }
+
+  Future<void> _restoreRecording(Archive archive, TableSnapshot table, Map row) async {
+    final path = row['path'];
+    final id = row['id'];
+    if (path is! String || !TableSnapshot.isId(id)) return;
+    if (await (_db.select(_db.captures)..where((c) => c.id.equals(id as String))).getSingleOrNull() != null) return;
+    final name = FileStorage.sanitizeFileName(p.basename(path));
+    final dest = File(FileStorage.resolveInside((await _files.recordingsDir()).path, name));
+    final entry = archive.findFile(path);
+    // The transcript is worth keeping even when the audio is gone.
+    if (entry != null && !await dest.exists()) await _extract(entry, dest);
+    await table.import(_db, _tracker, row, fixed: {'audio_path': name});
+  }
+
+  static Future<void> _extract(ArchiveFile entry, File dest) async {
+    await dest.parent.create(recursive: true);
+    final out = OutputFileStream(dest.path);
+    entry.writeContent(out);
+    await out.close();
+  }
+
+  /// Rejects archives that are too big or name files outside their folder.
+  static void checkArchive(Archive archive) {
+    if (archive.length > _maxEntries) throw const BackupError('too_many_entries');
+    var total = 0;
+    for (final f in archive) {
+      total += f.size;
+      if (total > _maxTotalBytes) throw const BackupError('too_large');
+      _checkEntryName(f.name);
     }
   }
 
@@ -370,20 +238,6 @@ class BackupService {
     }
   }
 
-  Future<bool> _incomingNewer(TableInfo table, String id, Map m) async {
-    final row = await _db
-        .customSelect(
-          'SELECT updated_at FROM ${table.actualTableName} WHERE id = ?',
-          variables: [Variable.withString(id)],
-        )
-        .getSingleOrNull();
-    if (row == null) return true;
-    final local = DateTime.fromMillisecondsSinceEpoch(row.read<int>('updated_at') * 1000, isUtc: true);
-    return _date(m['updatedAt']).isAfter(local);
-  }
-
-  static final _uuidRe = RegExp(r'^[0-9a-fA-F-]{36}$');
-  static String? _uuid(Object? v) => v is String && _uuidRe.hasMatch(v) ? v : null;
   static String _str(Object? v, int max) => v is String ? (v.length > max ? v.substring(0, max) : v) : '';
   static int? _int(Object? v) => v is num ? v.toInt() : null;
   static int? _minute(Object? v) {
@@ -391,37 +245,49 @@ class BackupService {
     return m != null && m >= 0 && m < 1440 ? m : null;
   }
 
-  static DateTime _date(Object? v) => _dateOrNull(v) ?? DateTime.now().toUtc();
-  static DateTime? _dateOrNull(Object? v) => v is String && v.isNotEmpty ? DateTime.tryParse(v)?.toUtc() : null;
   static List<Map> _list(Object? v) => v is List ? v.whereType<Map>().toList() : const [];
-  static String _ids(Object? v) =>
-      jsonEncode(v is List ? v.whereType<String>().where(_uuidRe.hasMatch).toSet().toList() : const <String>[]);
 
   // ------------------------------------------------------------- exports
 
-  Future<File> exportNotesMarkdown() async {
+  /// Every note as a file other apps can open: Markdown for text, the
+  /// source file for code. A note with attachments gets its own folder, with
+  /// the original files next to it.
+  Future<File> exportNotes() async {
     final out = await _files.exportsDir();
     final path = p.join(out.path, 'NoteIt-notes-${DateTime.now().millisecondsSinceEpoch}.zip');
     final notes = await (_db.select(_db.notes)..where((n) => n.deletedAt.isNull() & n.trashedAt.isNull())).get();
+    final rows = await (_db.select(
+      _db.attachments,
+    )..where((a) => a.deletedAt.isNull() & a.ownerType.equals(AttachmentOwner.note.index))).get();
+    final owned = <String, List<Attachment>>{};
+    for (final a in rows) {
+      if (a.ownerId case final id?) (owned[id] ??= []).add(a.toEntity());
+    }
+    final base = (await _files.attachmentsDir()).path;
     final enc = ZipFileEncoder()..create(path);
     final used = <String>{};
-    for (final n in notes) {
-      var name = FileStorage.sanitizeFileName(n.title.trim().isEmpty ? 'note-${n.id.substring(0, 8)}' : n.title.trim());
-      if (name.length > 80) name = name.substring(0, 80);
-      var unique = name;
-      for (var i = 2; !used.add(unique.toLowerCase()); i++) {
-        unique = '$name ($i)';
+    for (final row in notes) {
+      final n = row.toEntity();
+      var name = NoteExporter.fileStem(n);
+      for (var i = 2; !used.add(name.toLowerCase()); i++) {
+        name = '${NoteExporter.fileStem(n)} ($i)';
       }
-      final md = StringBuffer()
-        ..writeln('---')
-        ..writeln('created: ${_ts(n.createdAt)}')
-        ..writeln('updated: ${_ts(n.updatedAt)}')
-        ..writeln('---')
-        ..writeln()
-        ..writeln('# ${n.title}')
-        ..writeln()
-        ..writeln(n.plainText);
-      enc.addArchiveFile(ArchiveFile.string('$unique.md', md.toString()));
+      final files = await ExportFile.prepare(
+        owned[n.id] ?? const [],
+        (a) async => FileStorage.resolveInside(base, a.relativePath),
+      );
+      final folder = files.isEmpty ? '' : '$name/';
+      if (n.isCode) {
+        enc.addArchiveFile(ArchiveFile.string('$folder${NoteExporter.sourceFileName(n, stem: name)}', n.plainText));
+      } else {
+        final front = '---\ncreated: ${_ts(n.createdAt)}\nupdated: ${_ts(n.updatedAt)}\n---\n\n';
+        enc.addArchiveFile(
+          ArchiveFile.string('$folder$name.md', '$front${NoteExporter.toMarkdown(n, files: files)}\n'),
+        );
+      }
+      for (final f in files) {
+        await enc.addFile(f.file, '${folder}attachments/${f.name}');
+      }
     }
     await enc.close();
     return File(path);
@@ -461,8 +327,9 @@ class BackupService {
   }
 
   /// Imports text files as notes. Source-code files (by extension) become
-  /// code notes with their content kept exactly (only CRLF → LF); .txt / .md
-  /// become rich notes (first heading or line = title).
+  /// code notes with their content kept exactly (only CRLF → LF). Markdown
+  /// becomes a formatted note; plain text is kept as written, titled by its
+  /// file name.
   Future<int> importTextFiles(List<File> files, {List<String>? names}) async {
     var count = 0;
     final now = DateTime.now().toUtc();
@@ -499,11 +366,16 @@ class BackupService {
         count++;
         continue;
       }
-      final body = text.replaceFirst(RegExp(r'^---\n[\s\S]*?\n---\n'), '').trim();
-      final lines = body.split('\n');
-      final first = lines.isEmpty ? '' : lines.first.replaceFirst(RegExp(r'^#+\s*'), '').trim();
-      final title = first.isEmpty ? p.basenameWithoutExtension(name) : first;
-      final rest = lines.skip(1).join('\n').trim();
+      final markdown = lang?.id == 'markdown' || const {'.md', '.markdown'}.contains(p.extension(name).toLowerCase());
+      var title = p.basenameWithoutExtension(name);
+      var body = '';
+      var rest = text.trimRight();
+      if (markdown) {
+        final m = MarkdownImport.parse(text);
+        title = m.title ?? title;
+        body = m.body;
+        rest = m.plainText;
+      }
       final id = const Uuid().v4();
       await _db
           .into(_db.notes)
@@ -513,6 +385,7 @@ class BackupService {
               createdAt: now,
               updatedAt: now,
               title: Value(title.length > 300 ? title.substring(0, 300) : title),
+              body: Value(body),
               plainText: Value(rest),
               source: Value(NoteSource.import.index),
             ),

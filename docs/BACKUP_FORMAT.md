@@ -1,18 +1,37 @@
-# `.noteit` backup format (version 1)
+# `.noteit` backup format (version 2)
 
 A standard ZIP archive:
 
 ```
-manifest.json      {"format":"noteit-backup","version":1,"createdAt":ISO-8601,"app":{…},"counts":{…}}
-data.json          {"folders":[…],"tags":[…],"notes":[…],"tasks":[…],"completions":[…],"attachments":[…]}
+manifest.json      {"format":"noteit-backup","version":2,"createdAt":ISO-8601,"app":{…},"counts":{…}}
+data.json          one list per kind of data (below), plus "preferences"
 files/<attachmentId>/<sanitized original name>
+recordings/<file>
 ```
 
+`data.json` keys: `folders`, `tags`, `notes`, `noteHistory`, `tasks`, `completions`, `decks`, `cards`, `cardReviews`, `counters`, `counterEvents`, `alarms`, `focusSessions`, `glossary`, `attachments`, `recordings`, `preferences`.
+
+- Field names are the database columns in camelCase, read from the schema itself (`TableSnapshot`), so a new column is backed up without extra code. A test fails if a new table is neither backed up nor listed as device-only.
 - Timestamps are ISO-8601 UTC; dates are `yyyy-MM-dd`; ids are UUIDs.
 - `notes[].body` is a Quill Delta JSON string; `plainText` is always present so the content is readable without Note It!.
 - `tasks[].recurrence` is the rule object (`freq`, `start`, `interval`, `weekdays`, `until`, `count`).
-- `attachments[]` include the original `fileName`, `mimeType`, `sizeBytes`, `sha256` and archive `path`.
+- `attachments[]` include the original `fileName`, `mimeType`, `sizeBytes`, `sha256`, layout, and archive `path`.
+- Left out on purpose: sync revisions and queue, scheduled notifications, running timers, installed AI models, and account state. They describe a device, not the user's data.
 
-**Restore** merges by id: newer `updatedAt` wins, nothing local is deleted, restoring twice is idempotent. Safety limits: ≤ 50 000 entries, ≤ 8 GiB uncompressed, `data.json` ≤ 256 MiB, entry names with `..`, absolute paths or NUL are rejected, every field is type- and length-checked, attachment hashes are verified.
+**Restore** merges and never deletes:
 
-Other exports: Notes → ZIP of Markdown files with front-matter; Tasks → UTF-8 CSV (BOM, RFC 4180, formula-injection guarded).
+- Rows with a UUID: the newer `updatedAt` wins; something deleted on the device comes back.
+- Rows numbered per device (alarms, history, counter events, focus sessions, glossary) are added only if the same entry isn't there yet, so restoring twice changes nothing.
+- Preferences fill gaps only.
+- Version 1 files restore too. Files from a newer version are refused with a message.
+
+**Safety limits**: ≤ 50 000 entries, ≤ 8 GiB uncompressed, `data.json` ≤ 256 MiB. Entry names with `..`, absolute paths or NUL are rejected. Every value must fit its column (type, range, id shape); attachment hashes are verified.
+
+## One note with its files
+
+Exporting a note that has attachments gives a ZIP: the note as PDF, Word, Markdown or text, the original files in `attachments/`, and `note.json`, from which Note It! rebuilds the note, with files in the same places, under new ids.
+
+## Other exports
+
+- **All notes**: ZIP of Markdown files with front matter; code notes as source files; a folder per note that has attachments.
+- **Tasks**: UTF-8 CSV (BOM, RFC 4180, formula-injection guarded).
