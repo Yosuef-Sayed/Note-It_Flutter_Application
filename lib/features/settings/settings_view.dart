@@ -434,12 +434,11 @@ class _Group extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(title),
-        Container(
-          decoration: BoxDecoration(
-            color: t.raised,
-            borderRadius: Radii.card,
-            border: Border.all(color: t.line),
-          ),
+        // A Material (not a coloured Container) so list tiles inside can
+        // paint their own ink splashes and selection backgrounds.
+        Material(
+          color: t.raised,
+          shape: RoundedRectangleBorder(borderRadius: Radii.card, side: BorderSide(color: t.line)),
           clipBehavior: Clip.antiAlias,
           child: Column(children: children),
         ),

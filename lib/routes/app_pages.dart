@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 
+import '../features/ai_assistant/glossary_view.dart';
 import '../features/attachments/files_view.dart';
 import '../features/clock/clock_view.dart';
 import '../features/clock/pomodoro_view.dart';
@@ -20,6 +21,7 @@ import '../features/recurring_tasks/routines_view.dart';
 import '../features/search/search_view.dart';
 import '../features/settings/settings_view.dart';
 import '../features/shell/home_shell.dart';
+import '../features/tasks/matrix_view.dart';
 import '../features/tasks/task_detail_view.dart';
 import '../features/voice_recording/capture_result_view.dart';
 import '../features/voice_recording/capture_view.dart';
@@ -61,6 +63,8 @@ abstract final class AppPages {
     ),
     GetPage(name: Routes.pomodoro, page: () => const PomodoroView()),
     GetPage(name: Routes.counters, page: () => const CountersView()),
+    GetPage(name: Routes.matrix, page: () => const MatrixView()),
+    GetPage(name: Routes.glossary, page: () => const GlossaryView()),
     GetPage(name: Routes.deck, page: () => const DeckView(), transition: Transition.cupertino),
     GetPage(name: Routes.study, page: () => const StudyView(), transition: Transition.downToUp, fullscreenDialog: true),
   ];

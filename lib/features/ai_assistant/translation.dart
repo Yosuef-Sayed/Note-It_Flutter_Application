@@ -34,6 +34,58 @@ abstract interface class Translator {
   Future<List<String>> translateAll(List<String> texts, {required String from, required String to});
 }
 
+/// Common technical and everyday (incl. Egyptian colloquial) terms whose
+/// translation is pinned. Personal glossary entries take precedence.
+const builtInGlossary = <(String, String)>[
+  ('فلاتر', 'Flutter'),
+  ('دارت', 'Dart'),
+  ('بايثون', 'Python'),
+  ('جافا سكريبت', 'JavaScript'),
+  ('جافا', 'Java'),
+  ('أندرويد', 'Android'),
+  ('اندرويد', 'Android'),
+  ('آيفون', 'iPhone'),
+  ('ايفون', 'iPhone'),
+  ('جوجل', 'Google'),
+  ('جيت هب', 'GitHub'),
+  ('قاعدة بيانات', 'database'),
+  ('قاعدة البيانات', 'the database'),
+  ('واجهة برمجة التطبيقات', 'API'),
+  ('سيرفر', 'server'),
+  ('ريبو', 'repository'),
+  ('باج', 'bug'),
+  ('ديبلوي', 'deploy'),
+  ('بروجكت', 'project'),
+  ('بروجيكت', 'project'),
+  ('تاسك', 'task'),
+  ('ديدلاين', 'deadline'),
+  ('ميتنج', 'meeting'),
+  ('ميتينج', 'meeting'),
+  ('بريزنتيشن', 'presentation'),
+  ('إيميل', 'email'),
+  ('ايميل', 'email'),
+  ('لابتوب', 'laptop'),
+  ('سكشن', 'section'),
+  ('محاضرة', 'lecture'),
+  ('امتحان', 'exam'),
+  ('سوبر ماركت', 'supermarket'),
+  ('صيدلية', 'pharmacy'),
+  ('جيم', 'gym'),
+];
+
+/// Personal entries first (they override built-ins with the same Arabic
+/// term), longest first so multi-word terms win over their parts.
+List<(String, String)> mergeGlossary(List<(String, String)> personal) {
+  final seen = <String>{};
+  final out = <(String, String)>[];
+  for (final e in [...personal, ...builtInGlossary]) {
+    if (e.$1.isEmpty || e.$2.isEmpty || !seen.add(e.$1)) continue;
+    out.add(e);
+  }
+  out.sort((a, b) => b.$1.length.compareTo(a.$1.length));
+  return out;
+}
+
 /// Keeps names, numbers and personal glossary terms intact across
 /// translation by swapping them for opaque markers and restoring them.
 class TermShield {
@@ -55,18 +107,31 @@ class TermShield {
     for (final (ar, en) in glossary) {
       final src = from == 'ar' ? ar : en;
       final dst = from == 'ar' ? en : ar;
-      if (src.isEmpty || !s.contains(src)) continue;
-      s = s.replaceAll(src, _mark(dst));
+      if (src.isEmpty || !s.toLowerCase().contains(src.toLowerCase())) continue;
+      // Whole words only ("app" must not match inside "happy"). Arabic terms
+      // may carry attached prefixes (و ف ب ل ال وال بال…), kept outside the
+      // marker so the sentence stays grammatical.
+      final re = from == 'ar'
+          ? RegExp('(?<![\\p{L}])((?:و|ف)?(?:ب|ل|ك)?(?:ال)?)${RegExp.escape(src)}(?![\\p{L}])', unicode: true)
+          : RegExp('(?<![\\p{L}])()${RegExp.escape(src)}(?![\\p{L}])', unicode: true, caseSensitive: false);
+      s = s.replaceAllMapped(re, (m) => '${m[1]}${_mark(dst)}');
     }
     // Numbers (incl. times like 5:30 and dates like 24/12) are kept verbatim,
     // normalized to ASCII digits.
-    s = s.replaceAllMapped(RegExp(r'[0-9٠-٩۰-۹]+([:/.,][0-9٠-٩۰-۹]+)*'), (m) => _mark(_ascii(m[0]!)));
+    // Digits inside an existing marker (⟦12⟧) are not user numbers.
+    s = s.replaceAllMapped(
+      RegExp(r'(?<![⟦0-9])[0-9٠-٩۰-۹]+([:/.,][0-9٠-٩۰-۹]+)*(?![0-9]*⟧)'),
+      (m) => _mark(_ascii(m[0]!)),
+    );
     return s;
   }
 
   String restore(String text) {
     var s = text;
-    _restore.forEach((k, v) => s = s.replaceAll(k, v));
+    // Newest first, so a marker that ended up inside another is unwrapped.
+    for (final e in _restore.entries.toList().reversed) {
+      s = s.replaceAll(e.key, e.value);
+    }
     // A marker the model dropped can't be restored; strip leftovers.
     return s.replaceAll(RegExp(r'⟦\d+⟧'), '').trim();
   }
@@ -91,12 +156,13 @@ class HalaTranslator implements Translator {
   bool get available => _models.activeTranslator != null;
 
   Future<List<(String, String)>> _glossary() async {
-    if (!sl.isRegistered<AppDatabase>()) return const [];
-    final db = sl<AppDatabase>();
-    final rows = await (db.select(db.glossaryEntries)..orderBy([(g) => OrderingTerm.desc(g.id)])).get();
-    final list = [for (final r in rows) (r.arabic.trim(), r.english.trim())];
-    list.sort((a, b) => b.$1.length.compareTo(a.$1.length));
-    return list;
+    final personal = <(String, String)>[];
+    if (sl.isRegistered<AppDatabase>()) {
+      final db = sl<AppDatabase>();
+      final rows = await (db.select(db.glossaryEntries)..orderBy([(g) => OrderingTerm.desc(g.id)])).get();
+      personal.addAll([for (final r in rows) (r.arabic.trim(), r.english.trim())]);
+    }
+    return mergeGlossary(personal);
   }
 
   @override

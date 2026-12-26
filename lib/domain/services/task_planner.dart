@@ -159,3 +159,37 @@ abstract final class TaskPlanner {
     return done / occ.length;
   }
 }
+
+/// Eisenhower matrix quadrants.
+enum Quadrant { doFirst, schedule, delegate, later }
+
+abstract final class Eisenhower {
+  /// Days ahead (inclusive) at which a dated task counts as urgent when its
+  /// urgency is automatic. Overdue tasks are always urgent.
+  static const urgentWithinDays = 2;
+
+  static bool isImportant(TaskItem t) => t.priority.index >= TaskPriority.medium.index;
+
+  static bool isUrgent(TaskItem t, LocalDate today) => switch (t.urgency) {
+    Urgency.urgent => true,
+    Urgency.notUrgent => false,
+    Urgency.auto => t.dueDate != null && today.daysUntil(t.dueDate!) <= urgentWithinDays,
+  };
+
+  static Quadrant of(TaskItem t, LocalDate today) {
+    final i = isImportant(t), u = isUrgent(t, today);
+    return i ? (u ? Quadrant.doFirst : Quadrant.schedule) : (u ? Quadrant.delegate : Quadrant.later);
+  }
+
+  /// The edit that moves [t] into [q] with the smallest change: importance
+  /// via priority (kept if already on the right side), urgency via the
+  /// explicit override.
+  static TaskItem moveTo(TaskItem t, Quadrant q) {
+    final wantImportant = q == Quadrant.doFirst || q == Quadrant.schedule;
+    final wantUrgent = q == Quadrant.doFirst || q == Quadrant.delegate;
+    var p = t.priority;
+    if (wantImportant && !isImportant(t)) p = TaskPriority.high;
+    if (!wantImportant && isImportant(t)) p = TaskPriority.low;
+    return t.copyWith(priority: p, urgency: wantUrgent ? Urgency.urgent : Urgency.notUrgent);
+  }
+}
