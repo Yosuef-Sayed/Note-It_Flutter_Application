@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/di/injector.dart';
+import '../../core/services/file_storage.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
@@ -9,6 +11,7 @@ import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../organization/pickers.dart';
+import 'note_export.dart';
 
 /// Long-press / overflow actions shared by the notes list and editor.
 abstract final class NoteActions {
@@ -57,6 +60,14 @@ abstract final class NoteActions {
               if (picked == null) return;
               final fresh = await _repo.getNote(note.id);
               if (fresh != null) await _repo.save(fresh.copyWith(tagIds: picked));
+            },
+          ),
+          SheetAction(
+            icon: Icons.ios_share_rounded,
+            label: 'export_note'.tr,
+            onTap: () {
+              Get.back();
+              exportNote(note);
             },
           ),
           SheetAction(
@@ -131,5 +142,35 @@ class _TintRow extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Choose a format, then hand the file to the system share sheet (save to
+/// Files/Drive, email, another app…). Nothing is uploaded by Note It!.
+Future<void> exportNote(Note note) async {
+  final f = await Dialogs.sheet<NoteExportFormat>(
+    Builder(
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(title: Text('export_note'.tr, style: context.text.titleLarge), subtitle: Text('export_note_desc'.tr)),
+          for (final (fmt, icon, label) in [
+            (NoteExportFormat.pdf, Icons.picture_as_pdf_outlined, 'export_pdf'.tr),
+            (NoteExportFormat.docx, Icons.description_outlined, 'export_docx'.tr),
+            (NoteExportFormat.md, Icons.tag_rounded, 'export_md'.tr),
+            (NoteExportFormat.txt, Icons.notes_rounded, 'export_txt'.tr),
+          ])
+            SheetAction(icon: icon, label: label, onTap: () => Get.back(result: fmt)),
+          const SizedBox(height: Gap.md),
+        ],
+      ),
+    ),
+  );
+  if (f == null) return;
+  try {
+    final file = await NoteExporter.write(note, f, sl<FileStorage>());
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], subject: note.title));
+  } catch (_) {
+    Toast.error('export_failed'.tr);
   }
 }

@@ -15,6 +15,7 @@ import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../ai_assistant/note_ai_tools.dart';
+import '../attachments/attachment_board.dart';
 import '../attachments/attachment_strip.dart';
 import '../shared/stores.dart';
 import 'note_actions.dart';
@@ -372,7 +373,7 @@ class NoteEditorView extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: Gap.xl),
-                          if (n != null) AttachmentStrip(owner: AttachmentOwner.note, ownerId: n.id),
+                          if (n != null) AttachmentBoard(owner: AttachmentOwner.note, ownerId: n.id),
                         ],
                       ),
                     ),

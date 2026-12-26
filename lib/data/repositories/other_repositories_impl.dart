@@ -309,6 +309,13 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
       );
 
   @override
+  Future<void> setLayouts(Map<String, ({int x, int y, int w, int h})> layout) => _db.transaction(() async {
+    for (final e in layout.entries) {
+      await setLayout(e.key, x: e.value.x, y: e.value.y, w: e.value.w, h: e.value.h);
+    }
+  });
+
+  @override
   Future<void> reorder(List<String> orderedIds) => _db.transaction(() async {
     for (var i = 0; i < orderedIds.length; i++) {
       await (_db.update(

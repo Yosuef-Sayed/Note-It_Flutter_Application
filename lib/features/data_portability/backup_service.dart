@@ -11,6 +11,7 @@ import '../../core/utils/text_normalizer.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
 import '../../domain/entities/entities.dart';
+import '../notes/code/code_languages.dart';
 
 class BackupError implements Exception {
   const BackupError(this.reason);
@@ -459,17 +460,49 @@ class BackupService {
     return File(path);
   }
 
-  /// Imports .txt / .md files as notes (first heading or line = title).
-  Future<int> importTextFiles(List<File> files) async {
+  /// Imports text files as notes. Source-code files (by extension) become
+  /// code notes with their content kept exactly (only CRLF → LF); .txt / .md
+  /// become rich notes (first heading or line = title).
+  Future<int> importTextFiles(List<File> files, {List<String>? names}) async {
     var count = 0;
     final now = DateTime.now().toUtc();
-    for (final f in files) {
+    for (var i = 0; i < files.length; i++) {
+      final f = files[i];
       if (await f.length() > 5 * 1024 * 1024) continue;
+      final name = names != null && i < names.length ? names[i] : p.basename(f.path);
       final text = utf8.decode(await f.readAsBytes(), allowMalformed: true).replaceAll('\r\n', '\n');
+      final lang = languageForExtension(p.extension(name));
+      if (lang != null && lang.id != 'plaintext' && lang.id != 'markdown') {
+        final id = const Uuid().v4();
+        final title = p.basename(name);
+        await _db
+            .into(_db.notes)
+            .insert(
+              NotesCompanion.insert(
+                id: id,
+                createdAt: now,
+                updatedAt: now,
+                title: Value(title.length > 300 ? title.substring(0, 300) : title),
+                plainText: Value(text),
+                kind: Value(NoteKind.code.index),
+                codeLanguage: Value(lang.id),
+                source: Value(NoteSource.import.index),
+              ),
+            );
+        await _db.upsertSearch(
+          entityId: id,
+          entityType: 'note',
+          title: TextNormalizer.normalize(title),
+          body: TextNormalizer.normalize(text),
+        );
+        await _tracker.track(SyncEntity.notes, id);
+        count++;
+        continue;
+      }
       final body = text.replaceFirst(RegExp(r'^---\n[\s\S]*?\n---\n'), '').trim();
       final lines = body.split('\n');
       final first = lines.isEmpty ? '' : lines.first.replaceFirst(RegExp(r'^#+\s*'), '').trim();
-      final title = first.isEmpty ? p.basenameWithoutExtension(f.path) : first;
+      final title = first.isEmpty ? p.basenameWithoutExtension(name) : first;
       final rest = lines.skip(1).join('\n').trim();
       final id = const Uuid().v4();
       await _db

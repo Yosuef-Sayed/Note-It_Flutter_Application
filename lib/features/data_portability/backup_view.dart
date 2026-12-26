@@ -16,6 +16,7 @@ import '../../core/widgets/paper.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
 import '../notifications/notification_service.dart';
+import '../notes/note_import.dart';
 import 'backup_service.dart';
 
 class BackupView extends StatefulWidget {
@@ -143,19 +144,7 @@ class _BackupViewState extends State<BackupView> {
                 Icons.note_add_outlined,
                 'import_text'.tr,
                 'import_text_desc'.tr,
-                () => _run(() async {
-                  final files = await FilePicker.pickFiles(
-                    type: FileType.custom,
-                    allowedExtensions: ['txt', 'md', 'markdown'],
-                  );
-                  final local = <File>[
-                    for (final f in files)
-                      if (f.path != null) File(f.path!),
-                  ];
-                  if (local.isEmpty) return;
-                  final n = await _svc.importTextFiles(local);
-                  Toast.show('import_done'.trWith({'count': n}));
-                }),
+                () => _run(NoteImport.pickAndImport),
               ),
               tile(
                 Icons.playlist_add_rounded,

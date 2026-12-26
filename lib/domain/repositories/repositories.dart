@@ -143,6 +143,10 @@ abstract interface class AttachmentRepository {
 
   /// Moves/resizes an attachment on the note canvas.
   Future<void> setLayout(String id, {required int x, required int y, required int w, required int h});
+
+  /// Saves a whole canvas layout in one transaction (a move can shift
+  /// several tiles; all of them change together or none does).
+  Future<void> setLayouts(Map<String, ({int x, int y, int w, int h})> layout);
   Future<void> reorder(List<String> orderedIds);
   Stream<int> watchTotalBytes();
 }

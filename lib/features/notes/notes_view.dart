@@ -15,6 +15,7 @@ import '../../domain/repositories/repositories.dart';
 import '../../routes/app_routes.dart';
 import '../shared/stores.dart';
 import '../shell/home_shell.dart';
+import 'note_import.dart';
 import 'note_actions.dart';
 import 'widgets/note_card.dart';
 
@@ -383,6 +384,8 @@ class _NotesMenu extends StatelessWidget {
             Get.toNamed(Routes.trash);
           case 'organize':
             Get.toNamed(Routes.organize);
+          case 'import':
+            NoteImport.pickAndImport();
           case 'updated':
             controller.sort.value = NoteSort.updated;
           case 'created':
@@ -408,6 +411,10 @@ class _NotesMenu extends StatelessWidget {
         PopupMenuItem(
           value: 'organize',
           child: ListTile(leading: const Icon(Icons.folder_outlined), title: Text('organize'.tr)),
+        ),
+        PopupMenuItem(
+          value: 'import',
+          child: ListTile(leading: const Icon(Icons.file_download_outlined), title: Text('import_note_files'.tr)),
         ),
         PopupMenuItem(
           value: 'archive',

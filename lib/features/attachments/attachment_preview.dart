@@ -5,6 +5,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:path/path.dart' as p;
+import 'package:pdfx/pdfx.dart';
+import 'package:re_editor/re_editor.dart';
+import 'package:re_highlight/styles/atom-one-dark.dart';
+import 'package:re_highlight/styles/atom-one-light.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../core/di/injector.dart';
 import '../../core/theme/app_theme.dart';
@@ -13,11 +19,12 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
+import '../notes/code/code_languages.dart';
 import 'attachment_strip.dart';
 
-/// In-app preview for images, text and audio. Everything else shows file
-/// details and opens in an external app — we never assume a format can be
-/// rendered.
+/// In-app viewer: images (zoom), video and audio players, PDF pages, text,
+/// and syntax-highlighted code files. Anything else shows file details and
+/// opens in an external app — we never assume a format can be rendered.
 class AttachmentPreview extends StatelessWidget {
   const AttachmentPreview({super.key, required this.attachment, required this.path});
   final Attachment attachment;
@@ -66,7 +73,13 @@ class AttachmentPreview extends StatelessWidget {
         child: Center(child: Image.file(File(path), errorBuilder: (_, _, _) => _info(context))),
       );
     }
-    if (a.isText && a.sizeBytes < 2 * 1024 * 1024) return _TextPreview(path: path);
+    if (a.isVideo) return _VideoView(path: path);
+    if (a.isPdf) return _PdfView(path: path);
+    final lang = languageForExtension(p.extension(a.fileName));
+    if (a.sizeBytes < 2 * 1024 * 1024) {
+      if (lang != null && lang.id != 'plaintext') return _CodePreview(path: path, language: lang);
+      if (a.isText || lang != null) return _TextPreview(path: path);
+    }
     if (a.isAudio)
       return Column(
         children: [
@@ -214,6 +227,205 @@ class AudioControls extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+class _VideoView extends StatefulWidget {
+  const _VideoView({required this.path});
+  final String path;
+  @override
+  State<_VideoView> createState() => _VideoViewState();
+}
+
+class _VideoViewState extends State<_VideoView> {
+  late final _c = VideoPlayerController.file(File(widget.path));
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.initialize().then((_) {
+      if (mounted) setState(() {});
+    }, onError: (_) {
+      if (mounted) setState(() => _failed = true);
+    });
+    _c.addListener(_tick);
+  }
+
+  void _tick() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _c.removeListener(_tick);
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    if (_failed) {
+      return Center(child: Text('preview_unsupported'.tr, style: context.text.bodyMedium));
+    }
+    if (!_c.value.isInitialized) return const Center(child: CircularProgressIndicator());
+    final v = _c.value;
+    return Column(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            onTap: () => v.isPlaying ? _c.pause() : _c.play(),
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: v.aspectRatio == 0 ? 16 / 9 : v.aspectRatio,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    VideoPlayer(_c),
+                    AnimatedOpacity(
+                      opacity: v.isPlaying ? 0 : 1,
+                      duration: Motion.fast,
+                      child: const CircleAvatar(
+                        radius: 32,
+                        backgroundColor: Colors.black45,
+                        child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 40),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.lg),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: () => v.isPlaying ? _c.pause() : _c.play(),
+                  icon: Icon(v.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                ),
+                Text(Fmt.duration(v.position), style: context.text.labelMedium),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Gap.sm),
+                    child: VideoProgressIndicator(
+                      _c,
+                      allowScrubbing: true,
+                      colors: VideoProgressColors(playedColor: t.accent, bufferedColor: t.line, backgroundColor: t.sunken),
+                    ),
+                  ),
+                ),
+                Text(Fmt.duration(v.duration), style: context.text.labelMedium),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PdfView extends StatefulWidget {
+  const _PdfView({required this.path});
+  final String path;
+  @override
+  State<_PdfView> createState() => _PdfViewState();
+}
+
+class _PdfViewState extends State<_PdfView> {
+  late final _c = PdfControllerPinch(document: PdfDocument.openFile(widget.path));
+  int _page = 1;
+  int _pages = 0;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Stack(
+      children: [
+        PdfViewPinch(
+          controller: _c,
+          backgroundDecoration: BoxDecoration(color: t.sunken),
+          onDocumentLoaded: (d) => setState(() => _pages = d.pagesCount),
+          onPageChanged: (p) => setState(() => _page = p),
+          onDocumentError: (_) => Toast.show('preview_unsupported'.tr),
+        ),
+        if (_pages > 0)
+          PositionedDirectional(
+            bottom: Gap.lg,
+            end: Gap.lg,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: Gap.xs),
+              decoration: BoxDecoration(color: t.ink.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(Radii.pill)),
+              child: Text('$_page / $_pages', style: context.text.labelMedium?.copyWith(color: t.paper)),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Read-only, syntax-highlighted view of a code file.
+class _CodePreview extends StatefulWidget {
+  const _CodePreview({required this.path, required this.language});
+  final String path;
+  final CodeLanguage language;
+  @override
+  State<_CodePreview> createState() => _CodePreviewState();
+}
+
+class _CodePreviewState extends State<_CodePreview> {
+  CodeLineEditingController? _c;
+
+  @override
+  void initState() {
+    super.initState();
+    File(widget.path).openRead(0, 1024 * 1024).fold<List<int>>([], (a, b) => a..addAll(b)).then((bytes) {
+      if (!mounted) return;
+      setState(() => _c = CodeLineEditingController.fromText(utf8.decode(bytes, allowMalformed: true)));
+    });
+  }
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _c;
+    if (c == null) return const Center(child: CircularProgressIndicator());
+    final t = context.tokens;
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: CodeEditor(
+        controller: c,
+        readOnly: true,
+        wordWrap: false,
+        style: CodeEditorStyle(
+          fontSize: 13,
+          fontFamily: Platform.isIOS ? 'Menlo' : 'monospace',
+          backgroundColor: t.paper,
+          codeTheme: CodeHighlightTheme(
+            languages: {widget.language.id: CodeHighlightThemeMode(mode: widget.language.mode)},
+            theme: t.isDark ? atomOneDarkTheme : atomOneLightTheme,
+          ),
+        ),
+        indicatorBuilder: (context, editingController, chunkController, notifier) => Row(
+          children: [DefaultCodeLineNumber(controller: editingController, notifier: notifier)],
+        ),
+      ),
     );
   }
 }
