@@ -267,17 +267,23 @@ class _Segmented extends StatelessWidget {
 
 /// Bottom-sheet quick add with live natural-language date detection.
 abstract final class QuickAddTask {
-  static Future<void> show({bool routine = false, String? folderId, LocalDate? date}) {
+  static Future<void> show({bool routine = false, String? folderId, LocalDate? date, int? minute}) {
     final title = TextEditingController();
-    final due = Rxn<LocalDate>(date);
-    final minute = RxnInt();
+    // `date`/`minute` come from context (e.g. the calendar day). A date or
+    // time typed in the title overrides them; one picked with a chip wins.
+    final due = Rxn<LocalDate>();
+    final dueMinute = RxnInt();
     final priority = TaskPriority.none.obs;
     final rule = Rxn<RecurrenceRule>(
       routine ? RecurrenceRule(frequency: RecurrenceFrequency.daily, start: date ?? LocalDate.today()) : null,
     );
     final detected = RxnString();
+    final typedDate = Rxn<LocalDate>();
+    final typedMinute = RxnInt();
     title.addListener(() {
       final w = DateResolver.resolve(title.text, LocalDate.today());
+      typedDate.value = w.date;
+      typedMinute.value = w.minute;
       detected.value = w.isEmpty
           ? null
           : [
@@ -291,8 +297,8 @@ abstract final class QuickAddTask {
       if (raw.isEmpty) return;
       final w = DateResolver.resolve(raw, LocalDate.today());
       final clean = due.value == null && !w.isEmpty ? DateResolver.stripFrom(raw, w) : raw;
-      final d = due.value ?? w.date;
-      final m = minute.value ?? w.minute;
+      final d = due.value ?? w.date ?? date;
+      final m = dueMinute.value ?? w.minute ?? minute;
       final reminder = Get.find<SettingsService>().defaultReminder.value;
       final task = await sl<TaskRepository>().create(
         title: clean.isEmpty ? raw : clean,
@@ -349,18 +355,26 @@ abstract final class QuickAddTask {
                       if (rule.value == null)
                         ActionChip(
                           avatar: const Icon(Icons.event_rounded, size: 18),
-                          label: Text(due.value == null ? 'due_date'.tr : Fmt.relativeDate(due.value!)),
+                          label: Text(
+                            (due.value ?? typedDate.value ?? date) == null
+                                ? 'due_date'.tr
+                                : Fmt.relativeDate((due.value ?? typedDate.value ?? date)!),
+                          ),
                           onPressed: () async {
-                            final d = await TaskPickers.date(context, initial: due.value);
+                            final d = await TaskPickers.date(context, initial: due.value ?? date);
                             if (d != null) due.value = d;
                           },
                         ),
                       ActionChip(
                         avatar: const Icon(Icons.schedule_rounded, size: 18),
-                        label: Text(minute.value == null ? 'add_time'.tr : Fmt.minuteOfDay(minute.value!)),
+                        label: Text(
+                          (dueMinute.value ?? typedMinute.value ?? minute) == null
+                              ? 'add_time'.tr
+                              : Fmt.minuteOfDay((dueMinute.value ?? typedMinute.value ?? minute)!),
+                        ),
                         onPressed: () async {
-                          final m = await TaskPickers.time(context, initial: minute.value);
-                          if (m != null) minute.value = m;
+                          final m = await TaskPickers.time(context, initial: dueMinute.value ?? minute);
+                          if (m != null) dueMinute.value = m;
                         },
                       ),
                       ActionChip(

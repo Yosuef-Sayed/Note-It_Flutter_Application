@@ -8,6 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:quick_actions/quick_actions.dart';
 
 import 'core/di/injector.dart';
+import 'core/widgets/common.dart';
 import 'features/ai_assistant/ai_engines.dart';
 import 'features/ai_assistant/translation.dart';
 import 'features/clock/alarm_service.dart';
@@ -65,6 +66,7 @@ Future<void> bootstrapDeferred() async {
   await _guard(Get.find<RecorderService>().init);
   await _guard(Get.find<SyncService>().init);
   await _guard(Get.find<EntitlementService>().init);
+  Toast.bottomClearance = () => Get.currentRoute == Routes.home ? 88 : 0;
   final alarms = Get.find<AlarmService>();
   alarms.onRing = (_) {
     if (Get.currentRoute != Routes.alarmRing) Get.toNamed(Routes.alarmRing);

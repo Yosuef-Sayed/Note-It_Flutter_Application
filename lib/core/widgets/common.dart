@@ -210,6 +210,10 @@ abstract final class Toast {
     ToastKind.error => const Duration(seconds: 6),
   };
 
+  /// Extra bottom space so toasts clear the floating dock and capture button
+  /// on the main tabs (set by the app shell; core can't depend on features).
+  static double Function()? bottomClearance;
+
   static void show(String message, {String? actionLabel, VoidCallback? onAction, IconData? icon, ToastKind? kind}) {
     final ctx = Get.context;
     if (ctx == null) return;
@@ -222,6 +226,7 @@ abstract final class Toast {
       SnackBar(
         persist: false,
         duration: durationFor(k),
+        margin: EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg + (bottomClearance?.call() ?? 0)),
         dismissDirection: DismissDirection.horizontal,
         content: Row(
           children: [

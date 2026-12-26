@@ -31,6 +31,8 @@ abstract final class Fmt {
 
   static String monthYear(DateTime d) => DateFormat.yMMMM(_loc).format(d);
 
+  static String monthShort(DateTime d) => DateFormat.MMM(_loc).format(d);
+
   static String dayMonth(DateTime d) => DateFormat.MMMd(_loc).format(d);
 
   static String fullDate(DateTime d) => DateFormat.yMMMMEEEEd(_loc).format(d);
