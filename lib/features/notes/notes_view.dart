@@ -121,22 +121,13 @@ class NotesView extends StatelessWidget {
             final grid = settings.notesGrid.value;
             return CustomScrollView(
               slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.md, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: Row(
-                      children: [
-                        Expanded(child: HighlightTitle('notes'.tr, style: context.text.displaySmall)),
-                        IconCircleButton(
-                          icon: Icons.search_rounded,
-                          tooltip: 'search'.tr,
-                          onTap: () => Get.toNamed(Routes.search),
-                        ),
-                        const SizedBox(width: Gap.xs),
-                        _NotesMenu(controller: c),
-                        const HubButton(),
-                      ],
-                    ),
+                SliverToBoxAdapter(
+                  child: TabHeader(
+                    title: HighlightTitle('notes'.tr, style: context.text.displaySmall),
+                    actions: [
+                      _NotesMenu(controller: c),
+                      const SearchButton(),
+                    ],
                   ),
                 ),
                 SliverToBoxAdapter(

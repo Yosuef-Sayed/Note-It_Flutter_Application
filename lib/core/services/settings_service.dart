@@ -50,6 +50,10 @@ class SettingsService extends GetxService {
   final tourDone = false.obs;
 
   // Pomodoro (minutes / count)
+  /// Heads-up for timed or important tasks that have no reminder set.
+  final autoReminders = true.obs;
+  final flashcardReminder = true.obs;
+  final flashcardReminderMinute = (19 * 60).obs;
   final pomoFocus = 25.obs;
   final pomoShort = 5.obs;
   final pomoLong = 15.obs;
@@ -79,6 +83,9 @@ class SettingsService extends GetxService {
     reduceMotion: 'pref.reduceMotion',
     tour: 'pref.tourDone',
     pomo: 'pref.pomodoro',
+    autoReminders: 'pref.autoReminders',
+    flash: 'pref.flashcardReminder',
+    flashMinute: 'pref.flashcardReminderMinute',
   );
 
   Future<SettingsService> load() async => apply(await _db.allKv());
@@ -107,6 +114,9 @@ class SettingsService extends GetxService {
     vibration.value = const {'normal', 'important', 'off'}.contains(m[_k.vibration]) ? m[_k.vibration]! : 'normal';
     reduceMotion.value = m[_k.reduceMotion] == 'true';
     tourDone.value = m[_k.tour] == 'true';
+    autoReminders.value = m[_k.autoReminders] != 'false';
+    flashcardReminder.value = m[_k.flash] != 'false';
+    flashcardReminderMinute.value = (int.tryParse(m[_k.flashMinute] ?? '') ?? 19 * 60).clamp(0, 1439);
     final pomo = (m[_k.pomo] ?? '').split(',').map(int.tryParse).toList();
     if (pomo.length == 4 && pomo.every((x) => x != null && x > 0 && x <= 180)) {
       pomoFocus.value = pomo[0]!;
@@ -230,6 +240,22 @@ class SettingsService extends GetxService {
   Future<void> setTourDone(bool v) async {
     tourDone.value = v;
     await _set(_k.tour, '$v');
+  }
+
+  Future<void> setAutoReminders(bool v) async {
+    autoReminders.value = v;
+    await _set(_k.autoReminders, '$v');
+  }
+
+  Future<void> setFlashcardReminder({bool? enabled, int? minute}) async {
+    if (enabled != null) {
+      flashcardReminder.value = enabled;
+      await _set(_k.flash, '$enabled');
+    }
+    if (minute != null) {
+      flashcardReminderMinute.value = minute;
+      await _set(_k.flashMinute, '$minute');
+    }
   }
 
   Future<void> setPomodoro({int? focus, int? short, int? long, int? every}) async {

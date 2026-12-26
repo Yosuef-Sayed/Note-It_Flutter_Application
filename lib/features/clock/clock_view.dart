@@ -22,6 +22,7 @@ import '../../core/widgets/pickers.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/services/clock_math.dart';
 import '../notifications/notification_service.dart';
+import '../notifications/alarm_access.dart';
 import '../notifications/permission_card.dart';
 import 'alarm_service.dart';
 import 'analog_clock.dart';
@@ -423,9 +424,10 @@ class _AlarmCard extends StatelessWidget {
           ),
           Switch(
             value: on,
-            onChanged: (v) {
+            onChanged: (v) async {
               Haptics.light();
-              Get.find<AlarmService>().setEnabled(alarm, v);
+              if (v && !await AlarmAccess.ensure()) return;
+              await Get.find<AlarmService>().setEnabled(alarm, v);
             },
           ),
         ],
@@ -447,7 +449,7 @@ abstract final class AlarmEditor {
 
     Future<void> preview(String sound) async {
       try {
-        await player.setAsset('assets/sounds/$sound.m4a');
+        await player.setAsset('assets/sounds/$sound.wav');
         await player.seek(Duration.zero);
         await player.play();
       } catch (_) {}
@@ -582,9 +584,13 @@ abstract final class AlarmEditor {
                       const Spacer(),
                       FilledButton(
                         onPressed: () async {
-                          final v = draft.value.copyWith(label: label.text, enabled: true);
+                          // Without its permissions an alarm can't be trusted
+                          // to ring: keep it, but switched off.
+                          final ok = await AlarmAccess.ensure();
+                          final v = draft.value.copyWith(label: label.text.trim(), enabled: ok);
                           alarm == null ? await s.create(v) : await s.save(v);
                           Get.back();
+                          if (!ok) return Toast.show('alarm_saved_off'.tr);
                           final u = ClockMath.until(v.next(DateTime.now()), DateTime.now());
                           Toast.success('rings_in'.trWith({'h': u.days * 24 + u.hours, 'm': u.minutes}));
                         },
@@ -632,7 +638,7 @@ class _DayDot extends StatelessWidget {
             color: selected ? t.accent : t.sunken,
             border: Border.all(color: selected ? t.accent : t.line),
           ),
-          child: Text(label, style: context.text.labelLarge?.copyWith(color: selected ? Colors.white : t.ink)),
+          child: Text(label, style: context.text.labelLarge?.copyWith(color: selected ? onColor(t.accent) : t.ink)),
         ),
       ),
     );
@@ -677,11 +683,11 @@ class _LiveState extends State<_Live> with SingleTickerProviderStateMixin {
 }
 
 class _Ring extends StatelessWidget {
-  const _Ring({required this.progress, required this.child, this.color, this.size = 260});
+  const _Ring({required this.progress, required this.child, this.color});
   final double progress;
   final Widget child;
   final Color? color;
-  final double size;
+  static const double size = 260;
 
   @override
   Widget build(BuildContext context) {
@@ -713,28 +719,19 @@ class _RingPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 14,
     );
-    final sweep = 2 * math.pi * progress;
-    final rect = Rect.fromCircle(center: c, radius: r);
+    if (progress <= 0) return;
+    // One even colour: a gradient shows a bright seam where it wraps.
     canvas.drawArc(
-      rect,
+      Rect.fromCircle(center: c, radius: r),
       -math.pi / 2,
-      sweep,
+      2 * math.pi * progress,
       false,
       Paint()
-        ..shader = SweepGradient(
-          startAngle: 0,
-          endAngle: 2 * math.pi,
-          colors: [color.withValues(alpha: 0.55), color],
-          transform: const GradientRotation(-math.pi / 2),
-        ).createShader(rect)
+        ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 14
         ..strokeCap = StrokeCap.round,
     );
-    // Ink-drop head.
-    final a = -math.pi / 2 + sweep;
-    canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * r, 9, Paint()..color = color);
-    canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * r, 4, Paint()..color = Colors.white);
   }
 
   @override
@@ -750,8 +747,31 @@ class _TimerTab extends StatefulWidget {
 class _TimerTabState extends State<_TimerTab> {
   final s = Get.find<TimerService>();
   late int _h = s.total.value.inHours, _m = s.total.value.inMinutes % 60, _s = s.total.value.inSeconds % 60;
+  late final _label = TextEditingController(text: s.label.value);
+  bool _zero = false;
 
   Duration get _picked => Duration(hours: _h, minutes: _m, seconds: _s);
+
+  @override
+  void dispose() {
+    _label.dispose();
+    super.dispose();
+  }
+
+  void _pick(VoidCallback change) => setState(() {
+    change();
+    if (_picked > Duration.zero) _zero = false;
+  });
+
+  Future<void> _start(Duration d) async {
+    if (d <= Duration.zero) return setState(() => _zero = true);
+    FocusScope.of(context).unfocus();
+    s.label.value = _label.text.trim();
+    // The timer always runs; permissions decide whether it can ring once the
+    // app is closed, so explain first and start either way.
+    await AlarmAccess.ensure(forTimer: true);
+    await s.start(d);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -762,25 +782,32 @@ class _TimerTabState extends State<_TimerTab> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.xl, Gap.xl, Gap.huge),
           children: [
-            SizedBox(
-              height: 200,
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _Wheel(value: _h, max: 23, unit: 'unit_hour'.tr, onChanged: (v) => setState(() => _h = v)),
-                    ),
-                    Expanded(
-                      child: _Wheel(value: _m, max: 59, unit: 'unit_min'.tr, onChanged: (v) => setState(() => _m = v)),
-                    ),
-                    Expanded(
-                      child: _Wheel(value: _s, max: 59, unit: 'unit_sec'.tr, onChanged: (v) => setState(() => _s = v)),
-                    ),
-                  ],
-                ),
+            const PermissionCard(needsExact: true),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _Wheel(value: _h, max: 23, label: 'hours'.tr, onChanged: (v) => _pick(() => _h = v)),
+                  ),
+                  Expanded(
+                    child: _Wheel(value: _m, max: 59, label: 'minutes'.tr, onChanged: (v) => _pick(() => _m = v)),
+                  ),
+                  Expanded(
+                    child: _Wheel(value: _s, max: 59, label: 'seconds'.tr, onChanged: (v) => _pick(() => _s = v)),
+                  ),
+                ],
               ),
             ),
+            if (_zero)
+              Padding(
+                padding: const EdgeInsets.only(top: Gap.sm),
+                child: Text(
+                  'timer_pick_length'.tr,
+                  textAlign: TextAlign.center,
+                  style: context.text.bodySmall?.copyWith(color: t.danger),
+                ),
+              ),
             const SizedBox(height: Gap.lg),
             Wrap(
               alignment: WrapAlignment.center,
@@ -791,21 +818,23 @@ class _TimerTabState extends State<_TimerTab> {
                   ActionChip(
                     label: Text('$m ${'unit_min'.tr}'),
                     onPressed: () {
-                      setState(() {
+                      _pick(() {
                         _h = m ~/ 60;
                         _m = m % 60;
                         _s = 0;
                       });
-                      s.start(Duration(minutes: m));
+                      _start(Duration(minutes: m));
                     },
                   ),
               ],
             ),
             const SizedBox(height: Gap.lg),
             TextField(
-              onChanged: (v) => s.label.value = v,
-              controller: TextEditingController(text: s.label.value),
+              controller: _label,
               maxLength: 40,
+              textInputAction: TextInputAction.done,
+              // Keeps the Start button above the keyboard, not just the field.
+              scrollPadding: const EdgeInsets.only(bottom: 140),
               decoration: InputDecoration(
                 labelText: 'timer_label'.tr,
                 prefixIcon: const Icon(Icons.label_outline_rounded),
@@ -815,7 +844,7 @@ class _TimerTabState extends State<_TimerTab> {
             Center(
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(minimumSize: const Size(200, 56)),
-                onPressed: _picked > Duration.zero ? () => s.start(_picked) : null,
+                onPressed: () => _start(_picked),
                 icon: const Icon(Icons.play_arrow_rounded),
                 label: Text('start'.tr),
               ),
@@ -862,9 +891,9 @@ class _TimerTabState extends State<_TimerTab> {
               if (!done) const SizedBox(width: Gap.md),
               if (done)
                 FilledButton.icon(
-                  onPressed: () {
-                    s.reset();
-                    s.start();
+                  onPressed: () async {
+                    await s.reset();
+                    await s.start();
                   },
                   icon: const Icon(Icons.replay_rounded),
                   label: Text('restart'.tr),
@@ -884,10 +913,10 @@ class _TimerTabState extends State<_TimerTab> {
 }
 
 class _Wheel extends StatefulWidget {
-  const _Wheel({required this.value, required this.max, required this.unit, required this.onChanged});
+  const _Wheel({required this.value, required this.max, required this.label, required this.onChanged});
   final int value;
   final int max;
-  final String unit;
+  final String label;
   final ValueChanged<int> onChanged;
   @override
   State<_Wheel> createState() => _WheelState();
@@ -895,11 +924,20 @@ class _Wheel extends StatefulWidget {
 
 class _WheelState extends State<_Wheel> {
   late final _c = FixedExtentScrollController(initialItem: widget.value);
+  int get _count => widget.max + 1;
+
+  /// Value under the marker. The wheel loops, so the raw item index keeps
+  /// growing (or goes negative) as it passes 00 ↔ 59.
+  int get _shown => _c.selectedItem % _count;
 
   @override
   void didUpdateWidget(_Wheel old) {
     super.didUpdateWidget(old);
-    if (widget.value != _c.selectedItem && _c.hasClients) _c.jumpToItem(widget.value);
+    if (!_c.hasClients || widget.value == _shown) return;
+    // Changed from outside (a preset): roll there the short way round.
+    var delta = (widget.value - _shown) % _count;
+    if (delta > _count / 2) delta -= _count;
+    _c.animateToItem(_c.selectedItem + delta, duration: Motion.medium, curve: Curves.easeOutCubic);
   }
 
   @override
@@ -911,42 +949,46 @@ class _WheelState extends State<_Wheel> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Container(
-          height: 52,
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(color: t.accentSoft, borderRadius: BorderRadius.circular(Radii.md)),
-        ),
-        ListWheelScrollView.useDelegate(
-          controller: _c,
-          itemExtent: 52,
-          diameterRatio: 1.4,
-          physics: const FixedExtentScrollPhysics(),
-          onSelectedItemChanged: (i) {
-            Haptics.tick();
-            widget.onChanged(i);
-          },
-          childDelegate: ListWheelChildLoopingListDelegate(
-            children: [
-              for (var i = 0; i <= widget.max; i++)
-                Center(
-                  child: Text(
-                    i.toString().padLeft(2, '0'),
-                    style: context.text.headlineMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()]),
+    final style = context.text.headlineMedium?.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()],
+    );
+    return Semantics(
+      label: widget.label,
+      value: '${widget.value}',
+      child: Column(
+        children: [
+          Text(widget.label, style: context.text.labelMedium?.copyWith(color: t.inkSoft)),
+          const SizedBox(height: Gap.xs),
+          SizedBox(
+            height: 176,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  height: 52,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(color: t.accentSoft, borderRadius: BorderRadius.circular(Radii.md)),
+                ),
+                ListWheelScrollView.useDelegate(
+                  controller: _c,
+                  itemExtent: 52,
+                  diameterRatio: 1.4,
+                  physics: const FixedExtentScrollPhysics(),
+                  onSelectedItemChanged: (i) {
+                    Haptics.tick();
+                    widget.onChanged(i % _count);
+                  },
+                  childDelegate: ListWheelChildLoopingListDelegate(
+                    children: [
+                      for (var i = 0; i < _count; i++) Center(child: Text(i.toString().padLeft(2, '0'), style: style)),
+                    ],
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
-        ),
-        PositionedDirectional(
-          end: 10,
-          child: IgnorePointer(
-            child: Text(widget.unit, style: context.text.labelSmall?.copyWith(color: t.accent)),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -972,23 +1014,7 @@ class _StopwatchTab extends StatelessWidget {
       return Column(
         children: [
           const SizedBox(height: Gap.xxl),
-          _Live(
-            active: running,
-            builder: (context) {
-              final e = s.elapsed;
-              return _Ring(
-                progress: (e.inMilliseconds % 60000) / 60000,
-                size: 250,
-                child: Text(
-                  ClockMath.stopwatch(e),
-                  style: context.text.displaySmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()],
-                  ),
-                ),
-              );
-            },
-          ),
+          _Live(active: running, builder: (context) => _StopwatchFace(elapsed: s.elapsed, running: running)),
           const SizedBox(height: Gap.xl),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1051,6 +1077,49 @@ class _StopwatchTab extends StatelessWidget {
   }
 }
 
+/// Large, steady digits; hundredths are smaller so the eye rests on seconds.
+class _StopwatchFace extends StatelessWidget {
+  const _StopwatchFace({required this.elapsed, required this.running});
+  final Duration elapsed;
+  final bool running;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final parts = ClockMath.stopwatch(elapsed).split('.');
+    const figures = [FontFeature.tabularFigures(), FontFeature.liningFigures()];
+    return Semantics(
+      label: ClockMath.countdown(elapsed),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.xl),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text.rich(
+            TextSpan(
+              text: parts.first,
+              children: [
+                TextSpan(
+                  text: '.${parts.last}',
+                  style: TextStyle(fontSize: 34, color: running ? t.accent : t.inkSoft),
+                ),
+              ],
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+            style: context.text.displayLarge?.copyWith(
+              fontSize: 72,
+              height: 1.1,
+              fontWeight: FontWeight.w700,
+              fontFeatures: figures,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // ----------------------------------------------------------------- ring screen
 
 /// Full-screen view while an alarm or the timer is ringing.
@@ -1090,19 +1159,16 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
     super.dispose();
   }
 
-  // Night-sky backdrop in both themes so the alarm reads instantly.
-  static const _bg = Color(0xFF15111F);
-  static const _fg = Colors.white;
-
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final a = s.ringing.value;
     final isTimer = a?.id == kTimerAlarmId;
+    final fg = t.ink;
     return PopScope(
       canPop: a == null,
       child: Scaffold(
-        backgroundColor: _bg,
+        backgroundColor: t.paper,
         body: SafeArea(
           child: Column(
             children: [
@@ -1116,7 +1182,7 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
                     child: Icon(
                       isTimer ? Icons.hourglass_bottom_rounded : Icons.alarm_rounded,
                       size: 72,
-                      color: _fg,
+                      color: onColor(t.accent),
                     ),
                   ),
                 ),
@@ -1125,13 +1191,13 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
               _Seconds(
                 builder: (context, now) => Text(
                   Fmt.time(now),
-                  style: context.text.displayLarge?.copyWith(color: _fg, fontWeight: FontWeight.w700),
+                  style: context.text.displayLarge?.copyWith(color: fg, fontWeight: FontWeight.w700),
                 ),
               ),
               const SizedBox(height: Gap.sm),
               Text(
                 a?.notificationSettings.title ?? 'alarm'.tr,
-                style: context.text.titleLarge?.copyWith(color: _fg.withValues(alpha: 0.8)),
+                style: context.text.titleLarge?.copyWith(color: fg.withValues(alpha: 0.8)),
               ),
               const Spacer(),
               Padding(
@@ -1142,8 +1208,8 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
                       Expanded(
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: _fg,
-                            side: BorderSide(color: _fg.withValues(alpha: 0.4)),
+                            foregroundColor: fg,
+                            side: BorderSide(color: fg.withValues(alpha: 0.4)),
                             minimumSize: const Size.fromHeight(60),
                           ),
                           onPressed: () async {
@@ -1159,10 +1225,11 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(60),
                           backgroundColor: t.accent,
+                          foregroundColor: onColor(t.accent),
                         ),
                         onPressed: () async {
                           if (a != null) await s.stop(a.id);
-                          if (isTimer) Get.find<TimerService>().reset();
+                          if (isTimer) await Get.find<TimerService>().reset();
                           _close();
                         },
                         child: Text('stop'.tr),

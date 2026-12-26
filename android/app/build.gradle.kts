@@ -87,6 +87,8 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // MainActivity watches the alarm plugin's "is ringing" state.
+    implementation("androidx.lifecycle:lifecycle-livedata-core:2.9.4")
 }
 
 flutter {

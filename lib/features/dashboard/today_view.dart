@@ -101,9 +101,13 @@ class TodayView extends StatelessWidget {
           final empty = b.overdue.isEmpty && b.today.isEmpty && b.routinesToday.isEmpty && b.doneToday.isEmpty;
           return CustomScrollView(
             slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.xl, 0),
-                sliver: SliverToBoxAdapter(child: _Header(controller: c)),
+              SliverToBoxAdapter(
+                child: TabHeader(
+                  overline: Fmt.headerDate(DateTime.now()),
+                  title: HighlightTitle(c.greeting(), style: context.text.displaySmall),
+                  actions: const [SearchButton()],
+                  hubKey: TourKeys.hub,
+                ),
               ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.xl, Gap.xl, 0),
@@ -229,34 +233,6 @@ class TodayView extends StatelessWidget {
       ),
     ),
   ];
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.controller});
-  final TodayController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(Fmt.headerDate(DateTime.now()), style: context.text.labelMedium?.copyWith(color: t.inkSoft)),
-              const SizedBox(height: Gap.xs),
-              HighlightTitle(controller.greeting(), style: context.text.displaySmall),
-            ],
-          ),
-        ),
-        IconCircleButton(icon: Icons.search_rounded, tooltip: 'search'.tr, onTap: () => Get.toNamed(Routes.search)),
-        const SizedBox(width: Gap.sm),
-        HubButton(key: TourKeys.hub),
-      ],
-    );
-  }
 }
 
 class _ProgressPanel extends StatelessWidget {

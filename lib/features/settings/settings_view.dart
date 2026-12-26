@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -102,7 +104,10 @@ class SettingsView extends StatelessWidget {
                   min: 0.85,
                   max: 1.3,
                   divisions: 9,
-                  label: '${(s.appScale.value * 100).round()}%',
+                  label: (v) => '${(v * 100).round()}%',
+                  // Resizing the whole app under the finger is disorienting:
+                  // apply once the slider has rested for a second.
+                  applyAfter: const Duration(seconds: 1),
                   onChanged: s.setAppScale,
                 ),
                 SwitchListTile(title: Text('grid_notes'.tr), value: s.notesGrid.value, onChanged: s.setNotesGrid),
@@ -124,7 +129,7 @@ class SettingsView extends StatelessWidget {
                   min: 12,
                   max: 30,
                   divisions: 18,
-                  label: '${s.editorFontSize.value.round()}',
+                  label: (v) => '${v.round()}',
                   onChanged: s.setEditorFontSize,
                 ),
                 _SliderTile(
@@ -134,7 +139,7 @@ class SettingsView extends StatelessWidget {
                   min: 10,
                   max: 26,
                   divisions: 16,
-                  label: '${s.codeFontSize.value.round()}',
+                  label: (v) => '${v.round()}',
                   onChanged: s.setCodeFontSize,
                 ),
                 SwitchListTile(
@@ -206,6 +211,38 @@ class SettingsView extends StatelessWidget {
                   onChanged: s.setDefaultReminder,
                   options: [for (final o in TaskPickers.reminderOptions) Option(o, TaskPickers.reminderLabel(o))],
                 ),
+                SwitchListTile(
+                  title: Text('auto_reminders'.tr),
+                  subtitle: Text('auto_reminders_desc'.tr),
+                  value: s.autoReminders.value,
+                  onChanged: (v) async {
+                    if (v && ns.permissionGranted.value != true) await ns.requestPermission();
+                    await s.setAutoReminders(v);
+                    await ns.rescheduleAll();
+                  },
+                ),
+                SwitchListTile(
+                  title: Text('flash_reminder'.tr),
+                  subtitle: Text('${'flash_reminder_desc'.tr} · ${Fmt.minuteOfDay(s.flashcardReminderMinute.value)}'),
+                  value: s.flashcardReminder.value,
+                  onChanged: (v) async {
+                    if (v && ns.permissionGranted.value != true) await ns.requestPermission();
+                    await s.setFlashcardReminder(enabled: v);
+                    await ns.rescheduleAll();
+                  },
+                ),
+                if (s.flashcardReminder.value)
+                  ListTile(
+                    leading: const Icon(Icons.schedule_rounded),
+                    title: Text('reminder_time'.tr),
+                    subtitle: Text(Fmt.minuteOfDay(s.flashcardReminderMinute.value)),
+                    onTap: () async {
+                      final m = await TaskPickers.time(context, initial: s.flashcardReminderMinute.value);
+                      if (m == null) return;
+                      await s.setFlashcardReminder(minute: m);
+                      await ns.rescheduleAll();
+                    },
+                  ),
                 _nav(Icons.alarm_rounded, 'reminders'.tr, Routes.reminders),
               ],
             ),
@@ -342,7 +379,7 @@ class SettingsView extends StatelessWidget {
   );
 }
 
-class _SliderTile extends StatelessWidget {
+class _SliderTile extends StatefulWidget {
   const _SliderTile({
     required this.icon,
     required this.title,
@@ -352,6 +389,7 @@ class _SliderTile extends StatelessWidget {
     required this.divisions,
     required this.label,
     required this.onChanged,
+    this.applyAfter = Duration.zero,
   });
   final IconData icon;
   final String title;
@@ -359,27 +397,63 @@ class _SliderTile extends StatelessWidget {
   final double min;
   final double max;
   final int divisions;
-  final String label;
+  final String Function(double) label;
   final ValueChanged<double> onChanged;
 
+  /// How long the slider must rest before the change is applied.
+  final Duration applyAfter;
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, 0),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, color: context.tokens.inkSoft),
-            const SizedBox(width: Gap.lg),
-            Expanded(child: Text(title, style: context.text.bodyLarge)),
-            Text(label, style: context.text.labelLarge?.copyWith(color: context.tokens.accent)),
-          ],
-        ),
-        Slider(value: value.clamp(min, max), min: min, max: max, divisions: divisions, onChanged: onChanged),
-      ],
-    ),
-  );
+  State<_SliderTile> createState() => _SliderTileState();
+}
+
+class _SliderTileState extends State<_SliderTile> {
+  double? _pending;
+  Timer? _timer;
+
+  void _change(double v) {
+    if (widget.applyAfter == Duration.zero) return widget.onChanged(v);
+    setState(() => _pending = v);
+    _timer?.cancel();
+    _timer = Timer(widget.applyAfter, _apply);
+  }
+
+  void _apply() {
+    _timer?.cancel();
+    final v = _pending;
+    _pending = null;
+    if (v != null) widget.onChanged(v);
+  }
+
+  @override
+  void dispose() {
+    // Leaving the page within that second still keeps the choice.
+    if (_pending != null) scheduleMicrotask(_apply);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = (_pending ?? widget.value).clamp(widget.min, widget.max);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(widget.icon, color: context.tokens.inkSoft),
+              const SizedBox(width: Gap.lg),
+              Expanded(child: Text(widget.title, style: context.text.bodyLarge)),
+              Text(widget.label(value), style: context.text.labelLarge?.copyWith(color: context.tokens.accent)),
+            ],
+          ),
+          Slider(value: value, min: widget.min, max: widget.max, divisions: widget.divisions, onChanged: _change),
+        ],
+      ),
+    );
+  }
 }
 
 class _AccountCard extends StatelessWidget {

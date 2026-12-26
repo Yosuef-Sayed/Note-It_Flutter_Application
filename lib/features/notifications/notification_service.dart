@@ -17,11 +17,14 @@ import '../../core/services/settings_service.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
+import '../../data/repositories/flashcard_repository.dart';
 import '../../data/repositories/task_repository_impl.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/services/task_planner.dart';
 import '../../routes/app_routes.dart';
+import '../clock/clock_actions.dart';
+import 'system_access.dart';
 
 /// Local (offline) notifications: task reminders, recurring reminders, the
 /// daily summary and voice-capture results.
@@ -43,6 +46,7 @@ class NotificationService extends GetxService {
   static const chAi = 'ai';
   static const chDownloads = 'downloads';
   static const chTimers = 'timers';
+  static const chOngoing = 'ongoing';
   static const _summaryId = 1;
   static const _captureBase = 2000000;
 
@@ -55,7 +59,7 @@ class NotificationService extends GetxService {
   /// first frame).
   String? launchPayload;
 
-  Future<NotificationService> init() async {
+  Future<NotificationService> init({bool background = false}) async {
     ensureTimeZones();
     await _syncTimezone();
     const android = AndroidInitializationSettings('@drawable/ic_stat_noteit');
@@ -69,6 +73,7 @@ class NotificationService extends GetxService {
       onDidReceiveNotificationResponse: (r) => handlePayload(r.payload, actionId: r.actionId),
       onDidReceiveBackgroundNotificationResponse: notificationActionInBackground,
     );
+    if (background) return this..permissionGranted.value = true;
     final launch = await _plugin.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp ?? false) launchPayload = launch!.notificationResponse?.payload;
     await _createChannels();
@@ -126,12 +131,25 @@ class NotificationService extends GetxService {
     await a.createNotificationChannel(
       AndroidNotificationChannel(chTimers, 'channel_timers'.tr, importance: Importance.high),
     );
+    // Silent: running timers and stopwatches update in place.
+    await a.createNotificationChannel(
+      AndroidNotificationChannel(
+        chOngoing,
+        'channel_ongoing'.tr,
+        importance: Importance.low,
+        playSound: false,
+        enableVibration: false,
+        showBadge: false,
+      ),
+    );
   }
 
   Future<void> refreshPermissionState() async {
     if (Platform.isAndroid) {
       permissionGranted.value = await _android?.areNotificationsEnabled();
       exactAlarms.value = await _android?.canScheduleExactNotifications() ?? false;
+      fullScreenAlarms.value = await SystemAccess.canShowFullScreen();
+      batteryUnrestricted.value = await SystemAccess.isBatteryUnrestricted();
     } else if (Platform.isIOS) {
       final s = await _ios?.checkPermissions();
       permissionGranted.value = s?.isEnabled;
@@ -156,6 +174,12 @@ class NotificationService extends GetxService {
     await refreshPermissionState();
     await rescheduleAll();
   }
+
+  /// Android 14+: may the alarm screen open over the lock screen?
+  final fullScreenAlarms = true.obs;
+
+  /// Battery saver exemption, which some phones need for on-time alarms.
+  final batteryUnrestricted = true.obs;
 
   AndroidScheduleMode get _mode =>
       exactAlarms.value ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle;
@@ -188,6 +212,7 @@ class NotificationService extends GetxService {
   Future<void> rescheduleAll() async {
     if (permissionGranted.value == false) return;
     final tasks = await sl<TaskRepository>().allActive();
+    final auto = Get.find<SettingsService>().autoReminders.value;
     final keys = (await sl<TaskRepository>().watchCompletions().first)
         .map((c) => TaskPlanner.key(c.taskId, c.date))
         .toSet();
@@ -196,16 +221,18 @@ class NotificationService extends GetxService {
     final planned = <_Planned>[];
 
     for (final t in tasks) {
-      if (t.isSubtask || t.reminderMinutesBefore == null) continue;
+      if (t.isSubtask) continue;
+      final before = reminderFor(t, auto: auto);
+      if (before == null) continue;
       final minute = t.dueMinute ?? 9 * 60;
       if (t.isRecurring) {
         for (final d in t.recurrence!.occurrences(today, today.addDays(_horizonDays))) {
           if (keys.contains(TaskPlanner.key(t.id, d))) continue;
-          final at = d.atMinute(minute).subtract(Duration(minutes: t.reminderMinutesBefore!));
+          final at = d.atMinute(minute).subtract(Duration(minutes: before));
           if (at.isAfter(now)) planned.add(_Planned(t, at, d));
         }
       } else if (!t.isDone && t.dueDate != null) {
-        final at = t.dueDate!.atMinute(minute).subtract(Duration(minutes: t.reminderMinutesBefore!));
+        final at = t.dueDate!.atMinute(minute).subtract(Duration(minutes: before));
         if (at.isAfter(now)) planned.add(_Planned(t, at, t.dueDate!));
       }
     }
@@ -242,6 +269,50 @@ class NotificationService extends GetxService {
       );
     }
     await _scheduleDailySummary(tasks, keys);
+    await _scheduleFlashcards();
+  }
+
+  /// Minutes before the due time to remind, or null for none. An explicit
+  /// choice always wins. With automatic reminders on, things due at a set
+  /// time get a 10-minute heads-up and important dated ones a 9:00 reminder.
+  static int? reminderFor(TaskItem t, {required bool auto}) {
+    final chosen = t.reminderMinutesBefore;
+    if (chosen != null) return chosen < 0 ? null : chosen;
+    if (!auto || (t.dueDate == null && !t.isRecurring)) return null;
+    if (t.dueMinute != null) return 10;
+    return t.priority == TaskPriority.high ? 0 : null;
+  }
+
+  static const _flashBase = 40; // 40–46: one per day of the coming week
+
+  /// Daily "cards are waiting" reminder, only on days when cards are due.
+  Future<void> _scheduleFlashcards() async {
+    for (var i = 0; i < 7; i++) {
+      await _plugin.cancel(id: _flashBase + i);
+    }
+    final s = Get.find<SettingsService>();
+    if (!s.flashcardReminder.value) return;
+    final repo = sl<FlashcardRepository>();
+    if (await repo.countCards() == 0) return;
+    final due = await repo.forecast();
+    final now = DateTime.now();
+    final today = LocalDate.fromDateTime(now);
+    // Cards left over from earlier days are still waiting today.
+    var waiting = 0;
+    for (var i = 0; i < due.length; i++) {
+      waiting += due[i];
+      final at = today.addDays(i).atMinute(s.flashcardReminderMinute.value);
+      if (waiting == 0 || !at.isAfter(now)) continue;
+      await _plugin.zonedSchedule(
+        id: _flashBase + i,
+        title: 'notif_flash_title'.tr,
+        body: 'cards_to_review'.trCount(waiting),
+        scheduledDate: tz.TZDateTime.from(at, tz.local),
+        notificationDetails: _details(chReminders),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: jsonEncode({'type': 'route', 'route': Routes.flashcards}),
+      );
+    }
   }
 
   Future<void> _schedule(ScheduledNotificationRow row, {List<AndroidNotificationAction> actions = const []}) async {
@@ -379,6 +450,100 @@ class NotificationService extends GetxService {
 
   Future<void> cancelAlert(int id) => _plugin.cancel(id: id);
 
+  // ------------------------------------------------- live clock notifications
+
+  static const timerId = 11, stopwatchId = 12, pomodoroId = 13;
+
+  /// Pinned notification for a running clock tool. The system draws the
+  /// ticking time itself from [anchor], so the app posts an update only when
+  /// something changes (start, pause, finish) — never once per second.
+  Future<void> showOngoing({
+    required int id,
+    required String title,
+    required String body,
+    required String route,
+    required List<(String, String)> actions,
+    int? tab,
+    DateTime? anchor,
+    bool countDown = false,
+    Duration? removeAfter,
+  }) async {
+    if (!Platform.isAndroid || permissionGranted.value == false) return;
+    try {
+      await _plugin.show(
+        id: id,
+        title: title,
+        body: body,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            chOngoing,
+            'channel_ongoing'.tr,
+            importance: Importance.low,
+            priority: Priority.low,
+            ongoing: true,
+            autoCancel: false,
+            onlyAlertOnce: true,
+            playSound: false,
+            enableVibration: false,
+            category: AndroidNotificationCategory.stopwatch,
+            visibility: NotificationVisibility.public,
+            showWhen: anchor != null,
+            when: anchor?.millisecondsSinceEpoch,
+            usesChronometer: anchor != null,
+            chronometerCountDown: countDown,
+            timeoutAfter: removeAfter?.inMilliseconds,
+            actions: [
+              for (final (action, label) in actions)
+                AndroidNotificationAction(action, label.tr, showsUserInterface: false, cancelNotification: false),
+            ],
+          ),
+        ),
+        payload: jsonEncode({'type': 'clock', 'route': route, 'tab': ?tab}),
+      );
+    } on PlatformException catch (e) {
+      debugPrint('ongoing notification: ${e.code}');
+    }
+  }
+
+  static int preAlarmId(int nativeId) => 5000000 + nativeId;
+
+  Future<void> schedulePreAlarm({
+    required int nativeId,
+    required DateTime at,
+    required DateTime ringsAt,
+    required String label,
+  }) async {
+    ensureTimeZones();
+    await _plugin.zonedSchedule(
+      id: preAlarmId(nativeId),
+      title: 'prealarm_title'.trWith({'time': Fmt.time(ringsAt)}),
+      body: label.isEmpty ? 'prealarm_body'.tr : label,
+      scheduledDate: tz.TZDateTime.from(at, tz.local),
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          chReminders,
+          'channel_reminders'.tr,
+          importance: Importance.high,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.reminder,
+          // Pointless once the alarm itself rings.
+          timeoutAfter: ringsAt.difference(at).inMilliseconds,
+          actions: [
+            AndroidNotificationAction(
+              'alarm_skip',
+              'prealarm_cancel'.tr,
+              showsUserInterface: false,
+              cancelNotification: true,
+            ),
+          ],
+        ),
+        iOS: const DarwinNotificationDetails(),
+      ),
+      androidScheduleMode: _mode,
+      payload: jsonEncode({'type': 'clock', 'route': Routes.clock, 'alarm': nativeId}),
+    );
+  }
+
   /// Upcoming reminders for the in-app reminders screen.
   Future<List<ScheduledNotificationRow>> upcoming() =>
       (_db.select(_db.scheduledNotifications)..orderBy([(r) => OrderingTerm.asc(r.fireAt)])).get();
@@ -423,6 +588,12 @@ class NotificationService extends GetxService {
         await Get.toNamed(Routes.task, arguments: id);
       case 'capture' when id is String:
         await Get.toNamed(Routes.captureResult, arguments: id);
+      case 'clock':
+        if (actionId != null) return ClockActions.run(actionId, alarm: p['alarm'] as int?);
+        final route = p['route'];
+        if (route is String && route.startsWith('/') && Get.currentRoute != route) {
+          await Get.toNamed(route, arguments: p['tab'] is int ? p['tab'] : null);
+        }
       case 'models':
         await Get.toNamed(Routes.models);
       case 'route' when p['route'] is String && (p['route'] as String).startsWith('/'):
@@ -445,7 +616,7 @@ class _Planned {
 /// shares the file safely across isolates in WAL mode).
 @pragma('vm:entry-point')
 Future<void> notificationActionInBackground(NotificationResponse r) async {
-  if (r.actionId != 'done' || r.payload == null) return;
+  if (r.actionId == null || r.payload == null) return;
   WidgetsFlutterBinding.ensureInitialized();
   Map<String, dynamic> p;
   try {
@@ -453,6 +624,8 @@ Future<void> notificationActionInBackground(NotificationResponse r) async {
   } catch (_) {
     return;
   }
+  if (p['type'] == 'clock') return ClockActions.fromBackground(r.actionId!, alarm: p['alarm'] as int?);
+  if (r.actionId != 'done') return;
   final id = p['id'];
   if (p['type'] != 'task' || id is! String) return;
   final db = AppDatabase.open();

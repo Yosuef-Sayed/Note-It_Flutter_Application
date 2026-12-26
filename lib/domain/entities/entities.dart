@@ -190,7 +190,11 @@ class TaskItem {
   bool get isTrashed => trashedAt != null;
   bool get isRecurring => recurrence != null;
   bool get isSubtask => parentId != null;
-  bool get hasReminder => reminderMinutesBefore != null && dueDate != null;
+  /// [reminderMinutesBefore] value for "never remind me", as opposed to null:
+  /// nothing chosen, so automatic reminders may apply.
+  static const noReminder = -1;
+
+  bool get hasReminder => (reminderMinutesBefore ?? noReminder) >= 0 && dueDate != null;
 
   /// Local due DateTime (end of day when no time is set).
   DateTime? get dueDateTime {

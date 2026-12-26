@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../routes/app_routes.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import 'illustrations.dart';
@@ -363,6 +364,17 @@ class MetaPill extends StatelessWidget {
     );
     return onTap == null ? child : GestureDetector(onTap: onTap, child: child);
   }
+}
+
+/// Opens global search; the same button on every tab.
+class SearchButton extends StatelessWidget {
+  const SearchButton({super.key});
+  @override
+  Widget build(BuildContext context) => IconCircleButton(
+    icon: Icons.search_rounded,
+    tooltip: 'search'.tr,
+    onTap: () => Get.toNamed(Routes.search),
+  );
 }
 
 class IconCircleButton extends StatelessWidget {

@@ -68,21 +68,10 @@ class TasksView extends StatelessWidget {
               final doneCount = f(b.done).length;
               return CustomScrollView(
                 slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.md, 0),
-                    sliver: SliverToBoxAdapter(
-                      child: Row(
-                        children: [
-                          Expanded(child: HighlightTitle('tasks'.tr, style: context.text.displaySmall)),
-                          IconCircleButton(
-                            icon: Icons.search_rounded,
-                            tooltip: 'search'.tr,
-                            onTap: () => Get.toNamed(Routes.search),
-                          ),
-                          const SizedBox(width: Gap.sm),
-                          const HubButton(),
-                        ],
-                      ),
+                  SliverToBoxAdapter(
+                    child: TabHeader(
+                      title: HighlightTitle('tasks'.tr, style: context.text.displaySmall),
+                      actions: const [SearchButton()],
                     ),
                   ),
                   SliverPadding(

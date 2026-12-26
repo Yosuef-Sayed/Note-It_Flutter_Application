@@ -7,6 +7,7 @@ import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/common.dart';
 import '../../../domain/entities/entities.dart';
+import '../../notifications/notification_service.dart';
 
 abstract final class TaskPickers {
   /// Date sheet with quick shortcuts, then the full calendar.
@@ -77,8 +78,18 @@ abstract final class TaskPickers {
 
   static const reminderOptions = <int?>[null, 0, 5, 15, 30, 60, 1440];
 
+  static bool get _auto => Get.find<SettingsService>().autoReminders.value;
+
+  /// How a task's own reminder reads: "nothing chosen" means automatic when
+  /// automatic reminders are on.
+  static String taskReminderLabel(TaskItem task) {
+    if (task.reminderMinutesBefore != null || !_auto) return reminderLabel(task.reminderMinutesBefore);
+    final m = NotificationService.reminderFor(task, auto: true);
+    return m == null ? 'reminder_auto'.tr : '${'reminder_auto'.tr} · ${reminderLabel(m)}';
+  }
+
   static String reminderLabel(int? m) => switch (m) {
-    null => 'reminder_none'.tr,
+    null || TaskItem.noReminder => 'reminder_none'.tr,
     0 => 'reminder_at_time'.tr,
     60 => 'reminder_hour_before'.tr,
     1440 => 'reminder_day_before'.tr,
@@ -90,10 +101,14 @@ abstract final class TaskPickers {
     Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final o in reminderOptions)
+        for (final o in _auto ? const <int?>[null, TaskItem.noReminder, 0, 5, 10, 15, 30, 60, 1440] : reminderOptions)
           ListTile(
-            leading: Icon(o == null ? Icons.notifications_off_outlined : Icons.notifications_active_outlined),
-            title: Text(reminderLabel(o)),
+            leading: Icon(switch (o) {
+              null when _auto => Icons.auto_awesome_outlined,
+              null || TaskItem.noReminder => Icons.notifications_off_outlined,
+              _ => Icons.notifications_active_outlined,
+            }),
+            title: Text(o == null && _auto ? 'reminder_auto'.tr : reminderLabel(o)),
             trailing: o == current ? const Icon(Icons.check_rounded) : null,
             onTap: () => Get.back(result: (o,)),
           ),

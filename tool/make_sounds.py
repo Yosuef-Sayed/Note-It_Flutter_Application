@@ -1,13 +1,13 @@
 """Synthesizes Note It!'s original alarm tones (no third-party audio).
 
-    python3 tool/make_sounds.py && (macOS) afconvert to AAC .m4a
+    python3 tool/make_sounds.py
 
-Each tone is a seamless loop of a few seconds; the alarm plugin repeats it
-and fades the volume in.
+Each tone is a loop of a few seconds. They stay uncompressed on purpose:
+encoders pad the start and end, which is heard as a stutter at every repeat.
 """
 import math, struct, wave, sys, pathlib
 
-RATE = 32000
+RATE = 24000
 
 def env(t, a, d):  # attack / exponential decay
     return min(1.0, t / a) * math.exp(-t / d) if t >= 0 else 0.0
@@ -24,6 +24,10 @@ def render(name, length, notes, gain=0.32):
         s = int(start * RATE)
         for i in range(s, min(n, s + int(RATE * dec * 5))):
             out[i] += bell(f, (i - s) / RATE, dec)
+    # Notes still ringing at the end fade out, so the seam has no click.
+    tail = int(RATE * 0.05)
+    for i in range(tail):
+        out[n - 1 - i] *= i / tail
     peak = max(abs(x) for x in out) or 1
     frames = b''.join(struct.pack('<h', int(32767 * gain * x / peak)) for x in out)
     p = pathlib.Path('assets/sounds') / f'{name}.wav'

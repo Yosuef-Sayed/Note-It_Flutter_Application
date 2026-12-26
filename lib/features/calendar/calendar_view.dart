@@ -173,38 +173,29 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.sm, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              button: true,
-              label: 'cal_jump'.tr,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(Radii.md),
-                onTap: () async {
-                  final d = await JumpToDate.show(c.selected.value);
-                  if (d != null) c.selected.value = d;
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Gap.xs, vertical: Gap.xs),
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: HighlightTitle(_title(), style: context.text.headlineLarge),
-                        ),
-                      ),
-                      Icon(Icons.expand_more_rounded, color: t.inkSoft),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+    return TabHeader(
+      title: Semantics(
+        button: true,
+        label: 'cal_jump'.tr,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Radii.md),
+          onTap: () async {
+            final d = await JumpToDate.show(c.selected.value);
+            if (d != null) c.selected.value = d;
+          },
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              HighlightTitle(_title(), style: context.text.displaySmall),
+              Icon(Icons.expand_more_rounded, color: t.inkSoft),
+            ],
           ),
+        ),
+      ),
+      actions: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
           IconButton(
             tooltip: 'back'.tr,
             onPressed: () => c.shift(-1),
@@ -244,9 +235,9 @@ class _Header extends StatelessWidget {
               ),
             ],
           ),
-          const HubButton(),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }

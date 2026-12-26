@@ -12,6 +12,7 @@ import '../../core/di/injector.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/services/clock_math.dart';
 import '../../routes/app_routes.dart';
+import '../notifications/notification_service.dart';
 
 /// A user alarm (local only; alarms are per-device by nature).
 @immutable
@@ -44,6 +45,28 @@ class AlarmEntry {
 
   bool get repeats => weekdays.isNotEmpty;
   DateTime next(DateTime now) => ClockMath.nextAlarm(minute, weekdays, now);
+
+  /// Native alarm id for one of this alarm's slots: 0 = one-shot, 1–7 = the
+  /// weekday it rings on.
+  int nativeId(int slot) => id * 10 + slot;
+  static int rowId(int nativeId) => nativeId ~/ 10;
+
+  /// Everything that must be armed natively so the alarm keeps ringing for a
+  /// week even if the app is never opened: one entry per repeat day. (Arming
+  /// only the next ring meant a repeating alarm stopped from its
+  /// notification never rang again until the app ran.)
+  ///
+  /// [skip] holds native id → the occurrence the person cancelled.
+  Map<int, DateTime> plan(DateTime now, {Map<int, int> skip = const {}}) {
+    if (!enabled) return const {};
+    DateTime occurrence(int slot, Set<int> days) {
+      final at = ClockMath.nextAlarm(minute, days, now);
+      return skip[nativeId(slot)] == at.millisecondsSinceEpoch ? ClockMath.nextAlarm(minute, days, at) : at;
+    }
+
+    if (!repeats) return {nativeId(0): occurrence(0, const {})};
+    return {for (final d in weekdays) nativeId(d): occurrence(d, {d})};
+  }
 
   AlarmEntry copyWith({
     String? label,
@@ -97,13 +120,17 @@ class AlarmService extends GetxService {
   StreamSubscription<List<AlarmRow>>? _dbSub;
   StreamSubscription<AlarmSet>? _ringSub;
   static const _kScheduled = 'alarms.scheduled';
+  static const _kSkip = 'alarms.skip';
+  static const preAlarm = Duration(minutes: 10);
 
-  /// Called when a user alarm starts ringing (the app shows the ring screen).
+  /// Called when an alarm starts ringing (the app shows the ring screen).
   void Function(AlarmSettings)? onRing;
+  bool _ready = false;
 
   Future<AlarmService> init() async {
     try {
       await Alarm.init();
+      _ready = true;
     } catch (e) {
       // Plugin unavailable (tests / unsupported platform): alarms stay stored.
       debugPrint('Alarm init failed: ${e.runtimeType}');
@@ -140,8 +167,8 @@ class AlarmService extends GetxService {
     super.onClose();
   }
 
-  Future<Map<int, int>> _scheduledMap() async {
-    final raw = await _db.getKv(_kScheduled);
+  Future<Map<int, int>> _map(String key) async {
+    final raw = await _db.getKv(key);
     if (raw == null) return {};
     try {
       return {for (final e in (jsonDecode(raw) as Map<String, dynamic>).entries) int.parse(e.key): e.value as int};
@@ -150,63 +177,128 @@ class AlarmService extends GetxService {
     }
   }
 
-  Future<void> _saveScheduled(Map<int, int> m) =>
-      _db.setKv(_kScheduled, jsonEncode({for (final e in m.entries) '${e.key}': e.value}));
+  Future<void> _store(String key, Map<int, int> m) =>
+      _db.setKv(key, jsonEncode({for (final e in m.entries) '${e.key}': e.value}));
 
-  /// Makes the plugin's schedule match the table (app start, edits, reboot,
-  /// timezone change).
+  final _snoozing = <int>{};
+  Future<void>? _syncing;
+
+  /// Makes the native schedule match the table (app start, edits, time-zone
+  /// change). Runs one at a time.
   Future<void> resync() async {
-    final rows = (await _db.select(_db.alarms).get()).map(AlarmEntry.of).toList();
-    final now = DateTime.now();
-    final scheduled = await _scheduledMap();
-    final pending = {for (final a in await Alarm.getAlarms()) a.id: a};
-    for (final a in rows) {
-      if (!a.enabled) {
-        if (pending.containsKey(a.id)) await Alarm.stop(a.id);
-        scheduled.remove(a.id);
-        continue;
-      }
-      final last = scheduled[a.id];
-      final rangWhileAway = last != null && last <= now.millisecondsSinceEpoch && !pending.containsKey(a.id);
-      if (rangWhileAway && !a.repeats) {
-        // One-shot alarm already went off while the app wasn't running.
-        await _write(a.copyWith(enabled: false));
-        scheduled.remove(a.id);
-        continue;
-      }
-      final at = a.next(now);
-      final p = pending[a.id];
-      if (p == null || p.dateTime != at) await _arm(a, at);
-      scheduled[a.id] = at.millisecondsSinceEpoch;
+    while (_syncing != null) {
+      await _syncing;
     }
-    // Drop plugin alarms whose rows were deleted (keep the timer's).
-    final ids = {for (final a in rows) a.id};
-    for (final id in pending.keys) {
-      if (!ids.contains(id) && id != kTimerAlarmId) await Alarm.stop(id);
+    final job = _resync();
+    _syncing = job;
+    try {
+      await job;
+    } finally {
+      _syncing = null;
     }
-    scheduled.removeWhere((id, _) => !ids.contains(id));
-    await _saveScheduled(scheduled);
   }
 
-  Future<void> _afterRing(int id) async {
-    if (id == kTimerAlarmId) return;
-    final row = await (_db.select(_db.alarms)..where((a) => a.id.equals(id))).getSingleOrNull();
+  Future<void> _resync() async {
+    if (!_ready) return;
+    final now = DateTime.now();
+    final last = await _map(_kScheduled);
+    final skip = (await _map(_kSkip))..removeWhere((_, ms) => ms < now.millisecondsSinceEpoch);
+    final pending = {for (final a in await Alarm.getAlarms()) a.id: a};
+    final ringingIds = {for (final a in Alarm.ringing.value.alarms) a.id};
+    final want = <int, (AlarmEntry, DateTime)>{};
+    final armed = <int, int>{};
+
+    for (var a in (await _db.select(_db.alarms).get()).map(AlarmEntry.of)) {
+      final id = a.nativeId(0);
+      final rangAt = last[id];
+      if (a.enabled && !a.repeats && rangAt != null && rangAt <= now.millisecondsSinceEpoch) {
+        final snoozed = pending[id]?.dateTime.isAfter(now) ?? false;
+        if (!snoozed && !ringingIds.contains(id)) {
+          // A one-time alarm that already rang is done.
+          a = a.copyWith(enabled: false);
+          await _write(a);
+        }
+      }
+      a.plan(now, skip: skip).forEach((k, at) => want[k] = (a, at));
+    }
+
+    for (final id in pending.keys) {
+      if (!want.containsKey(id) && id != kTimerAlarmId && !ringingIds.contains(id)) await Alarm.stop(id);
+    }
+    for (final MapEntry(key: id, value: (a, at)) in want.entries) {
+      if (ringingIds.contains(id)) {
+        if (last[id] != null) armed[id] = last[id]!;
+        continue;
+      }
+      final p = pending[id];
+      // Keep a snooze that's still ahead; replace anything out of date.
+      final snoozed = p != null && last[id] != null && p.dateTime.isAfter(now) && p.dateTime.isBefore(at);
+      if (snoozed && p.dateTime.difference(now) <= const Duration(hours: 1)) {
+        armed[id] = p.dateTime.millisecondsSinceEpoch;
+        continue;
+      }
+      armed[id] = at.millisecondsSinceEpoch;
+      if (p == null || p.dateTime != at || p.assetAudioPath != _asset(a.sound)) await _arm(a, id, at);
+    }
+    await _store(_kSkip, skip);
+    await _store(_kScheduled, armed);
+    await _schedulePreAlarms(want, last.keys.toSet());
+  }
+
+  /// "Alarm in 10 minutes" with a one-tap way to cancel that ring.
+  Future<void> _schedulePreAlarms(Map<int, (AlarmEntry, DateTime)> want, Set<int> previous) async {
+    if (!Get.isRegistered<NotificationService>()) return;
+    final ns = Get.find<NotificationService>();
+    final now = DateTime.now();
+    for (final id in previous.difference(want.keys.toSet())) {
+      await ns.cancelAlert(NotificationService.preAlarmId(id));
+    }
+    for (final MapEntry(key: id, value: (a, at)) in want.entries) {
+      final when = at.subtract(preAlarm);
+      if (when.isAfter(now)) {
+        await ns.schedulePreAlarm(nativeId: id, at: when, ringsAt: at, label: a.label);
+      } else {
+        await ns.cancelAlert(NotificationService.preAlarmId(id));
+      }
+    }
+  }
+
+  /// Cancels only the coming ring: a one-time alarm is switched off, a
+  /// repeating one skips this occurrence and rings again next time.
+  Future<void> skipNext(int nativeId) async {
+    final row = await (_db.select(
+      _db.alarms,
+    )..where((a) => a.id.equals(AlarmEntry.rowId(nativeId)))).getSingleOrNull();
     if (row == null) return;
     final a = AlarmEntry.of(row);
-    // A snooze re-registers the same id in the future; leave it alone.
-    final pending = await Alarm.getAlarm(id);
-    if (pending != null && pending.dateTime.isAfter(DateTime.now())) return;
     if (!a.repeats) {
       await _write(a.copyWith(enabled: false));
+    } else {
+      final at = a.plan(DateTime.now())[nativeId];
+      if (at == null) return;
+      await _store(_kSkip, {...await _map(_kSkip), nativeId: at.millisecondsSinceEpoch});
     }
     await resync();
   }
 
-  AlarmSettings _settings(AlarmEntry a, DateTime at) => AlarmSettings(
-    id: a.id,
+  Future<void> _afterRing(int nativeId) async {
+    if (nativeId == kTimerAlarmId || _snoozing.contains(nativeId)) return;
+    // A snooze re-registers the same id in the future; leave it alone.
+    final pending = await Alarm.getAlarm(nativeId);
+    if (pending != null && pending.dateTime.isAfter(DateTime.now())) return;
+    await resync();
+  }
+
+  static String _asset(String sound) => 'assets/sounds/${alarmSounds.contains(sound) ? sound : 'dawn'}.wav';
+
+  AlarmSettings _settings(AlarmEntry a, int nativeId, DateTime at) => AlarmSettings(
+    id: nativeId,
     dateTime: at,
-    assetAudioPath: 'assets/sounds/${alarmSounds.contains(a.sound) ? a.sound : 'dawn'}.m4a',
+    // PCM loops without a gap; compressed audio stutters at every repeat.
+    assetAudioPath: _asset(a.sound),
     loopAudio: true,
+    // Swiping the app away must not silence a ringing alarm.
+    androidStopAlarmOnTermination: false,
     vibrate: a.vibrate,
     volumeSettings: a.gradualVolume
         ? VolumeSettings.fade(fadeDuration: Duration(seconds: 30), volume: 0.9)
@@ -217,6 +309,8 @@ class AlarmService extends GetxService {
       stopButton: 'stop'.tr,
       androidSnoozeButton: 'snooze'.tr,
       icon: 'ic_stat_noteit',
+      // A stray swipe must not silence an alarm; Stop and Snooze do.
+      androidStopAlarmOnDismiss: false,
     ),
     androidSnoozeDuration: Duration(minutes: a.snoozeMinutes.clamp(1, 60)),
     warningNotificationOnKill: Platform.isIOS,
@@ -224,11 +318,11 @@ class AlarmService extends GetxService {
     payload: jsonEncode({'type': 'route', 'route': Routes.clock}),
   );
 
-  Future<void> _arm(AlarmEntry a, DateTime at) async {
+  Future<void> _arm(AlarmEntry a, int nativeId, DateTime at) async {
     if (Platform.isIOS) {
       await Alarm.setWarningNotificationOnKill('alarm_kill_title'.tr, 'alarm_kill_body'.tr);
     }
-    await Alarm.set(alarmSettings: _settings(a, at));
+    await Alarm.set(alarmSettings: _settings(a, nativeId, at));
   }
 
   Future<void> _write(AlarmEntry a) => (_db.update(_db.alarms)..where((x) => x.id.equals(a.id))).write(
@@ -272,7 +366,6 @@ class AlarmService extends GetxService {
 
   Future<void> delete(int id) async {
     await (_db.delete(_db.alarms)..where((a) => a.id.equals(id))).go();
-    await Alarm.stop(id);
     await resync();
   }
 
@@ -284,15 +377,21 @@ class AlarmService extends GetxService {
 
   /// Snooze from the ring screen (works on both platforms).
   Future<void> snooze(AlarmSettings ringingAlarm) async {
-    final row = await (_db.select(_db.alarms)..where((a) => a.id.equals(ringingAlarm.id))).getSingleOrNull();
+    final row = await (_db.select(
+      _db.alarms,
+    )..where((a) => a.id.equals(AlarmEntry.rowId(ringingAlarm.id)))).getSingleOrNull();
     final minutes = row?.snoozeMinutes ?? 10;
-    await Alarm.stop(ringingAlarm.id);
-    await Alarm.set(
-      alarmSettings: ringingAlarm.copyWith(dateTime: DateTime.now().add(Duration(minutes: minutes))),
-    );
-    final scheduled = await _scheduledMap();
-    scheduled[ringingAlarm.id] = DateTime.now().add(Duration(minutes: minutes)).millisecondsSinceEpoch;
-    await _saveScheduled(scheduled);
+    // Stopping the ring looks like "finished" to the ring listener; without
+    // this a one-time alarm would be retired before its snooze is set.
+    _snoozing.add(ringingAlarm.id);
+    try {
+      await Alarm.stop(ringingAlarm.id);
+      final at = DateTime.now().add(Duration(minutes: minutes));
+      await Alarm.set(alarmSettings: ringingAlarm.copyWith(dateTime: at));
+      await _store(_kScheduled, {...await _map(_kScheduled), ringingAlarm.id: at.millisecondsSinceEpoch});
+    } finally {
+      _snoozing.remove(ringingAlarm.id);
+    }
   }
 
   /// Timer completion rings like an alarm so it's heard with the app closed.
@@ -300,8 +399,9 @@ class AlarmService extends GetxService {
     alarmSettings: AlarmSettings(
       id: kTimerAlarmId,
       dateTime: at,
-      assetAudioPath: 'assets/sounds/chime.m4a',
+      assetAudioPath: 'assets/sounds/chime.wav',
       loopAudio: true,
+      androidStopAlarmOnTermination: false,
       vibrate: true,
       volumeSettings: VolumeSettings.fade(fadeDuration: Duration(seconds: 5), volume: 0.8),
       notificationSettings: NotificationSettings(

@@ -12,6 +12,7 @@ import 'core/widgets/common.dart';
 import 'features/ai_assistant/ai_engines.dart';
 import 'features/ai_assistant/translation.dart';
 import 'features/clock/alarm_service.dart';
+import 'features/clock/clock_actions.dart';
 import 'features/clock/time_services.dart';
 import 'features/model_management/model_manager.dart';
 import 'features/notifications/notification_service.dart';
@@ -71,6 +72,7 @@ Future<void> bootstrapDeferred() async {
   _setupShortcuts();
   await _guard(_setupLaunchActions);
 
+  ClockActions.listen();
   final alarms = Get.find<AlarmService>();
   alarms.onRing = (_) {
     if (Get.currentRoute != Routes.alarmRing) Get.toNamed(Routes.alarmRing);
@@ -79,6 +81,10 @@ Future<void> bootstrapDeferred() async {
   if (alarms.ringing.value != null && Get.currentRoute != Routes.alarmRing) {
     unawaited(Get.toNamed(Routes.alarmRing));
   }
+  // Pinned timer / stopwatch notifications disappear on reboot; restore them.
+  await _guard(Get.find<TimerService>().refreshOngoing);
+  await _guard(Get.find<StopwatchService>().refreshOngoing);
+  await _guard(Get.find<PomodoroService>().refreshOngoing);
   final payload = ns.launchPayload;
   if (payload != null) {
     ns.launchPayload = null;

@@ -1,9 +1,18 @@
 package com.codejoint.noteit
 
 import android.app.ActivityManager
+import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.WindowManager
+import androidx.lifecycle.Observer
+import com.gdelataillade.alarm.services.AlarmRingingLiveData
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -16,6 +25,56 @@ class MainActivity : FlutterActivity() {
     private var launchChannel: MethodChannel? = null
     private var pendingAction: String? = null
 
+    // The alarm screen may cover the lock screen, but only while an alarm is
+    // ringing: at any other time notes must stay behind the lock.
+    private val ringing = Observer<Boolean> { showOverLockScreen(it == true) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        AlarmRingingLiveData.instance.observeForever(ringing)
+    }
+
+    override fun onDestroy() {
+        AlarmRingingLiveData.instance.removeObserver(ringing)
+        super.onDestroy()
+    }
+
+    private fun showOverLockScreen(show: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(show)
+            setTurnScreenOn(show)
+        } else {
+            @Suppress("DEPRECATION")
+            val flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (show) window.addFlags(flags) else window.clearFlags(flags)
+        }
+    }
+
+    /** Special access for alarms: what is granted, and where to change it. */
+    private fun system(method: String): Boolean? = when (method) {
+        "canShowFullScreen" ->
+            Build.VERSION.SDK_INT < 34 ||
+                getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        "isBatteryUnrestricted" ->
+            getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        "openFullScreenSettings" ->
+            if (Build.VERSION.SDK_INT >= 34) {
+                open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+            } else {
+                true
+            }
+        "openBatterySettings" ->
+            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        else -> null
+    }
+
+    private fun open(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/device")
@@ -24,6 +83,10 @@ class MainActivity : FlutterActivity() {
                     "memoryInfo" -> result.success(memoryInfo())
                     else -> result.notImplemented()
                 }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/system")
+            .setMethodCallHandler { call, result ->
+                system(call.method)?.let(result::success) ?: result.notImplemented()
             }
         launchChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/launch").also {
             it.setMethodCallHandler { call, result ->

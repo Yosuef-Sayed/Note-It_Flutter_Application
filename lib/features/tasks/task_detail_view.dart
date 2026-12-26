@@ -86,13 +86,20 @@ class TaskDetailController extends GetxController {
   }
 }
 
-class TaskDetailView extends StatelessWidget {
+class TaskDetailView extends StatefulWidget {
   const TaskDetailView({super.key});
+  @override
+  State<TaskDetailView> createState() => _TaskDetailViewState();
+}
+
+class _TaskDetailViewState extends State<TaskDetailView> {
+  // Read once: while a sheet is open `Get.arguments` belongs to the sheet
+  // (null), and any rebuild of this screen would fail.
+  final id = Get.arguments as String;
+  late final c = Get.put(TaskDetailController(id), tag: id);
 
   @override
   Widget build(BuildContext context) {
-    final id = Get.arguments as String;
-    final c = Get.put(TaskDetailController(id), tag: id);
     final t = context.tokens;
     return Scaffold(
       appBar: AppBar(
@@ -203,12 +210,12 @@ class TaskDetailView extends StatelessWidget {
                   _Field(
                     icon: Icons.notifications_none_rounded,
                     label: 'reminder'.tr,
-                    value: TaskPickers.reminderLabel(task.reminderMinutesBefore),
+                    value: TaskPickers.taskReminderLabel(task),
                     onTap: () async {
                       final r = await TaskPickers.reminder(task.reminderMinutesBefore);
                       if (r == null) return;
                       final ns = Get.find<NotificationService>();
-                      if (r.$1 != null && ns.permissionGranted.value != true) {
+                      if (r.$1 != null && r.$1! >= 0 && ns.permissionGranted.value != true) {
                         final ok = await Dialogs.confirm(
                           title: 'notif_permission_title'.tr,
                           message: 'notif_permission_body'.tr,
@@ -224,7 +231,8 @@ class TaskDetailView extends StatelessWidget {
                             ? task.copyWith(clearReminder: true)
                             : task.copyWith(
                                 reminderMinutesBefore: r.$1,
-                                dueDate: task.dueDate ?? (task.isRecurring ? null : LocalDate.today()),
+                                dueDate:
+                                    task.dueDate ?? (task.isRecurring || r.$1! < 0 ? null : LocalDate.today()),
                               ),
                       );
                     },

@@ -145,6 +145,48 @@ class HubButton extends StatelessWidget {
   }
 }
 
+/// The one header all tabs share, so the Tools button sits on exactly the
+/// same pixels everywhere, in both directions.
+class TabHeader extends StatelessWidget {
+  const TabHeader({super.key, required this.title, this.overline, this.actions = const [], this.hubKey});
+  final Widget title;
+
+  /// Small line above the title (the date on Today).
+  final String? overline;
+  final List<Widget> actions;
+  final Key? hubKey;
+
+  static const height = 64.0;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(Gap.xl, Gap.sm, Gap.xl, 0),
+    child: SizedBox(
+      height: height,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (overline != null)
+                  Text(overline!, style: context.text.labelMedium?.copyWith(color: context.tokens.inkSoft)),
+                Flexible(
+                  child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: title),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: Gap.sm),
+          for (final a in actions) ...[a, const SizedBox(width: Gap.sm)],
+          HubButton(key: hubKey),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Floating navigation dock with the signature capture button in the middle.
 class InkDock extends StatelessWidget {
   const InkDock({super.key, required this.index, required this.onTap});

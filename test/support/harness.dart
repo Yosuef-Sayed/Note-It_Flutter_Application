@@ -1,0 +1,106 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:note_it/core/di/injector.dart';
+import 'package:note_it/core/localization/app_translations.dart';
+import 'package:note_it/core/theme/app_colors.dart';
+import 'package:note_it/core/theme/app_theme.dart';
+import 'package:note_it/data/database/app_database.dart';
+import 'package:note_it/features/clock/alarm_service.dart';
+import 'package:note_it/features/clock/time_services.dart';
+import 'package:note_it/features/notifications/notification_service.dart';
+import 'package:note_it/features/shared/stores.dart';
+import 'package:note_it/routes/app_pages.dart';
+
+/// Real repositories on an in-memory database, real screens and strings; no
+/// platform plugins. Widget tests exercise the same wiring as the app.
+class Harness {
+  static Future<Map<String, String>> setUp() async {
+    Get.testMode = true;
+    await initializeDateFormatting();
+    final kv = await configureDependencies(database: AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true)));
+    Get.put(TaskStore(), permanent: true);
+    Get.put(OrganizationStore(), permanent: true);
+    Get.put(NotificationService(), permanent: true).permissionGranted.value = true;
+    await Get.put(StopwatchService(), permanent: true).restore(kv);
+    await Get.put(TimerService(), permanent: true).restore(kv);
+    await Get.put(PomodoroService(), permanent: true).restore(kv);
+    Get.put(AlarmService(), permanent: true);
+    return kv;
+  }
+
+  static Future<void> tearDown() async {
+    await Get.deleteAll(force: true);
+    Get.reset();
+    // Not awaited: closing waits on work queued in the test's fake clock,
+    // which no longer runs. The database is in memory anyway.
+    final db = sl<AppDatabase>();
+    await sl.reset(dispose: false);
+    unawaited(db.close());
+  }
+
+  /// Pumps one screen the way the app hosts it.
+  static Future<void> pump(
+    WidgetTester tester,
+    Widget child, {
+    Locale locale = const Locale('en'),
+    Brightness brightness = Brightness.light,
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view
+      ..physicalSize = size * 2
+      ..devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      GetMaterialApp(
+        theme: AppTheme.build(brightness: brightness, accent: AccentOption.iris, compact: true),
+        translations: AppTranslations(),
+        locale: locale,
+        fallbackLocale: const Locale('en'),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          FlutterQuillLocalizations.delegate,
+        ],
+        getPages: AppPages.pages,
+        home: child,
+      ),
+    );
+    await settle(tester);
+  }
+
+  /// Lets database streams and short animations finish. (pumpAndSettle never
+  /// returns on screens with a live clock or looping animation.)
+  static Future<void> settle(WidgetTester tester, [int frames = 12]) async {
+    for (var i = 0; i < frames; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 4)));
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+  }
+
+  /// Unmounts everything and lets pending debounce timers run out.
+  static Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
+  }
+}
+
+/// A widget test with the app's data layer around it.
+void appTest(String name, Future<void> Function(WidgetTester tester) body) {
+  testWidgets(name, (tester) async {
+    await tester.runAsync(Harness.setUp);
+    addTearDown(Harness.tearDown);
+    await body(tester);
+    expect(tester.takeException(), isNull);
+    await Harness.close(tester);
+  }, timeout: const Timeout(Duration(seconds: 15)));
+}

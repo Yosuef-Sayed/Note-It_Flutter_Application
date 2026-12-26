@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart' hide Value;
 
 import '../../core/di/injector.dart';
+import '../../core/localization/app_translations.dart';
 import '../../core/services/settings_service.dart';
+import '../../core/utils/formatters.dart';
 import '../../core/widgets/paper.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/services/clock_math.dart';
@@ -31,7 +33,24 @@ mixin _Persisted on GetxService {
   }
 
   Future<void> _store(Map<String, dynamic>? v) => v == null ? _db.deleteKv(_key) : _db.setKv(_key, jsonEncode(v));
+
+  /// Posts, updates or removes this tool's pinned notification.
+  Future<void> refreshOngoing();
+
+  Future<void> _notify(Future<void> Function(NotificationService) f) async {
+    if (!Get.isRegistered<NotificationService>()) return;
+    try {
+      await f(Get.find<NotificationService>());
+    } catch (e) {
+      debugPrint('clock notification: ${e.runtimeType}');
+    }
+  }
 }
+
+/// True inside the short-lived background isolate that serves notification
+/// buttons: state is saved and native alarms armed, but no in-process timers
+/// are left running there.
+bool clockHeadless = false;
 
 // ------------------------------------------------------------------ stopwatch
 
@@ -74,17 +93,18 @@ class StopwatchService extends GetxService with _Persisted {
     'laps': [for (final l in laps) l.inMilliseconds],
   });
 
-  void start() {
+  Future<void> start() async {
     if (running.value) return;
     _sw
       ..reset()
       ..start();
     running.value = true;
     Haptics.light();
-    _save();
+    await _save();
+    await refreshOngoing();
   }
 
-  void pause() {
+  Future<void> pause() async {
     if (!running.value) return;
     _base += _sw.elapsed;
     _sw
@@ -92,24 +112,47 @@ class StopwatchService extends GetxService with _Persisted {
       ..reset();
     running.value = false;
     Haptics.light();
-    _save();
+    await _save();
+    await refreshOngoing();
   }
 
-  void lap() {
+  Future<void> lap() async {
+    if (!running.value) return;
     laps.add(elapsed);
     Haptics.tick();
-    _save();
+    await _save();
+    await refreshOngoing();
   }
 
-  void reset() {
+  Future<void> reset() async {
     _sw
       ..stop()
       ..reset();
     _base = Duration.zero;
     laps.clear();
     running.value = false;
-    _store(null);
+    await _store(null);
+    await refreshOngoing();
   }
+
+  @override
+  Future<void> refreshOngoing() => _notify((ns) async {
+    if (isZero && !running.value) return ns.cancelAlert(NotificationService.stopwatchId);
+    final lapText = laps.isEmpty
+        ? null
+        : '${'lap_n'.trWith({'n': laps.length})} · ${ClockMath.stopwatch(laps.length == 1 ? laps.last : laps.last - laps[laps.length - 2])}';
+    await ns.showOngoing(
+      id: NotificationService.stopwatchId,
+      title: running.value ? 'stopwatch'.tr : '${'stopwatch'.tr} · ${'paused'.tr}',
+      body: lapText ?? (running.value ? 'stopwatch_running'.tr : ClockMath.stopwatch(elapsed)),
+      route: Routes.clock,
+      tab: 3,
+      anchor: running.value ? DateTime.now().subtract(elapsed) : null,
+      actions: running.value
+          ? const [('sw_pause', 'pause'), ('sw_lap', 'lap')]
+          : const [('sw_resume', 'resume'), ('sw_reset', 'reset')],
+    );
+  });
 }
 
 // ---------------------------------------------------------------------- timer
@@ -175,9 +218,43 @@ class TimerService extends GetxService with _Persisted {
       ..start();
     state.value = TimerState.running;
     _done?.cancel();
-    _done = Timer(left, _finish);
-    if (rearm) unawaited(_alarm((s) => s.armTimer(DateTime.now().add(left), label: label.value)));
+    if (!clockHeadless) _done = Timer(left, _finish);
+    if (rearm) _arming = _alarm((s) => s.armTimer(DateTime.now().add(left), label: label.value));
   }
+
+  Future<void> _arming = Future.value();
+
+  Future<void> _persist() async {
+    await _save();
+    await _arming;
+    await refreshOngoing();
+  }
+
+  @override
+  Future<void> refreshOngoing() => _notify((ns) async {
+    final st = state.value;
+    if (st != TimerState.running && st != TimerState.paused) return ns.cancelAlert(NotificationService.timerId);
+    final left = remaining;
+    final name = label.value.trim().isEmpty ? 'timer'.tr : label.value.trim();
+    await ns.showOngoing(
+      id: NotificationService.timerId,
+      title: st == TimerState.running ? name : '$name · ${'paused'.tr}',
+      body: st == TimerState.running
+          ? 'timer_ends_at'.trWith({'time': Fmt.time(DateTime.now().add(left))})
+          : 'time_left'.trWith({'time': ClockMath.countdown(left)}),
+      route: Routes.clock,
+      tab: 2,
+      anchor: st == TimerState.running ? DateTime.now().add(left) : null,
+      countDown: true,
+      // Removes itself when time is up, even if the app is no longer alive.
+      removeAfter: st == TimerState.running ? left : null,
+      actions: [
+        st == TimerState.running ? ('timer_pause', 'pause') : ('timer_resume', 'resume'),
+        ('timer_add', 'add_one_minute'),
+        ('timer_reset', 'reset'),
+      ],
+    );
+  });
 
   Future<void> _alarm(Future<void> Function(AlarmService) f) async {
     if (!Get.isRegistered<AlarmService>()) return;
@@ -192,35 +269,35 @@ class TimerService extends GetxService with _Persisted {
     _sw.stop();
     state.value = TimerState.done;
     Haptics.celebrate();
-    _save();
+    unawaited(_persist());
   }
 
-  void start([Duration? d]) {
+  Future<void> start([Duration? d]) async {
     if (d != null) total.value = d;
     if (total.value <= Duration.zero) return;
     Haptics.medium();
     _run(total.value);
-    _save();
+    await _persist();
   }
 
-  void pause() {
+  Future<void> pause() async {
     if (state.value != TimerState.running) return;
     _remainingAtStart = remaining;
     _sw.stop();
     _done?.cancel();
     state.value = TimerState.paused;
-    unawaited(_alarm((s) => s.cancelTimer()));
-    _save();
+    _arming = _alarm((s) => s.cancelTimer());
+    await _persist();
   }
 
-  void resume() {
+  Future<void> resume() async {
     if (state.value != TimerState.paused) return;
     _run(_remainingAtStart);
-    _save();
+    await _persist();
   }
 
   /// +1 minute while running/paused.
-  void addMinute() {
+  Future<void> addMinute() async {
     if (state.value == TimerState.running) {
       final left = remaining + const Duration(minutes: 1);
       total.value += const Duration(minutes: 1);
@@ -229,17 +306,17 @@ class TimerService extends GetxService with _Persisted {
       _remainingAtStart += const Duration(minutes: 1);
       total.value += const Duration(minutes: 1);
     }
-    _save();
+    await _persist();
   }
 
-  void reset() {
+  Future<void> reset() async {
     _done?.cancel();
     _sw
       ..stop()
       ..reset();
     state.value = TimerState.idle;
-    unawaited(_alarm((s) => s.stop(kTimerAlarmId)));
-    _save();
+    _arming = _alarm((s) => s.stop(kTimerAlarmId));
+    await _persist();
   }
 
   @override
@@ -335,9 +412,40 @@ class PomodoroService extends GetxService with _Persisted {
       ..start();
     running.value = true;
     _done?.cancel();
-    _done = Timer(left, () => _complete());
-    if (notify) unawaited(_scheduleNotification(DateTime.now().add(left)));
+    if (!clockHeadless) _done = Timer(left, () => _complete());
+    if (notify) _alert = _scheduleNotification(DateTime.now().add(left));
   }
+
+  Future<void> _alert = Future.value();
+
+  Future<void> _persist() async {
+    await _save();
+    await _alert;
+    await refreshOngoing();
+  }
+
+  @override
+  Future<void> refreshOngoing() => _notify((ns) async {
+    if (!started) return ns.cancelAlert(NotificationService.pomodoroId);
+    final name = switch (phase.value) {
+      PomodoroPhase.focus => 'pomo_focus'.tr,
+      PomodoroPhase.shortBreak => 'pomo_short'.tr,
+      PomodoroPhase.longBreak => 'pomo_long'.tr,
+    };
+    final left = remaining;
+    await ns.showOngoing(
+      id: NotificationService.pomodoroId,
+      title: running.value ? name : '$name · ${'paused'.tr}',
+      body: running.value
+          ? 'timer_ends_at'.trWith({'time': Fmt.time(DateTime.now().add(left))})
+          : 'time_left'.trWith({'time': ClockMath.countdown(left)}),
+      route: Routes.pomodoro,
+      anchor: running.value ? DateTime.now().add(left) : null,
+      countDown: true,
+      removeAfter: running.value ? left : null,
+      actions: [running.value ? ('pomo_pause', 'pause') : ('pomo_resume', 'resume'), ('pomo_skip', 'pomo_skip')],
+    );
+  });
 
   Future<void> _scheduleNotification(DateTime at) async {
     if (!Get.isRegistered<NotificationService>()) return;
@@ -355,22 +463,22 @@ class PomodoroService extends GetxService with _Persisted {
     if (Get.isRegistered<NotificationService>()) await Get.find<NotificationService>().cancelAlert(_notifId);
   }
 
-  void start() {
+  Future<void> start() async {
     if (running.value) return;
     _sessionStart ??= DateTime.now();
     Haptics.medium();
     _run(remaining);
-    _save();
+    await _persist();
   }
 
-  void pause() {
+  Future<void> pause() async {
     if (!running.value) return;
     _remainingAtStart = remaining;
     _sw.stop();
     _done?.cancel();
     running.value = false;
-    unawaited(_cancelNotification());
-    _save();
+    _alert = _cancelNotification();
+    await _persist();
   }
 
   /// Ends the current phase early (recorded as not completed).
@@ -392,8 +500,8 @@ class PomodoroService extends GetxService with _Persisted {
     _sessionStart = null;
     phase.value = PomodoroPhase.focus;
     focusDone.value = 0;
-    await _cancelNotification();
-    await _save();
+    _alert = _cancelNotification();
+    await _persist();
   }
 
   void setTask(String? id) {
@@ -406,16 +514,17 @@ class PomodoroService extends GetxService with _Persisted {
     await _record(completed: true, actual: planned, endedAt: endedAt ?? DateTime.now());
     if (!silent) Haptics.celebrate();
     completions.value++;
-    await _advance(countFocus: true);
+    // The scheduled "phase finished" alert is due right now: leave it alone.
+    await _advance(countFocus: true, keepAlert: true);
   }
 
-  Future<void> _advance({required bool countFocus}) async {
+  Future<void> _advance({required bool countFocus, bool keepAlert = false}) async {
     _done?.cancel();
     _sw
       ..stop()
       ..reset();
     running.value = false;
-    await _cancelNotification();
+    if (!keepAlert) _alert = _cancelNotification();
     final wasFocus = phase.value == PomodoroPhase.focus;
     if (wasFocus && countFocus) focusDone.value++;
     final longEvery = _s.pomoLongEvery.value;
@@ -424,7 +533,7 @@ class PomodoroService extends GetxService with _Persisted {
     phase.value = next;
     _remainingAtStart = Duration.zero;
     _sessionStart = null;
-    await _save();
+    await _persist();
   }
 
   Future<void> _record({required bool completed, required Duration actual, required DateTime endedAt}) async {
