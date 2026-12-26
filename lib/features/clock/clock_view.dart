@@ -40,11 +40,19 @@ class ClockView extends StatelessWidget {
         appBar: AppBar(
           title: Text('clock'.tr),
           bottom: TabBar(
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
             tabs: [
-              Tab(icon: const Icon(Icons.schedule_rounded), text: 'clock'.tr),
-              Tab(icon: const Icon(Icons.alarm_rounded), text: 'alarms'.tr),
-              Tab(icon: const Icon(Icons.hourglass_bottom_rounded), text: 'timer'.tr),
-              Tab(icon: const Icon(Icons.timer_outlined), text: 'stopwatch'.tr),
+              for (final (icon, label) in [
+                (Icons.schedule_rounded, 'clock'.tr),
+                (Icons.alarm_rounded, 'alarms'.tr),
+                (Icons.hourglass_bottom_rounded, 'timer'.tr),
+                (Icons.timer_outlined, 'stopwatch'.tr),
+              ])
+                Tab(
+                  icon: Icon(icon),
+                  // Never truncate: long labels shrink to fit the tab.
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
+                ),
             ],
           ),
         ),
@@ -158,10 +166,10 @@ class _ClockTabState extends State<_ClockTab> {
         const SizedBox(height: Gap.md),
         Obx(() {
           final now = DateTime.now();
-          final next = alarms.alarms.where((a) => a.enabled).map((a) => a.next(now)).fold<DateTime?>(
-            null,
-            (m, d) => m == null || d.isBefore(m) ? d : m,
-          );
+          final next = alarms.alarms
+              .where((a) => a.enabled)
+              .map((a) => a.next(now))
+              .fold<DateTime?>(null, (m, d) => m == null || d.isBefore(m) ? d : m);
           if (next == null) return const SizedBox.shrink();
           final u = ClockMath.until(next, now);
           return Center(
@@ -194,7 +202,11 @@ class _ClockTabState extends State<_ClockTab> {
                 builder: (context, now) {
                   final off = _offsetOf(z);
                   final there = now.add(off);
-                  final dayDiff = DateTime(there.year, there.month, there.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+                  final dayDiff = DateTime(
+                    there.year,
+                    there.month,
+                    there.day,
+                  ).difference(DateTime(now.year, now.month, now.day)).inDays;
                   final h = off.inMinutes / 60;
                   final rel = off == Duration.zero
                       ? 'same_time'.tr
@@ -238,10 +250,11 @@ class _ZonePicker extends StatefulWidget {
 
 class _ZonePickerState extends State<_ZonePicker> {
   String _q = '';
-  late final List<String> _all = tz.timeZoneDatabase.locations.keys
-      .where((k) => k.contains('/') && !k.startsWith('Etc/') && !k.startsWith('SystemV'))
-      .toList()
-    ..sort();
+  late final List<String> _all =
+      tz.timeZoneDatabase.locations.keys
+          .where((k) => k.contains('/') && !k.startsWith('Etc/') && !k.startsWith('SystemV'))
+          .toList()
+        ..sort();
 
   @override
   Widget build(BuildContext context) {
@@ -346,7 +359,9 @@ class _InfoBanner extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: t.accent),
           const SizedBox(width: Gap.sm),
-          Expanded(child: Text(text, style: context.text.bodySmall?.copyWith(color: t.ink))),
+          Expanded(
+            child: Text(text, style: context.text.bodySmall?.copyWith(color: t.ink)),
+          ),
         ],
       ),
     );
@@ -496,7 +511,10 @@ abstract final class AlarmEditor {
                   TextField(
                     controller: label,
                     maxLength: 60,
-                    decoration: InputDecoration(labelText: 'alarm_label'.tr, prefixIcon: const Icon(Icons.label_outline_rounded)),
+                    decoration: InputDecoration(
+                      labelText: 'alarm_label'.tr,
+                      prefixIcon: const Icon(Icons.label_outline_rounded),
+                    ),
                   ),
                   Text('alarm_sound'.tr, style: context.text.labelMedium),
                   const SizedBox(height: Gap.sm),
@@ -506,7 +524,11 @@ abstract final class AlarmEditor {
                     children: [
                       for (final snd in alarmSounds)
                         ChoiceChip(
-                          avatar: Icon(Icons.music_note_rounded, size: 16, color: d.sound == snd ? t.accent : t.inkSoft),
+                          avatar: Icon(
+                            Icons.music_note_rounded,
+                            size: 16,
+                            color: d.sound == snd ? t.accent : t.inkSoft,
+                          ),
                           label: Text('sound_$snd'.tr),
                           selected: d.sound == snd,
                           showCheckmark: false,
@@ -536,7 +558,9 @@ abstract final class AlarmEditor {
                   const SizedBox(height: Gap.sm),
                   InkSegmented<int>(
                     value: d.snoozeMinutes,
-                    options: [for (final m in [5, 10, 15, 20]) Option(m, '$m ${'unit_min'.tr}')],
+                    options: [
+                      for (final m in [5, 10, 15, 20]) Option(m, '$m ${'unit_min'.tr}'),
+                    ],
                     onChanged: (m) => draft.value = d.copyWith(snoozeMinutes: m),
                   ),
                   const SizedBox(height: Gap.xl),
@@ -572,9 +596,11 @@ abstract final class AlarmEditor {
           );
         },
       ),
+      onDisposed: () {
+        player.dispose();
+        label.dispose();
+      },
     );
-    await player.dispose();
-    label.dispose();
   }
 }
 
@@ -604,10 +630,7 @@ class _DayDot extends StatelessWidget {
             color: selected ? t.accent : t.sunken,
             border: Border.all(color: selected ? t.accent : t.line),
           ),
-          child: Text(
-            label,
-            style: context.text.labelLarge?.copyWith(color: selected ? Colors.white : t.ink),
-          ),
+          child: Text(label, style: context.text.labelLarge?.copyWith(color: selected ? Colors.white : t.ink)),
         ),
       ),
     );
@@ -680,7 +703,14 @@ class _RingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final r = size.shortestSide / 2 - 10;
     final c = size.center(Offset.zero);
-    canvas.drawCircle(c, r, Paint()..color = track..style = PaintingStyle.stroke..strokeWidth = 14);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = track
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 14,
+    );
     final sweep = 2 * math.pi * progress;
     final rect = Rect.fromCircle(center: c, radius: r);
     canvas.drawArc(
@@ -736,9 +766,15 @@ class _TimerTabState extends State<_TimerTab> {
                 textDirection: TextDirection.ltr,
                 child: Row(
                   children: [
-                    Expanded(child: _Wheel(value: _h, max: 23, unit: 'unit_hour'.tr, onChanged: (v) => setState(() => _h = v))),
-                    Expanded(child: _Wheel(value: _m, max: 59, unit: 'unit_min'.tr, onChanged: (v) => setState(() => _m = v))),
-                    Expanded(child: _Wheel(value: _s, max: 59, unit: 'unit_sec'.tr, onChanged: (v) => setState(() => _s = v))),
+                    Expanded(
+                      child: _Wheel(value: _h, max: 23, unit: 'unit_hour'.tr, onChanged: (v) => setState(() => _h = v)),
+                    ),
+                    Expanded(
+                      child: _Wheel(value: _m, max: 59, unit: 'unit_min'.tr, onChanged: (v) => setState(() => _m = v)),
+                    ),
+                    Expanded(
+                      child: _Wheel(value: _s, max: 59, unit: 'unit_sec'.tr, onChanged: (v) => setState(() => _s = v)),
+                    ),
                   ],
                 ),
               ),
@@ -768,7 +804,10 @@ class _TimerTabState extends State<_TimerTab> {
               onChanged: (v) => s.label.value = v,
               controller: TextEditingController(text: s.label.value),
               maxLength: 40,
-              decoration: InputDecoration(labelText: 'timer_label'.tr, prefixIcon: const Icon(Icons.label_outline_rounded)),
+              decoration: InputDecoration(
+                labelText: 'timer_label'.tr,
+                prefixIcon: const Icon(Icons.label_outline_rounded),
+              ),
             ),
             const SizedBox(height: Gap.md),
             Center(
@@ -802,7 +841,7 @@ class _TimerTabState extends State<_TimerTab> {
                       done ? 'times_up'.tr : ClockMath.countdown(s.remaining),
                       style: context.text.displaySmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()],
                       ),
                     ),
                     Text(ClockMath.countdown(s.total.value), style: context.text.bodySmall),
@@ -817,8 +856,7 @@ class _TimerTabState extends State<_TimerTab> {
             children: [
               OutlinedButton(onPressed: s.reset, child: Text(done ? 'stop'.tr : 'reset'.tr)),
               const SizedBox(width: Gap.md),
-              if (!done)
-                OutlinedButton(onPressed: s.addMinute, child: const Text('+1:00')),
+              if (!done) OutlinedButton(onPressed: s.addMinute, child: const Text('+1:00')),
               if (!done) const SizedBox(width: Gap.md),
               if (done)
                 FilledButton.icon(
@@ -894,7 +932,7 @@ class _WheelState extends State<_Wheel> {
                 Center(
                   child: Text(
                     i.toString().padLeft(2, '0'),
-                    style: context.text.headlineMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                    style: context.text.headlineMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()]),
                   ),
                 ),
             ],
@@ -902,7 +940,9 @@ class _WheelState extends State<_Wheel> {
         ),
         PositionedDirectional(
           end: 10,
-          child: IgnorePointer(child: Text(widget.unit, style: context.text.labelSmall?.copyWith(color: t.accent))),
+          child: IgnorePointer(
+            child: Text(widget.unit, style: context.text.labelSmall?.copyWith(color: t.accent)),
+          ),
         ),
       ],
     );
@@ -941,7 +981,7 @@ class _StopwatchTab extends StatelessWidget {
                   ClockMath.stopwatch(e),
                   style: context.text.displaySmall?.copyWith(
                     fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()],
                   ),
                 ),
               );
@@ -957,7 +997,10 @@ class _StopwatchTab extends StatelessWidget {
               ),
               const SizedBox(width: Gap.lg),
               FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size(140, 52), backgroundColor: running ? t.danger : null),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(140, 52),
+                  backgroundColor: running ? t.danger : null,
+                ),
                 onPressed: running ? s.pause : s.start,
                 icon: Icon(running ? Icons.pause_rounded : Icons.play_arrow_rounded),
                 label: Text(running ? 'pause'.tr : (s.isZero ? 'start'.tr : 'resume'.tr)),
@@ -975,19 +1018,24 @@ class _StopwatchTab extends StatelessWidget {
                 final color = split == best ? t.success : (split == worst ? t.danger : t.ink);
                 return Container(
                   padding: const EdgeInsets.symmetric(vertical: Gap.md),
-                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: t.line))),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: t.line)),
+                  ),
                   child: Row(
                     children: [
                       Text('lap_n'.trWith({'n': i + 1}), style: context.text.bodyMedium?.copyWith(color: color)),
                       const Spacer(),
                       Text(
                         ClockMath.stopwatch(split),
-                        style: context.text.bodyMedium?.copyWith(color: color, fontFeatures: const [FontFeature.tabularFigures()]),
+                        style: context.text.bodyMedium?.copyWith(
+                          color: color,
+                          fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()],
+                        ),
                       ),
                       const SizedBox(width: Gap.lg),
                       Text(
                         ClockMath.stopwatch(laps[i]),
-                        style: context.text.bodySmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                        style: context.text.bodySmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()]),
                       ),
                     ],
                   ),
@@ -1019,9 +1067,18 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
   void initState() {
     super.initState();
     // Leave when the alarm is stopped elsewhere (notification button).
+    // Single place that closes this screen: when nothing rings any more
+    // (stopped here, snoozed, or stopped from the notification).
     _w = ever(s.ringing, (v) {
-      if (v == null && mounted) Get.back();
+      if (v == null) _close();
     });
+  }
+
+  bool _closed = false;
+  void _close() {
+    if (_closed || !mounted) return;
+    _closed = true;
+    if (ModalRoute.of(context)?.isCurrent ?? false) Get.back();
   }
 
   @override
@@ -1031,6 +1088,10 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
     super.dispose();
   }
 
+  // Night-sky backdrop in both themes so the alarm reads instantly.
+  static const _bg = Color(0xFF15111F);
+  static const _fg = Colors.white;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -1039,33 +1100,36 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
     return PopScope(
       canPop: a == null,
       child: Scaffold(
-        backgroundColor: t.ink,
+        backgroundColor: _bg,
         body: SafeArea(
           child: Column(
             children: [
               const Spacer(),
               AnimatedBuilder(
                 animation: _pulse,
-                builder: (_, child) => CustomPaint(
-                  painter: _PulsePainter(_pulse.value, t.accent),
-                  child: child,
-                ),
+                builder: (_, child) => CustomPaint(painter: _PulsePainter(_pulse.value, t.accent), child: child),
                 child: SizedBox.square(
                   dimension: 220,
-                  child: Center(child: Icon(isTimer ? Icons.hourglass_bottom_rounded : Icons.alarm_rounded, size: 72, color: t.paper)),
+                  child: Center(
+                    child: Icon(
+                      isTimer ? Icons.hourglass_bottom_rounded : Icons.alarm_rounded,
+                      size: 72,
+                      color: _fg,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: Gap.xxl),
               _Seconds(
                 builder: (context, now) => Text(
                   Fmt.time(now),
-                  style: context.text.displayLarge?.copyWith(color: t.paper, fontWeight: FontWeight.w700),
+                  style: context.text.displayLarge?.copyWith(color: _fg, fontWeight: FontWeight.w700),
                 ),
               ),
               const SizedBox(height: Gap.sm),
               Text(
                 a?.notificationSettings.title ?? 'alarm'.tr,
-                style: context.text.titleLarge?.copyWith(color: t.paper.withValues(alpha: 0.8)),
+                style: context.text.titleLarge?.copyWith(color: _fg.withValues(alpha: 0.8)),
               ),
               const Spacer(),
               Padding(
@@ -1076,13 +1140,13 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
                       Expanded(
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: t.paper,
-                            side: BorderSide(color: t.paper.withValues(alpha: 0.4)),
+                            foregroundColor: _fg,
+                            side: BorderSide(color: _fg.withValues(alpha: 0.4)),
                             minimumSize: const Size.fromHeight(60),
                           ),
                           onPressed: () async {
                             await s.snooze(a);
-                            if (mounted) Get.back();
+                            _close();
                           },
                           child: Text('snooze'.tr),
                         ),
@@ -1090,11 +1154,14 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
                     if (!isTimer) const SizedBox(width: Gap.md),
                     Expanded(
                       child: FilledButton(
-                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(60), backgroundColor: t.accent),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(60),
+                          backgroundColor: t.accent,
+                        ),
                         onPressed: () async {
                           if (a != null) await s.stop(a.id);
                           if (isTimer) Get.find<TimerService>().reset();
-                          if (mounted && Get.isOverlaysClosed) Get.back();
+                          _close();
                         },
                         child: Text('stop'.tr),
                       ),

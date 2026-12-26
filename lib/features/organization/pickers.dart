@@ -130,7 +130,8 @@ abstract final class TagPicker {
           );
         },
       ),
-    ).whenComplete(ctrl.dispose);
+      onDisposed: ctrl.dispose,
+    );
   }
 }
 

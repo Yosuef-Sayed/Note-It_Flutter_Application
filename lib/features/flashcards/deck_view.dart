@@ -37,7 +37,11 @@ class _DeckViewState extends State<DeckView> {
         if (deck == null) {
           return Scaffold(
             appBar: AppBar(),
-            body: Center(child: ds.connectionState == ConnectionState.waiting ? const CircularProgressIndicator() : Text('deleted'.tr)),
+            body: Center(
+              child: ds.connectionState == ConnectionState.waiting
+                  ? const CircularProgressIndicator()
+                  : Text('deleted'.tr),
+            ),
           );
         }
         final color = Color(deck.color);
@@ -48,10 +52,22 @@ class _DeckViewState extends State<DeckView> {
               PopupMenuButton<String>(
                 onSelected: (v) => _menu(v, deck),
                 itemBuilder: (_) => [
-                  PopupMenuItem(value: 'rename', child: ListTile(leading: const Icon(Icons.edit_outlined), title: Text('rename'.tr))),
-                  PopupMenuItem(value: 'color', child: ListTile(leading: const Icon(Icons.palette_outlined), title: Text('color'.tr))),
-                  PopupMenuItem(value: 'limit', child: ListTile(leading: const Icon(Icons.tune_rounded), title: Text('new_per_day'.tr))),
-                  PopupMenuItem(value: 'dup', child: ListTile(leading: const Icon(Icons.copy_all_rounded), title: Text('duplicate'.tr))),
+                  PopupMenuItem(
+                    value: 'rename',
+                    child: ListTile(leading: const Icon(Icons.edit_outlined), title: Text('rename'.tr)),
+                  ),
+                  PopupMenuItem(
+                    value: 'color',
+                    child: ListTile(leading: const Icon(Icons.palette_outlined), title: Text('color'.tr)),
+                  ),
+                  PopupMenuItem(
+                    value: 'limit',
+                    child: ListTile(leading: const Icon(Icons.tune_rounded), title: Text('new_per_day'.tr)),
+                  ),
+                  PopupMenuItem(
+                    value: 'dup',
+                    child: ListTile(leading: const Icon(Icons.copy_all_rounded), title: Text('duplicate'.tr)),
+                  ),
                   PopupMenuItem(
                     value: 'archive',
                     child: ListTile(
@@ -61,7 +77,10 @@ class _DeckViewState extends State<DeckView> {
                   ),
                   PopupMenuItem(
                     value: 'delete',
-                    child: ListTile(leading: Icon(Icons.delete_outline_rounded, color: t.danger), title: Text('delete'.tr)),
+                    child: ListTile(
+                      leading: Icon(Icons.delete_outline_rounded, color: t.danger),
+                      title: Text('delete'.tr),
+                    ),
                   ),
                 ],
               ),
@@ -82,7 +101,9 @@ class _DeckViewState extends State<DeckView> {
                 slivers: [
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, 0),
-                    sliver: SliverToBoxAdapter(child: _Stats(deck: deck, cards: cards, repo: repo)),
+                    sliver: SliverToBoxAdapter(
+                      child: _Stats(deck: deck, cards: cards, repo: repo),
+                    ),
                   ),
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 0),
@@ -111,7 +132,10 @@ class _DeckViewState extends State<DeckView> {
                     sliver: SliverToBoxAdapter(
                       child: TextField(
                         onChanged: (v) => setState(() => _query = v),
-                        decoration: InputDecoration(hintText: 'search_cards'.tr, prefixIcon: const Icon(Icons.search_rounded)),
+                        decoration: InputDecoration(
+                          hintText: 'search_cards'.tr,
+                          prefixIcon: const Icon(Icons.search_rounded),
+                        ),
                       ),
                     ),
                   ),
@@ -129,7 +153,10 @@ class _DeckViewState extends State<DeckView> {
                       itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
                         key: ValueKey(cards[i].id),
                         index: i,
-                        child: Padding(padding: const EdgeInsets.only(bottom: Gap.sm), child: _CardRow(card: cards[i])),
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: Gap.sm),
+                          child: _CardRow(card: cards[i]),
+                        ),
                       ),
                     ),
                   ),
@@ -148,7 +175,10 @@ class _DeckViewState extends State<DeckView> {
         builder: (context) => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(title: Text('practice'.tr, style: context.text.titleLarge), subtitle: Text('practice_desc'.tr)),
+            ListTile(
+              title: Text('practice'.tr, style: context.text.titleLarge),
+              subtitle: Text('practice_desc'.tr),
+            ),
             SheetAction(
               icon: Icons.format_list_numbered_rounded,
               label: 'order_sequential'.tr,
@@ -157,7 +187,9 @@ class _DeckViewState extends State<DeckView> {
             SheetAction(
               icon: Icons.shuffle_rounded,
               label: 'order_random'.tr,
-              onTap: () => Get.back(result: StudyArgs.practice(deckId: id, order: StudyOrder.random)),
+              onTap: () => Get.back(
+                result: StudyArgs.practice(deckId: id, order: StudyOrder.random),
+              ),
             ),
             SheetAction(
               icon: Icons.flip_rounded,
@@ -186,7 +218,10 @@ class _DeckViewState extends State<DeckView> {
               runSpacing: Gap.md,
               children: [
                 for (final c in AppColors.labelColors)
-                  GestureDetector(onTap: () => Get.back(result: c), child: CircleAvatar(radius: 22, backgroundColor: c)),
+                  GestureDetector(
+                    onTap: () => Get.back(result: c),
+                    child: CircleAvatar(radius: 22, backgroundColor: c),
+                  ),
               ],
             ),
           ),
@@ -234,13 +269,17 @@ class _Stats extends StatelessWidget {
     final total = cards.isEmpty ? 1 : cards.length;
     return Container(
       padding: const EdgeInsets.all(Gap.lg),
-      decoration: BoxDecoration(color: t.raised, borderRadius: Radii.card, border: Border.all(color: t.line)),
+      decoration: BoxDecoration(
+        color: t.raised,
+        borderRadius: Radii.card,
+        border: Border.all(color: t.line),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Expanded(child: Text('cards_count'.trWith({'count': cards.length}), style: context.text.titleMedium)),
+              Expanded(child: Text('cards_count'.trCount(cards.length), style: context.text.titleMedium)),
               Text('${'due_today'.tr}: $due', style: context.text.labelLarge?.copyWith(color: t.accent)),
             ],
           ),
@@ -250,7 +289,11 @@ class _Stats extends StatelessWidget {
             child: Row(
               children: [
                 for (final (n, _, c) in segments)
-                  if (n > 0) Expanded(flex: (n * 1000 / total).round(), child: Container(height: 10, color: c)),
+                  if (n > 0)
+                    Expanded(
+                      flex: (n * 1000 / total).round(),
+                      child: Container(height: 10, color: c),
+                    ),
                 if (cards.isEmpty) Expanded(child: Container(height: 10, color: t.sunken)),
               ],
             ),
@@ -378,7 +421,10 @@ class _CardRow extends StatelessWidget {
             itemBuilder: (_) => [
               PopupMenuItem(value: 'dup', child: Text('duplicate'.tr)),
               PopupMenuItem(value: 'suspend', child: Text(card.isSuspended ? 'unsuspend'.tr : 'suspend'.tr)),
-              PopupMenuItem(value: 'delete', child: Text('delete'.tr, style: TextStyle(color: t.danger))),
+              PopupMenuItem(
+                value: 'delete',
+                child: Text('delete'.tr, style: TextStyle(color: t.danger)),
+              ),
             ],
           ),
         ],
@@ -414,14 +460,23 @@ abstract final class CardEditor {
           children: [
             Text(label, style: context.text.labelMedium),
             const Spacer(),
-            IconButton(tooltip: 'bold'.tr, icon: const Icon(Icons.format_bold_rounded, size: 20), onPressed: () => wrap(c, '**')),
-            IconButton(tooltip: 'italic'.tr, icon: const Icon(Icons.format_italic_rounded, size: 20), onPressed: () => wrap(c, '*')),
+            IconButton(
+              tooltip: 'bold'.tr,
+              icon: const Icon(Icons.format_bold_rounded, size: 20),
+              onPressed: () => wrap(c, '**'),
+            ),
+            IconButton(
+              tooltip: 'italic'.tr,
+              icon: const Icon(Icons.format_italic_rounded, size: 20),
+              onPressed: () => wrap(c, '*'),
+            ),
             IconButton(tooltip: 'code', icon: const Icon(Icons.code_rounded, size: 20), onPressed: () => wrap(c, '`')),
           ],
         ),
         ValueListenableBuilder(
           valueListenable: c,
-          builder: (_, v, _) => TextField(controller: c, minLines: 2, maxLines: 8, textDirection: detectDirection(v.text)),
+          builder: (_, v, _) =>
+              TextField(controller: c, minLines: 2, maxLines: 8, textDirection: detectDirection(v.text)),
         ),
       ],
     );
@@ -511,9 +566,10 @@ abstract final class CardEditor {
           ),
         ),
       ),
-    ).whenComplete(() {
-      front.dispose();
-      back.dispose();
-    });
+      onDisposed: () {
+        front.dispose();
+        back.dispose();
+      },
+    );
   }
 }

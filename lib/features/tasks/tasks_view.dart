@@ -392,6 +392,7 @@ abstract final class QuickAddTask {
           );
         },
       ),
-    ).whenComplete(title.dispose);
+      onDisposed: title.dispose,
+    );
   }
 }

@@ -90,7 +90,8 @@ class CountersView extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 120),
               itemCount: list.length,
               buildDefaultDragHandles: false,
-              proxyDecorator: (child, _, anim) => ScaleTransition(scale: Tween(begin: 1.0, end: 1.03).animate(anim), child: child),
+              proxyDecorator: (child, _, anim) =>
+                  ScaleTransition(scale: Tween(begin: 1.0, end: 1.03).animate(anim), child: child),
               onReorder: (a, b) {
                 if (b > a) b--;
                 final ids = list.map((c) => c.id).toList();
@@ -101,7 +102,10 @@ class CountersView extends StatelessWidget {
               itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
                 key: ValueKey(list[i].id),
                 index: i,
-                child: Padding(padding: const EdgeInsets.only(bottom: Gap.md), child: _CounterCard(counter: list[i])),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: Gap.md),
+                  child: _CounterCard(counter: list[i]),
+                ),
               ),
             );
           },
@@ -229,7 +233,11 @@ class _CounterFocusViewState extends State<CounterFocusView> with SingleTickerPr
                         Toast.show('counter_reset_done'.tr, actionLabel: 'undo'.tr, onAction: () => repo.undo(c.id));
                       }
                     case 'delete':
-                      if (await Dialogs.confirm(title: 'delete'.tr, message: 'counter_delete_confirm'.tr, destructive: true)) {
+                      if (await Dialogs.confirm(
+                        title: 'delete'.tr,
+                        message: 'counter_delete_confirm'.tr,
+                        destructive: true,
+                      )) {
                         await repo.delete(c.id);
                         Get.back();
                       }
@@ -238,7 +246,10 @@ class _CounterFocusViewState extends State<CounterFocusView> with SingleTickerPr
                 itemBuilder: (_) => [
                   PopupMenuItem(value: 'edit', child: Text('edit'.tr)),
                   PopupMenuItem(value: 'reset', child: Text('reset'.tr)),
-                  PopupMenuItem(value: 'delete', child: Text('delete'.tr, style: TextStyle(color: t.danger))),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text('delete'.tr, style: TextStyle(color: t.danger)),
+                  ),
                 ],
               ),
             ],
@@ -345,12 +356,22 @@ class _CounterFocusViewState extends State<CounterFocusView> with SingleTickerPr
                                 end: Alignment.bottomCenter,
                               ),
                               borderRadius: BorderRadius.circular(Radii.xl),
-                              boxShadow: [BoxShadow(color: color.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 10))],
+                              boxShadow: [
+                                BoxShadow(
+                                  color: color.withValues(alpha: 0.35),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 10),
+                                ),
+                              ],
                             ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(c.isComplete ? Icons.check_rounded : counterIcon(c.icon), size: 64, color: Colors.white),
+                                Icon(
+                                  c.isComplete ? Icons.check_rounded : counterIcon(c.icon),
+                                  size: 64,
+                                  color: Colors.white,
+                                ),
                                 const SizedBox(height: Gap.sm),
                                 Text(
                                   c.step == 1 ? 'tap_to_count'.tr : '+${c.step}',
@@ -417,8 +438,16 @@ abstract final class CounterEditor {
             children: [
               Text(counter == null ? 'new_counter'.tr : 'edit_counter'.tr, style: context.text.titleLarge),
               const SizedBox(height: Gap.md),
-              TextField(controller: name, maxLength: 80, decoration: InputDecoration(labelText: 'counter_name'.tr)),
-              TextField(controller: desc, maxLines: 2, decoration: InputDecoration(labelText: 'description'.tr)),
+              TextField(
+                controller: name,
+                maxLength: 80,
+                decoration: InputDecoration(labelText: 'counter_name'.tr),
+              ),
+              TextField(
+                controller: desc,
+                maxLines: 2,
+                decoration: InputDecoration(labelText: 'description'.tr),
+              ),
               const SizedBox(height: Gap.md),
               Row(
                 children: [
@@ -471,7 +500,9 @@ abstract final class CounterEditor {
                         child: CircleAvatar(
                           radius: 18,
                           backgroundColor: c,
-                          child: color.value == c.toARGB32() ? const Icon(Icons.check_rounded, color: Colors.white, size: 18) : null,
+                          child: color.value == c.toARGB32()
+                              ? const Icon(Icons.check_rounded, color: Colors.white, size: 18)
+                              : null,
                         ),
                       ),
                   ],
@@ -484,7 +515,14 @@ abstract final class CounterEditor {
                   final tgt = int.tryParse(target.text.trim());
                   final st = (int.tryParse(step.text.trim()) ?? 1).clamp(1, 10000);
                   if (counter == null) {
-                    await repo.create(name: name.text, description: desc.text, icon: icon.value, color: color.value, target: tgt, step: st);
+                    await repo.create(
+                      name: name.text,
+                      description: desc.text,
+                      icon: icon.value,
+                      color: color.value,
+                      target: tgt,
+                      step: st,
+                    );
                   } else {
                     await repo.save(
                       counter.copyWith(
@@ -506,9 +544,11 @@ abstract final class CounterEditor {
           ),
         ),
       ),
+      onDisposed: () {
+        for (final c in [name, desc, target, step]) {
+          c.dispose();
+        }
+      },
     );
-    for (final c in [name, desc, target, step]) {
-      c.dispose();
-    }
   }
 }

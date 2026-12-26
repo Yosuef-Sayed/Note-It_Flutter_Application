@@ -232,7 +232,7 @@ class _PomodoroViewState extends State<PomodoroView> with TickerProviderStateMix
                       textAlign: TextAlign.center,
                       style: context.text.displayLarge?.copyWith(
                         fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()],
                         color: t.ink,
                       ),
                     ),
@@ -623,7 +623,7 @@ class _Stats extends StatelessWidget {
                 children: [
                   _stat(context, '${today?.focusMinutes ?? 0}', 'pomo_today_min'.tr),
                   _stat(context, '${today?.sessions ?? 0}', 'pomo_today_sessions'.tr),
-                  _stat(context, Fmt.duration(Duration(minutes: week)), 'pomo_week'.tr),
+                  _stat(context, Fmt.minutesTotal(week), 'pomo_week'.tr),
                 ],
               ),
               const SizedBox(height: Gap.lg),

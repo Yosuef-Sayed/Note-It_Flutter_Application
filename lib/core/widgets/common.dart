@@ -127,27 +127,33 @@ abstract final class Dialogs {
     final ctrl = TextEditingController(text: initial);
     final r = await showDialog<String>(
       context: ctx,
-      builder: (c) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          maxLength: maxLength,
-          decoration: InputDecoration(hintText: hint),
-          onSubmitted: (v) => Navigator.pop(c, v),
+      builder: (c) => OnDispose(
+        // The dialog keeps using the controller during its exit animation,
+        // so it is released only when the dialog is actually removed.
+        onDispose: ctrl.dispose,
+        child: AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            maxLength: maxLength,
+            decoration: InputDecoration(hintText: hint),
+            onSubmitted: (v) => Navigator.pop(c, v),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: Text('cancel'.tr)),
+            FilledButton(onPressed: () => Navigator.pop(c, ctrl.text), child: Text('save'.tr)),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: Text('cancel'.tr)),
-          FilledButton(onPressed: () => Navigator.pop(c, ctrl.text), child: Text('save'.tr)),
-        ],
       ),
     );
-    ctrl.dispose();
     final v = r?.trim();
     return (v == null || v.isEmpty) ? null : v;
   }
 
-  static Future<T?> sheet<T>(Widget child, {bool scroll = true}) {
+  /// [onDisposed] runs when the sheet is removed (after its exit animation) —
+  /// the place to dispose controllers the sheet's content uses.
+  static Future<T?> sheet<T>(Widget child, {bool scroll = true, VoidCallback? onDisposed}) {
     final ctx = Get.context!;
     return showModalBottomSheet<T>(
       context: ctx,
@@ -155,15 +161,38 @@ abstract final class Dialogs {
       useSafeArea: true,
       // Full width on phones (content never shrink-wraps to a narrow sheet).
       constraints: const BoxConstraints(maxWidth: 720),
-      builder: (c) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
-        child: SizedBox(
-          width: double.infinity,
-          child: scroll ? SingleChildScrollView(child: child) : child,
+      builder: (c) => OnDispose(
+        onDispose: onDisposed,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
+          child: SizedBox(
+            width: double.infinity,
+            child: scroll ? SingleChildScrollView(child: child) : child,
+          ),
         ),
       ),
     );
   }
+}
+
+/// Calls [onDispose] when this subtree is unmounted.
+class OnDispose extends StatefulWidget {
+  const OnDispose({super.key, required this.onDispose, required this.child});
+  final VoidCallback? onDispose;
+  final Widget child;
+  @override
+  State<OnDispose> createState() => _OnDisposeState();
+}
+
+class _OnDisposeState extends State<OnDispose> {
+  @override
+  void dispose() {
+    widget.onDispose?.call();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 enum ToastKind { info, success, undo, error }

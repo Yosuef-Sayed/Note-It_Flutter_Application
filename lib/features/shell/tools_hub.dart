@@ -143,17 +143,57 @@ class _Tile extends StatelessWidget {
                   child: Icon(tool.icon, color: color, size: 22),
                 ),
                 const SizedBox(height: Gap.sm),
-                Text(
-                  tool.label,
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
-                  style: context.text.labelMedium?.copyWith(color: t.ink, height: 1.15),
-                ),
+                _TileLabel(tool.label, style: context.text.labelMedium!.copyWith(color: t.ink, height: 1.15)),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Two-line label that never breaks inside a word: if the longest word is
+/// wider than the tile, the text is scaled down to fit (never below 75 %).
+/// The box always reserves two lines so tiles in a row line up.
+class _TileLabel extends StatelessWidget {
+  const _TileLabel(this.text, {required this.style});
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final dir = Directionality.of(context);
+        var longest = 0.0;
+        for (final word in text.split(RegExp(r'\s+'))) {
+          final tp = TextPainter(text: TextSpan(text: word, style: style), textDirection: dir, textScaler: scaler)..layout();
+          if (tp.width > longest) longest = tp.width;
+        }
+        final lineH = scaler.scale(style.fontSize ?? 12) * (style.height ?? 1.2);
+        final singleWord = !text.trim().contains(' ');
+        if (singleWord) {
+          // One word: one line, shrunk to fit if needed (never broken).
+          return SizedBox(
+            height: lineH * 2 + 2,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(text, maxLines: 1, softWrap: false, style: style),
+              ),
+            ),
+          );
+        }
+        final k = longest > box.maxWidth ? (box.maxWidth / longest).clamp(0.55, 1.0) : 1.0;
+        final st = style.copyWith(fontSize: (style.fontSize ?? 12) * k);
+        return SizedBox(
+          height: lineH * 2 + 2,
+          child: Text(text, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.fade, style: st),
+        );
+      },
     );
   }
 }

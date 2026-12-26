@@ -344,13 +344,14 @@ class NotificationService extends GetxService {
     final payload = route == null ? null : jsonEncode({'type': 'route', 'route': route});
     final when = tz.TZDateTime.from(at, tz.local);
     try {
+      // Timer-like alerts are useless if late: always try exact first.
       await _plugin.zonedSchedule(
         id: id,
         title: title,
         body: body,
         scheduledDate: when,
         notificationDetails: details,
-        androidScheduleMode: _mode,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         payload: payload,
       );
     } on PlatformException {

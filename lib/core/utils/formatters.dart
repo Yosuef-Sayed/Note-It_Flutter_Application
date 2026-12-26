@@ -8,7 +8,16 @@ import '../../domain/entities/entities.dart';
 abstract final class Fmt {
   static String get _loc => Get.locale?.languageCode ?? 'en';
 
-  static String time(DateTime dt) => DateFormat.jm(_loc).format(dt);
+  // ICU puts a narrow no-break space (U+202F) before AM/PM; several fonts
+  // (incl. the display serif) have no glyph for it, rendering "5:35PM".
+  static String time(DateTime dt) => DateFormat.jm(_loc).format(dt).replaceAll('\u202F', '\u00A0');
+
+  /// "2 h 5 min" / "45 min" for totals.
+  static String minutesTotal(int minutes) {
+    final h = minutes ~/ 60, m = minutes % 60;
+    if (h == 0) return '$m ${'unit_min'.tr}';
+    return m == 0 ? '$h ${'unit_hour'.tr}' : '$h ${'unit_hour'.tr} $m ${'unit_min'.tr}';
+  }
 
   /// Locale digits (Arabic-Indic in Arabic).
   static String number(num n) => NumberFormat.decimalPattern(_loc).format(n);

@@ -285,8 +285,20 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
       child: SingleChildScrollView(
         child: Column(
           children: [
-            Text(isBack ? 'card_back'.tr : 'card_front'.tr, style: context.text.labelSmall),
-            const SizedBox(height: Gap.xl),
+            if (isBack) ...[
+              // Keep the question visible above the answer.
+              FormattedText(
+                args.reverse ? c.back : c.front,
+                style: context.text.titleMedium?.copyWith(color: t.inkSoft),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Gap.lg),
+                child: Divider(color: t.line, height: 1),
+              ),
+            ] else ...[
+              Text('card_front'.tr, style: context.text.labelSmall),
+              const SizedBox(height: Gap.xl),
+            ],
             FormattedText(text, style: context.text.headlineSmall?.copyWith(fontWeight: FontWeight.w500, height: 1.4)),
             if (!isBack) ...[
               const SizedBox(height: Gap.xl),

@@ -59,7 +59,11 @@ class _FlashcardsViewState extends State<FlashcardsView> {
               final q = _query.toLowerCase();
               final decks = q.isEmpty
                   ? all
-                  : all.where((d) => d.deck.name.toLowerCase().contains(q) || d.deck.description.toLowerCase().contains(q)).toList();
+                  : all
+                        .where(
+                          (d) => d.deck.name.toLowerCase().contains(q) || d.deck.description.toLowerCase().contains(q),
+                        )
+                        .toList();
               final due = all.fold(0, (a, d) => a + d.dueCount);
               final fresh = all.fold(0, (a, d) => a + math.min(d.newCount, d.deck.newPerDay));
               return CustomScrollView(
@@ -83,17 +87,23 @@ class _FlashcardsViewState extends State<FlashcardsView> {
                   if (!_archived)
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 0),
-                      sliver: SliverToBoxAdapter(child: _TodayCard(due: due, fresh: fresh, repo: repo)),
-                    ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 0),
-                    sliver: SliverToBoxAdapter(
-                      child: TextField(
-                        onChanged: (v) => setState(() => _query = v),
-                        decoration: InputDecoration(hintText: 'search_decks'.tr, prefixIcon: const Icon(Icons.search_rounded)),
+                      sliver: SliverToBoxAdapter(
+                        child: _TodayCard(due: due, fresh: fresh, repo: repo),
                       ),
                     ),
-                  ),
+                  if (all.isNotEmpty || _query.isNotEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 0),
+                      sliver: SliverToBoxAdapter(
+                        child: TextField(
+                          onChanged: (v) => setState(() => _query = v),
+                          decoration: InputDecoration(
+                            hintText: 'search_decks'.tr,
+                            prefixIcon: const Icon(Icons.search_rounded),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (snap.hasData && all.isEmpty)
                     SliverToBoxAdapter(
                       child: EmptyState(
@@ -117,7 +127,10 @@ class _FlashcardsViewState extends State<FlashcardsView> {
                         itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
                           key: ValueKey(decks[i].deck.id),
                           index: i,
-                          child: Padding(padding: const EdgeInsets.only(bottom: Gap.md), child: DeckCard(summary: decks[i])),
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: Gap.md),
+                            child: DeckCard(summary: decks[i]),
+                          ),
                         ),
                       ),
                     ),
@@ -145,7 +158,11 @@ class _TodayCard extends StatelessWidget {
       padding: const EdgeInsets.all(Gap.lg),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [t.accent, Color.lerp(t.accent, const Color(0xFFEF4F8B), 0.55)!],
+          // Deepened in dark mode (light accents) so white text stays legible.
+          colors: [
+            Color.lerp(t.accent, Colors.black, t.isDark ? 0.5 : 0.08)!,
+            Color.lerp(Color.lerp(t.accent, const Color(0xFFEF4F8B), 0.55)!, Colors.black, t.isDark ? 0.45 : 0.05)!,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -157,7 +174,7 @@ class _TodayCard extends StatelessWidget {
           Text('daily_review'.tr, style: context.text.labelLarge?.copyWith(color: Colors.white70)),
           const SizedBox(height: Gap.xs),
           Text(
-            total == 0 ? 'review_all_done'.tr : 'cards_to_review'.trWith({'count': total}),
+            total == 0 ? 'review_all_done'.tr : 'cards_to_review'.trCount(total),
             style: context.text.headlineMedium?.copyWith(color: Colors.white),
           ),
           const SizedBox(height: Gap.sm),
@@ -168,7 +185,7 @@ class _TodayCard extends StatelessWidget {
               children: [
                 _pill(context, Icons.event_repeat_rounded, '${'due_today'.tr}: $due'),
                 _pill(context, Icons.fiber_new_rounded, '${'new_cards'.tr}: $fresh'),
-                _pill(context, Icons.local_fire_department_rounded, 'streak_days'.trWith({'count': s.data ?? 0})),
+                _pill(context, Icons.local_fire_department_rounded, 'streak_days'.trCount(s.data ?? 0)),
               ],
             ),
           ),
@@ -233,7 +250,7 @@ class DeckCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   [
-                    'cards_count'.trWith({'count': summary.total}),
+                    'cards_count'.trCount(summary.total),
                     if (summary.dueCount > 0) '${'due_today'.tr}: ${summary.dueCount}',
                     if (summary.newCount > 0) '${'new_cards'.tr}: ${summary.newCount}',
                   ].join(' · '),
