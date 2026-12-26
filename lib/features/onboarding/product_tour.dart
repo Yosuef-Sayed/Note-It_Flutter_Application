@@ -26,13 +26,18 @@ class _Step {
 abstract final class ProductTour {
   static OverlayEntry? _entry;
 
-  static void start() {
+  static void start({int attempt = 0}) {
     if (_entry != null) return;
     if (Get.isRegistered<ShellController>()) Get.find<ShellController>().go(0);
-    // Wait for the Today tab to lay out.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // Wait until the Today tab has laid out (after any route transition);
+    // retry briefly if the targets aren't on screen yet.
+    Future.delayed(Duration(milliseconds: attempt == 0 ? 450 : 300), () {
       final overlay = Get.key.currentState?.overlay;
       if (overlay == null) return;
+      if (TourKeys.capture.currentContext == null && attempt < 8) {
+        start(attempt: attempt + 1);
+        return;
+      }
       final steps = [
         _Step(TourKeys.capture, 'tour_capture_title'.tr, 'tour_capture_body'.tr),
         _Step(TourKeys.quickAdd, 'tour_quick_title'.tr, 'tour_quick_body'.tr),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -33,9 +35,10 @@ class _OnboardingViewState extends State<OnboardingView> {
 
   Future<void> _finish({bool tour = true, String? thenRoute}) async {
     await _s.completeOnboarding();
-    await Get.offAllNamed(Routes.home);
+    // Not awaited: a route's future completes only when it is popped.
+    unawaited(Get.offAllNamed(Routes.home));
     if (thenRoute != null) {
-      await Get.toNamed(thenRoute);
+      unawaited(Get.toNamed(thenRoute));
     } else if (tour && !_s.tourDone.value) {
       ProductTour.start();
     }
