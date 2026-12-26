@@ -110,6 +110,7 @@ flutter:
     - assets/illustrations/
     - assets/lottie/
     - assets/models/
+    - assets/sounds/
   fonts:
     - family: Readex
       fonts:

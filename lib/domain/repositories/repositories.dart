@@ -1,4 +1,5 @@
 import '../entities/entities.dart';
+import '../entities/flashcards.dart';
 
 enum NoteSort { updated, created, title, custom }
 
@@ -167,10 +168,12 @@ abstract interface class CaptureRepository {
 }
 
 class SearchHit {
-  const SearchHit.note(Note this.note) : task = null;
-  const SearchHit.task(TaskItem this.task) : note = null;
+  const SearchHit.note(Note this.note) : task = null, card = null;
+  const SearchHit.task(TaskItem this.task) : note = null, card = null;
+  const SearchHit.card(Flashcard this.card) : note = null, task = null;
   final Note? note;
   final TaskItem? task;
+  final Flashcard? card;
 }
 
 abstract interface class SearchRepository {

@@ -322,6 +322,53 @@ class NotificationService extends GetxService {
     );
   }
 
+  /// One-off alert for clock tools (Pomodoro phase end, etc.). Fixed ids
+  /// 10–99 are reserved for these.
+  Future<void> scheduleAlert({
+    required int id,
+    required DateTime at,
+    required String title,
+    required String body,
+    String? route,
+  }) async {
+    final details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        chTimers,
+        'channel_timers'.tr,
+        importance: Importance.high,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.alarm,
+      ),
+      iOS: const DarwinNotificationDetails(interruptionLevel: InterruptionLevel.timeSensitive),
+    );
+    final payload = route == null ? null : jsonEncode({'type': 'route', 'route': route});
+    final when = tz.TZDateTime.from(at, tz.local);
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: when,
+        notificationDetails: details,
+        androidScheduleMode: _mode,
+        payload: payload,
+      );
+    } on PlatformException {
+      exactAlarms.value = false;
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: when,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: payload,
+      );
+    }
+  }
+
+  Future<void> cancelAlert(int id) => _plugin.cancel(id: id);
+
   /// Upcoming reminders for the in-app reminders screen.
   Future<List<ScheduledNotificationRow>> upcoming() =>
       (_db.select(_db.scheduledNotifications)..orderBy([(r) => OrderingTerm.asc(r.fireAt)])).get();

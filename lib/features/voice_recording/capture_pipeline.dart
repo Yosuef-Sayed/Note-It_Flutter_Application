@@ -145,7 +145,7 @@ class CapturePipeline extends GetxService {
       stage.value = CaptureStatus.analyzing;
       await _progress(c.id, 'step_understanding'.tr);
       await _captures.update(c.id, status: CaptureStatus.analyzing);
-      final items = await organizeText(transcript!);
+      final items = await organizeText(transcript);
       final created = await createEntries(c.id, items);
       await _captures.update(
         c.id,

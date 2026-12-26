@@ -7,10 +7,12 @@ import '../../core/di/injector.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/formatted_text.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../routes/app_routes.dart';
 import '../notes/widgets/note_card.dart';
 import '../tasks/widgets/task_tile.dart';
 
@@ -20,7 +22,7 @@ class SearchController2 extends GetxController {
   final results = <SearchHit>[].obs;
   final searching = false.obs;
   final recent = <String>[].obs;
-  final kind = 0.obs; // 0 all, 1 notes, 2 tasks
+  final kind = 0.obs; // 0 all, 1 notes, 2 tasks, 3 flashcards
   Timer? _debounce;
   static const _kRecent = 'search.recent';
 
@@ -60,6 +62,7 @@ class SearchController2 extends GetxController {
   List<SearchHit> get filtered => switch (kind.value) {
     1 => results.where((h) => h.note != null).toList(),
     2 => results.where((h) => h.task != null).toList(),
+    3 => results.where((h) => h.card != null).toList(),
     _ => results,
   };
 
@@ -133,7 +136,7 @@ class SearchView extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.sm),
               child: Row(
                 children: [
-                  for (final (i, label) in [(0, 'all'), (1, 'notes'), (2, 'tasks')])
+                  for (final (i, label) in [(0, 'all'), (1, 'notes'), (2, 'tasks'), (3, 'flashcards')])
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: Gap.sm),
                       child: ChoiceChip(
@@ -160,7 +163,26 @@ class SearchView extends StatelessWidget {
                         final h = hits[i];
                         return GestureDetector(
                           onTapDown: (_) => c.remember(),
-                          child: h.note != null
+                          child: h.card != null
+                              ? MarginCard(
+                                  onTap: () => Get.toNamed(Routes.deck, arguments: h.card!.deckId),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.style_rounded, color: t.accent),
+                                      const SizedBox(width: Gap.md),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            FormattedText(h.card!.front, textAlign: TextAlign.start, style: context.text.titleSmall),
+                                            FormattedText(h.card!.back, textAlign: TextAlign.start, style: context.text.bodySmall),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : h.note != null
                               ? NoteCard(note: h.note!, list: true)
                               : Container(
                                   decoration: BoxDecoration(

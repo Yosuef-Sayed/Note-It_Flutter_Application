@@ -1,8 +1,14 @@
 import 'package:get/get.dart';
 
 import '../features/attachments/files_view.dart';
+import '../features/clock/clock_view.dart';
+import '../features/clock/pomodoro_view.dart';
+import '../features/counters/counters_view.dart';
 import '../features/authentication/account_view.dart';
 import '../features/data_portability/backup_view.dart';
+import '../features/flashcards/deck_view.dart';
+import '../features/flashcards/flashcards_view.dart';
+import '../features/flashcards/study_view.dart';
 import '../features/model_management/models_view.dart';
 import '../features/notes/note_router.dart';
 import '../features/notes/trash_archive_view.dart';
@@ -45,5 +51,17 @@ abstract final class AppPages {
     GetPage(name: Routes.trash, page: () => const TrashView()),
     GetPage(name: Routes.archive, page: () => const ArchiveView()),
     GetPage(name: Routes.reminders, page: () => const RemindersView()),
+    GetPage(name: Routes.flashcards, page: () => const FlashcardsView()),
+    GetPage(name: Routes.clock, page: () => const ClockView()),
+    GetPage(
+      name: Routes.alarmRing,
+      page: () => const AlarmRingView(),
+      transition: Transition.fadeIn,
+      fullscreenDialog: true,
+    ),
+    GetPage(name: Routes.pomodoro, page: () => const PomodoroView()),
+    GetPage(name: Routes.counters, page: () => const CountersView()),
+    GetPage(name: Routes.deck, page: () => const DeckView(), transition: Transition.cupertino),
+    GetPage(name: Routes.study, page: () => const StudyView(), transition: Transition.downToUp, fullscreenDialog: true),
   ];
 }

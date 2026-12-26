@@ -1,5 +1,7 @@
 import Flutter
 import UIKit
+import UserNotifications
+import alarm
 import os
 
 @main
@@ -8,6 +10,10 @@ import os
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Foreground presentation of local notifications (reminders, alarms).
+    UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
+    // Lets the alarm plugin re-check scheduled alarms from background fetch.
+    SwiftAlarmPlugin.registerBackgroundTasks()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

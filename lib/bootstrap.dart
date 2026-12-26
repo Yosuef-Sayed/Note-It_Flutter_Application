@@ -10,6 +10,8 @@ import 'package:quick_actions/quick_actions.dart';
 import 'core/di/injector.dart';
 import 'features/ai_assistant/ai_engines.dart';
 import 'features/ai_assistant/translation.dart';
+import 'features/clock/alarm_service.dart';
+import 'features/clock/time_services.dart';
 import 'features/model_management/model_manager.dart';
 import 'features/notifications/notification_service.dart';
 import 'features/purchases/media_sync_view.dart';
@@ -46,6 +48,12 @@ Future<void> bootstrap() async {
   Get.put(SyncService(), permanent: true);
   Get.put(EntitlementService(), permanent: true);
   await Get.put(NotificationService(), permanent: true).init();
+  // Clock tools restore their state before the first frame so a running
+  // timer / Pomodoro shows the right time immediately.
+  await Get.put(StopwatchService(), permanent: true).init();
+  await Get.put(TimerService(), permanent: true).init();
+  await Get.put(PomodoroService(), permanent: true).init();
+  Get.put(AlarmService(), permanent: true);
 }
 
 /// Phase two, called after the first frame.
@@ -57,6 +65,14 @@ Future<void> bootstrapDeferred() async {
   await _guard(Get.find<RecorderService>().init);
   await _guard(Get.find<SyncService>().init);
   await _guard(Get.find<EntitlementService>().init);
+  final alarms = Get.find<AlarmService>();
+  alarms.onRing = (_) {
+    if (Get.currentRoute != Routes.alarmRing) Get.toNamed(Routes.alarmRing);
+  };
+  await _guard(alarms.init);
+  if (alarms.ringing.value != null && Get.currentRoute != Routes.alarmRing) {
+    unawaited(Get.toNamed(Routes.alarmRing));
+  }
   unawaited(pipeline.kick());
   unawaited(Get.find<NotificationService>().rescheduleAll());
   _setupShortcuts();

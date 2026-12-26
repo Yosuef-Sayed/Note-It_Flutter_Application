@@ -3,6 +3,8 @@ import 'package:get_it/get_it.dart';
 
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
+import '../../data/repositories/counter_repository.dart';
+import '../../data/repositories/flashcard_repository.dart';
 import '../../data/repositories/note_repository_impl.dart';
 import '../../data/repositories/other_repositories_impl.dart';
 import '../../data/repositories/task_repository_impl.dart';
@@ -32,6 +34,9 @@ Future<void> configureDependencies({AppDatabase? database}) async {
   sl.registerLazySingleton<SearchRepository>(
     () => SearchRepositoryImpl(db, sl<NoteRepository>(), sl<TaskRepository>()),
   );
+
+  sl.registerLazySingleton<FlashcardRepository>(() => FlashcardRepository(db, tracker));
+  sl.registerLazySingleton<CounterRepository>(() => CounterRepository(db, tracker));
 
   // App-wide reactive services live in GetX so views can Obx() them.
   final settings = await SettingsService(db).load();

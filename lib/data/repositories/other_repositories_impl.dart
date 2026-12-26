@@ -12,6 +12,7 @@ import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../database/app_database.dart';
 import 'change_tracker.dart';
+import 'flashcard_repository.dart';
 import 'mappers.dart';
 
 const _uuid = Uuid();
@@ -439,15 +440,25 @@ class SearchRepositoryImpl implements SearchRepository {
       for (final h in hits)
         if (h.$1 == 'task') h.$2,
     ];
+    final cardIds = [
+      for (final h in hits)
+        if (h.$1 == 'card') h.$2,
+    ];
     final notes = {for (final n in await _notes.byIds(noteIds)) n.id: n};
     final tasks = {for (final t in await _tasks.byIds(taskIds)) t.id: t};
+    final cards = {
+      for (final r in await (_db.select(_db.cards)..where((c) => c.id.isIn(cardIds) & c.deletedAt.isNull())).get())
+        r.id: FlashcardRepository.cardOf(r),
+    };
     // Preserve FTS rank order across both types.
     return [
       for (final h in hits)
         if (h.$1 == 'note' && notes[h.$2] != null && !notes[h.$2]!.isTrashed)
           SearchHit.note(notes[h.$2]!)
         else if (h.$1 == 'task' && tasks[h.$2] != null && !tasks[h.$2]!.isTrashed)
-          SearchHit.task(tasks[h.$2]!),
+          SearchHit.task(tasks[h.$2]!)
+        else if (h.$1 == 'card' && cards[h.$2] != null)
+          SearchHit.card(cards[h.$2]!),
     ];
   }
 }

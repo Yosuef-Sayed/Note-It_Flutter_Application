@@ -1,0 +1,519 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+import '../../core/di/injector.dart';
+import '../../core/localization/app_translations.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../core/widgets/common.dart';
+import '../../core/widgets/formatted_text.dart';
+import '../../core/widgets/paper.dart';
+import '../../data/repositories/flashcard_repository.dart';
+import '../../domain/entities/entities.dart' show AttachmentOwner;
+import '../../domain/entities/flashcards.dart';
+import '../../routes/app_routes.dart';
+import '../attachments/attachment_strip.dart';
+import 'study_view.dart';
+
+class DeckView extends StatefulWidget {
+  const DeckView({super.key});
+  @override
+  State<DeckView> createState() => _DeckViewState();
+}
+
+class _DeckViewState extends State<DeckView> {
+  final repo = sl<FlashcardRepository>();
+  final id = Get.arguments as String;
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return StreamBuilder<Deck?>(
+      stream: repo.watchDeck(id),
+      builder: (context, ds) {
+        final deck = ds.data;
+        if (deck == null) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(child: ds.connectionState == ConnectionState.waiting ? const CircularProgressIndicator() : Text('deleted'.tr)),
+          );
+        }
+        final color = Color(deck.color);
+        return Scaffold(
+          appBar: AppBar(
+            title: AutoDirText(deck.name, maxLines: 1),
+            actions: [
+              PopupMenuButton<String>(
+                onSelected: (v) => _menu(v, deck),
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'rename', child: ListTile(leading: const Icon(Icons.edit_outlined), title: Text('rename'.tr))),
+                  PopupMenuItem(value: 'color', child: ListTile(leading: const Icon(Icons.palette_outlined), title: Text('color'.tr))),
+                  PopupMenuItem(value: 'limit', child: ListTile(leading: const Icon(Icons.tune_rounded), title: Text('new_per_day'.tr))),
+                  PopupMenuItem(value: 'dup', child: ListTile(leading: const Icon(Icons.copy_all_rounded), title: Text('duplicate'.tr))),
+                  PopupMenuItem(
+                    value: 'archive',
+                    child: ListTile(
+                      leading: Icon(deck.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined),
+                      title: Text(deck.isArchived ? 'unarchive'.tr : 'archive'.tr),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: ListTile(leading: Icon(Icons.delete_outline_rounded, color: t.danger), title: Text('delete'.tr)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => CardEditor.show(deckId: deck.id),
+            backgroundColor: color,
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.add_rounded),
+            label: Text('new_card'.tr),
+          ),
+          body: StreamBuilder<List<Flashcard>>(
+            stream: repo.watchCards(id, query: _query),
+            builder: (context, cs) {
+              final cards = cs.data ?? const <Flashcard>[];
+              return CustomScrollView(
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, 0),
+                    sliver: SliverToBoxAdapter(child: _Stats(deck: deck, cards: cards, repo: repo)),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: Wrap(
+                        spacing: Gap.sm,
+                        runSpacing: Gap.sm,
+                        children: [
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(backgroundColor: color),
+                            onPressed: () => Get.toNamed(Routes.study, arguments: StudyArgs.review(deckId: id)),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: Text('review'.tr),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: cards.isEmpty ? null : () => _practice(),
+                            icon: const Icon(Icons.school_outlined),
+                            label: Text('practice'.tr),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, Gap.sm),
+                    sliver: SliverToBoxAdapter(
+                      child: TextField(
+                        onChanged: (v) => setState(() => _query = v),
+                        decoration: InputDecoration(hintText: 'search_cards'.tr, prefixIcon: const Icon(Icons.search_rounded)),
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, 120),
+                    sliver: SliverReorderableList(
+                      itemCount: cards.length,
+                      onReorder: (a, b) {
+                        if (_query.isNotEmpty) return;
+                        if (b > a) b--;
+                        final ids = cards.map((c) => c.id).toList();
+                        ids.insert(b, ids.removeAt(a));
+                        repo.reorderCards(ids);
+                      },
+                      itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
+                        key: ValueKey(cards[i].id),
+                        index: i,
+                        child: Padding(padding: const EdgeInsets.only(bottom: Gap.sm), child: _CardRow(card: cards[i])),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _practice() async {
+    final order = await Dialogs.sheet<StudyArgs>(
+      Builder(
+        builder: (context) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text('practice'.tr, style: context.text.titleLarge), subtitle: Text('practice_desc'.tr)),
+            SheetAction(
+              icon: Icons.format_list_numbered_rounded,
+              label: 'order_sequential'.tr,
+              onTap: () => Get.back(result: StudyArgs.practice(deckId: id)),
+            ),
+            SheetAction(
+              icon: Icons.shuffle_rounded,
+              label: 'order_random'.tr,
+              onTap: () => Get.back(result: StudyArgs.practice(deckId: id, order: StudyOrder.random)),
+            ),
+            SheetAction(
+              icon: Icons.flip_rounded,
+              label: 'order_reverse'.tr,
+              onTap: () => Get.back(result: StudyArgs.practice(deckId: id, reverse: true)),
+            ),
+            const SizedBox(height: Gap.md),
+          ],
+        ),
+      ),
+    );
+    if (order != null) await Get.toNamed(Routes.study, arguments: order);
+  }
+
+  Future<void> _menu(String v, Deck d) async {
+    switch (v) {
+      case 'rename':
+        final n = await Dialogs.prompt(title: 'rename'.tr, initial: d.name, maxLength: 120);
+        if (n != null) await repo.saveDeck(d.copyWith(name: n));
+      case 'color':
+        final c = await Dialogs.sheet<Color>(
+          Padding(
+            padding: const EdgeInsets.all(Gap.xl),
+            child: Wrap(
+              spacing: Gap.md,
+              runSpacing: Gap.md,
+              children: [
+                for (final c in AppColors.labelColors)
+                  GestureDetector(onTap: () => Get.back(result: c), child: CircleAvatar(radius: 22, backgroundColor: c)),
+              ],
+            ),
+          ),
+        );
+        if (c != null) await repo.saveDeck(d.copyWith(color: c.toARGB32()));
+      case 'limit':
+        final n = await Dialogs.prompt(title: 'new_per_day'.tr, initial: '${d.newPerDay}', maxLength: 3);
+        final v = int.tryParse(n ?? '');
+        if (v != null) await repo.saveDeck(d.copyWith(newPerDay: v));
+      case 'dup':
+        final copy = await repo.duplicateDeck(d.id);
+        Toast.success('duplicated'.tr);
+        await Get.offNamed(Routes.deck, arguments: copy.id);
+      case 'archive':
+        await repo.saveDeck(d.copyWith(isArchived: !d.isArchived));
+      case 'delete':
+        if (await Dialogs.confirm(title: 'delete'.tr, message: 'delete_deck_confirm'.tr, destructive: true)) {
+          await repo.deleteDeck(d.id);
+          Get.back();
+        }
+    }
+  }
+}
+
+class _Stats extends StatelessWidget {
+  const _Stats({required this.deck, required this.cards, required this.repo});
+  final Deck deck;
+  final List<Flashcard> cards;
+  final FlashcardRepository repo;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final now = DateTime.now().toUtc();
+    int count(CardMaturity m) => cards.where((c) => c.maturity == m).length;
+    final due = cards.where((c) => c.isDue(now)).length;
+    final reviewed = cards.fold(0, (a, c) => a + c.correct + c.incorrect);
+    final right = cards.fold(0, (a, c) => a + c.correct);
+    final segments = [
+      (count(CardMaturity.newCard), 'new_cards'.tr, t.inkFaint),
+      (count(CardMaturity.learning), 'learning'.tr, t.warning),
+      (count(CardMaturity.young), 'young'.tr, t.accent),
+      (count(CardMaturity.mature), 'mature'.tr, t.success),
+    ];
+    final total = cards.isEmpty ? 1 : cards.length;
+    return Container(
+      padding: const EdgeInsets.all(Gap.lg),
+      decoration: BoxDecoration(color: t.raised, borderRadius: Radii.card, border: Border.all(color: t.line)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text('cards_count'.trWith({'count': cards.length}), style: context.text.titleMedium)),
+              Text('${'due_today'.tr}: $due', style: context.text.labelLarge?.copyWith(color: t.accent)),
+            ],
+          ),
+          const SizedBox(height: Gap.md),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Row(
+              children: [
+                for (final (n, _, c) in segments)
+                  if (n > 0) Expanded(flex: (n * 1000 / total).round(), child: Container(height: 10, color: c)),
+                if (cards.isEmpty) Expanded(child: Container(height: 10, color: t.sunken)),
+              ],
+            ),
+          ),
+          const SizedBox(height: Gap.sm),
+          Wrap(
+            spacing: Gap.lg,
+            runSpacing: Gap.xs,
+            children: [
+              for (final (n, label, c) in segments)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircleAvatar(radius: 4, backgroundColor: c),
+                    const SizedBox(width: 4),
+                    Text('$label $n', style: context.text.labelMedium),
+                  ],
+                ),
+            ],
+          ),
+          if (reviewed > 0) ...[
+            const SizedBox(height: Gap.sm),
+            Text('accuracy'.trWith({'pct': (right * 100 / reviewed).round()}), style: context.text.bodySmall),
+          ],
+          const SizedBox(height: Gap.md),
+          FutureBuilder<List<int>>(
+            future: repo.forecast(deckId: deck.id),
+            builder: (_, s) {
+              final f = s.data ?? List.filled(7, 0);
+              final max = f.fold(1, (a, b) => b > a ? b : a);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('upcoming_reviews'.tr, style: context.text.labelMedium),
+                  const SizedBox(height: Gap.xs),
+                  SizedBox(
+                    height: 48,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (var i = 0; i < f.length; i++)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              child: Tooltip(
+                                message: '${f[i]}',
+                                child: Container(
+                                  height: 6 + 38 * f[i] / max,
+                                  decoration: BoxDecoration(
+                                    color: i == 0 ? t.accent : t.accent.withValues(alpha: 0.4),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CardRow extends StatelessWidget {
+  const _CardRow({required this.card});
+  final Flashcard card;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final color = switch (card.maturity) {
+      CardMaturity.newCard => t.inkFaint,
+      CardMaturity.learning => t.warning,
+      CardMaturity.young => t.accent,
+      CardMaturity.mature => t.success,
+    };
+    return MarginCard(
+      railColor: color,
+      padding: const EdgeInsetsDirectional.fromSTEB(Gap.lg, Gap.md, Gap.xs, Gap.md),
+      onTap: () => CardEditor.show(deckId: card.deckId, card: card),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FormattedText(card.front, textAlign: TextAlign.start, style: context.text.titleSmall),
+                const SizedBox(height: 2),
+                FormattedText(card.back, textAlign: TextAlign.start, style: context.text.bodySmall),
+              ],
+            ),
+          ),
+          if (card.isSuspended) Icon(Icons.pause_circle_outline_rounded, color: t.inkFaint),
+          PopupMenuButton<String>(
+            onSelected: (v) async {
+              final repo = sl<FlashcardRepository>();
+              switch (v) {
+                case 'dup':
+                  await repo.duplicateCard(card);
+                case 'suspend':
+                  await repo.saveCard(
+                    Flashcard(
+                      id: card.id,
+                      deckId: card.deckId,
+                      front: card.front,
+                      back: card.back,
+                      due: card.due,
+                      createdAt: card.createdAt,
+                      updatedAt: card.updatedAt,
+                      tagIds: card.tagIds,
+                      isSuspended: !card.isSuspended,
+                    ),
+                  );
+                case 'delete':
+                  await repo.deleteCard(card.id);
+                  Toast.show('deleted'.tr);
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'dup', child: Text('duplicate'.tr)),
+              PopupMenuItem(value: 'suspend', child: Text(card.isSuspended ? 'unsuspend'.tr : 'suspend'.tr)),
+              PopupMenuItem(value: 'delete', child: Text('delete'.tr, style: TextStyle(color: t.danger))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Create / edit a card: formatted front & back, images and files.
+abstract final class CardEditor {
+  static Future<void> show({required String deckId, Flashcard? card}) {
+    final front = TextEditingController(text: card?.front ?? '');
+    final back = TextEditingController(text: card?.back ?? '');
+    final repo = sl<FlashcardRepository>();
+    final currentId = (card?.id).obs;
+
+    void wrap(TextEditingController c, String mark) {
+      final sel = c.selection;
+      if (!sel.isValid) return;
+      final text = c.text;
+      final selected = sel.textInside(text);
+      final replaced = '$mark$selected$mark';
+      c.value = TextEditingValue(
+        text: sel.textBefore(text) + replaced + sel.textAfter(text),
+        selection: TextSelection.collapsed(offset: sel.start + replaced.length - (selected.isEmpty ? mark.length : 0)),
+      );
+    }
+
+    Widget field(BuildContext context, TextEditingController c, String label) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(label, style: context.text.labelMedium),
+            const Spacer(),
+            IconButton(tooltip: 'bold'.tr, icon: const Icon(Icons.format_bold_rounded, size: 20), onPressed: () => wrap(c, '**')),
+            IconButton(tooltip: 'italic'.tr, icon: const Icon(Icons.format_italic_rounded, size: 20), onPressed: () => wrap(c, '*')),
+            IconButton(tooltip: 'code', icon: const Icon(Icons.code_rounded, size: 20), onPressed: () => wrap(c, '`')),
+          ],
+        ),
+        ValueListenableBuilder(
+          valueListenable: c,
+          builder: (_, v, _) => TextField(controller: c, minLines: 2, maxLines: 8, textDirection: detectDirection(v.text)),
+        ),
+      ],
+    );
+
+    Future<String?> save() async {
+      final f = front.text.trim(), b = back.text.trim();
+      if (f.isEmpty && b.isEmpty) return currentId.value;
+      if (currentId.value == null) {
+        final c = await repo.createCard(deckId: deckId, front: f, back: b);
+        currentId.value = c.id;
+      } else {
+        final existing = (await repo.cards(deckId)).where((x) => x.id == currentId.value).firstOrNull;
+        if (existing != null) {
+          await repo.saveCard(
+            Flashcard(
+              id: existing.id,
+              deckId: existing.deckId,
+              front: f,
+              back: b,
+              due: existing.due,
+              createdAt: existing.createdAt,
+              updatedAt: existing.updatedAt,
+              tagIds: existing.tagIds,
+              isSuspended: existing.isSuspended,
+            ),
+          );
+        }
+      }
+      return currentId.value;
+    }
+
+    return Dialogs.sheet(
+      Builder(
+        builder: (context) => Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.xl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(card == null ? 'new_card'.tr : 'edit_card'.tr, style: context.text.titleLarge),
+              const SizedBox(height: Gap.md),
+              field(context, front, 'card_front'.tr),
+              const SizedBox(height: Gap.md),
+              field(context, back, 'card_back'.tr),
+              const SizedBox(height: Gap.md),
+              Obx(
+                () => currentId.value == null
+                    ? const SizedBox.shrink()
+                    : AttachmentStrip(owner: AttachmentOwner.card, ownerId: currentId.value!),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () async {
+                    final id = await save();
+                    if (id != null) await AttachmentStrip.pickAndAttach(AttachmentOwner.card, id);
+                  },
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: Text('attach_file'.tr),
+                ),
+              ),
+              const SizedBox(height: Gap.md),
+              Row(
+                children: [
+                  if (card == null)
+                    TextButton(
+                      onPressed: () async {
+                        await save();
+                        currentId.value = null;
+                        front.clear();
+                        back.clear();
+                        Toast.success('saved'.tr);
+                      },
+                      child: Text('save_and_add'.tr),
+                    ),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: () async {
+                      await save();
+                      Get.back();
+                    },
+                    child: Text('save'.tr),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ).whenComplete(() {
+      front.dispose();
+      back.dispose();
+    });
+  }
+}
