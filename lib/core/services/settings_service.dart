@@ -32,9 +32,9 @@ class SettingsService extends GetxService {
 
   /// Spoken language hint for transcription: 'auto', 'ar' or 'en'.
   final captureLanguage = 'auto'.obs;
-  final whisperModelId = RxnString();
-  final llmModelId = RxnString();
-  final translatorModelId = RxnString();
+
+  /// Chosen AI option for each feature ('speech', 'organizer', 'scanner').
+  final modelOptions = <String, String>{}.obs;
 
   /// Analyze right after transcription instead of waiting for review.
   final autoAnalyze = false.obs;
@@ -77,7 +77,7 @@ class SettingsService extends GetxService {
     captureLang: 'pref.captureLanguage',
     whisper: 'pref.whisperModel',
     llm: 'pref.llmModel',
-    translator: 'pref.translatorModel',
+    scanner: 'pref.scannerModel',
     autoAnalyze: 'pref.autoAnalyze',
     appScale: 'pref.appScale',
     editorFont: 'pref.editorFont',
@@ -108,9 +108,10 @@ class SettingsService extends GetxService {
     dailySummary.value = m[_k.daily] != 'false';
     dailySummaryMinute.value = int.tryParse(m[_k.dailyMinute] ?? '') ?? 8 * 60;
     captureLanguage.value = m[_k.captureLang] ?? 'auto';
-    whisperModelId.value = m[_k.whisper];
-    llmModelId.value = m[_k.llm];
-    translatorModelId.value = m[_k.translator];
+    modelOptions.value = {
+      for (final MapEntry(:key, value: stored) in _modelKeys.entries)
+        if (m[stored] case final id?) key: id,
+    };
     autoAnalyze.value = m[_k.autoAnalyze] == 'true';
     appScale.value = (double.tryParse(m[_k.appScale] ?? '') ?? 1.0).clamp(0.85, 1.3);
     editorFontSize.value = (double.tryParse(m[_k.editorFont] ?? '') ?? 16).clamp(12, 30);
@@ -209,14 +210,11 @@ class SettingsService extends GetxService {
     await _set(_k.captureLang, v);
   }
 
-  Future<void> setWhisperModel(String? id) async {
-    whisperModelId.value = id;
-    await _set(_k.whisper, id);
-  }
+  static final _modelKeys = {'speech': _k.whisper, 'organizer': _k.llm, 'scanner': _k.scanner};
 
-  Future<void> setLlmModel(String? id) async {
-    llmModelId.value = id;
-    await _set(_k.llm, id);
+  Future<void> setModelOption(String feature, String? id) async {
+    id == null ? modelOptions.remove(feature) : modelOptions[feature] = id;
+    await _set(_modelKeys[feature]!, id);
   }
 
   Future<void> setAppScale(double v) async {
@@ -281,10 +279,5 @@ class SettingsService extends GetxService {
   Future<void> setAutoAnalyze(bool v) async {
     autoAnalyze.value = v;
     await _set(_k.autoAnalyze, '$v');
-  }
-
-  Future<void> setTranslatorModel(String? id) async {
-    translatorModelId.value = id;
-    await _set(_k.translator, id);
   }
 }

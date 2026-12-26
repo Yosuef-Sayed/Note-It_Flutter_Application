@@ -13,6 +13,20 @@ List<String> decodeIds(String raw) {
 
 String encodeIds(List<String> ids) => jsonEncode(ids.toSet().toList());
 
+/// A wall-clock time without a zone (yyyy-MM-ddTHH:mm): "remind me at 8" means
+/// 8 o'clock wherever the phone is by then.
+String? encodeLocalTime(DateTime? t) => t == null
+    ? null
+    : '${LocalDate.fromDateTime(t).key}T${'${t.hour}'.padLeft(2, '0')}:${'${t.minute}'.padLeft(2, '0')}';
+
+DateTime? decodeLocalTime(String? s) {
+  final m = RegExp(r'^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})').firstMatch(s ?? '');
+  final day = LocalDate.tryParse(m?[1]);
+  if (m == null || day == null) return null;
+  final minute = int.parse(m[2]!) * 60 + int.parse(m[3]!);
+  return minute < 1440 ? day.atMinute(minute) : null;
+}
+
 extension NoteRowX on NoteRow {
   Note toEntity() => Note(
     id: id,
@@ -34,6 +48,10 @@ extension NoteRowX on NoteRow {
     fontSize: fontSize,
     sortOrder: sortOrder,
     sourceCaptureId: sourceCaptureId,
+    cardStyle: cardStyle,
+    cardColor: cardColor,
+    lock: LockLevel.fromIndex(lock),
+    isSealed: cipher != null,
   );
 }
 
@@ -59,6 +77,10 @@ extension TaskRowX on TaskRow {
     updatedAt: updatedAt,
     trashedAt: trashedAt,
     urgency: Urgency.values[urgency.clamp(0, Urgency.values.length - 1)],
+    kind: TaskKind.values[kind.clamp(0, TaskKind.values.length - 1)],
+    remindAt: decodeLocalTime(remindAt),
+    isDeadline: isDeadline,
+    whenPhrase: whenPhrase,
   );
 }
 
@@ -70,6 +92,7 @@ extension FolderRowX on FolderRow {
     icon: icon,
     kind: FolderKind.values[kind.clamp(0, FolderKind.values.length - 1)],
     sortOrder: sortOrder,
+    lock: LockLevel.fromIndex(lock),
     createdAt: createdAt,
     updatedAt: updatedAt,
   );
@@ -95,6 +118,7 @@ extension AttachmentRowX on AttachmentRow {
     gridW: gridW,
     gridH: gridH,
     sortOrder: sortOrder,
+    isEncrypted: isEncrypted,
   );
 }
 
@@ -110,6 +134,7 @@ extension CaptureRowX on CaptureRow {
     error: error,
     attempts: attempts,
     originalTranscript: originalTranscript,
+    quality: quality,
     createdAt: createdAt,
     updatedAt: updatedAt,
   );

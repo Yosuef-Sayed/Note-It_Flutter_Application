@@ -16,6 +16,7 @@ import com.gdelataillade.alarm.services.AlarmRingingLiveData
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -131,7 +132,38 @@ class MainActivity : FlutterActivity() {
             "is64Bit" to Build.SUPPORTED_64_BIT_ABIS.isNotEmpty(),
             "sdkInt" to Build.VERSION.SDK_INT,
             "cores" to Runtime.getRuntime().availableProcessors(),
+            "fastCores" to fastCores(),
+            "cpuClass" to cpuClass(),
+            "freeStorageBytes" to filesDir.usableSpace,
             "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
         )
+    }
+
+    /** Cores that reach at least 80 % of the fastest one's clock; 0 if unknown. */
+    private fun fastCores(): Int {
+        val clocks = (0 until Runtime.getRuntime().availableProcessors()).mapNotNull { cpu ->
+            runCatching {
+                File("/sys/devices/system/cpu/cpu$cpu/cpufreq/cpuinfo_max_freq").readText().trim().toLong()
+            }.getOrNull()
+        }
+        val top = clocks.maxOrNull() ?: return 0
+        return clocks.count { it >= top * 0.8 }
+    }
+
+    /**
+     * What the processor can do for neural networks: "asimddp" (dot product)
+     * and "i8mm" (matrix multiply) each make them several times faster.
+     */
+    private fun cpuClass(): String {
+        val features = runCatching {
+            File("/proc/cpuinfo").useLines { lines ->
+                lines.firstOrNull { it.startsWith("Features") }?.split(' ', '\t')?.toSet()
+            }
+        }.getOrNull() ?: return "modern"
+        return when {
+            "i8mm" in features -> "fast"
+            "asimddp" in features -> "modern"
+            else -> "basic"
+        }
     }
 }

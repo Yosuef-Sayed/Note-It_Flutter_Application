@@ -16,22 +16,55 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../domain/services/organizer_contract.dart';
+import '../../domain/services/transcript_gate.dart';
 import '../../routes/app_routes.dart';
 import '../attachments/attachment_preview.dart';
 import '../dashboard/today_view.dart' show CaptureRow;
+import '../tasks/widgets/task_pickers.dart';
 import 'capture_pipeline.dart';
 
-/// IDs of items a capture produced (from its result JSON).
-List<(String, String)> captureItems(VoiceCapture c) {
+/// One entry a recording produced, as stored with the recording.
+class CaptureEntry {
+  const CaptureEntry(this.json);
+  final Map<String, Object?> json;
+
+  String get id => json['id']! as String;
+  bool get isNote => json['type'] == 'note';
+
+  /// The person's own words this entry comes from.
+  String get quote => json['quote'] as String? ?? '';
+
+  /// It was on the list before; nothing new was created.
+  bool get existing => json['existing'] == true;
+  String? get kind => json['kind'] as String?;
+
+  /// Questions about a date or time that could be read more than one way.
+  List<Clarification> get ask => [
+    if (json['ask'] case final List<Object?> l)
+      for (final q in l)
+        if (Clarification.fromJson(q) case final c?) c,
+  ];
+
+  ({String id, String title})? get related => switch (json['related']) {
+    {'id': final String id, 'title': final String title} => (id: id, title: title),
+    _ => null,
+  };
+}
+
+List<CaptureEntry> captureItems(VoiceCapture c) => [
+  for (final i in _resultList(c, 'items').whereType<Map<String, Object?>>())
+    if (i['type'] is String && i['id'] is String) CaptureEntry(i),
+];
+
+/// What was said but fits none of the entries.
+List<String> captureLeftover(VoiceCapture c) => _resultList(c, 'leftover').whereType<String>().toList();
+
+List<Object?> _resultList(VoiceCapture c, String key) {
   try {
     final j = jsonDecode(c.resultJson ?? '{}');
-    final items = j is Map ? j['items'] : null;
-    if (items is! List) return const [];
-    return [
-      for (final i in items.whereType<Map>())
-        if (i['type'] is String && i['id'] is String) (i['type'] as String, i['id'] as String),
-    ];
-  } catch (_) {
+    return j is Map && j[key] is List ? j[key] as List<Object?> : const [];
+  } on FormatException {
     return const [];
   }
 }
@@ -113,7 +146,10 @@ class _CaptureResultViewState extends State<CaptureResultView> {
                         ),
                       ),
                     const SizedBox(height: Gap.xl),
-                    if (c.status == CaptureStatus.awaitingReview) _ReviewTranscript(capture: c),
+                    if (c.status == CaptureStatus.awaitingReview)
+                      TranscriptProblem.values.any((p) => p.name == c.quality)
+                          ? _Unclear(key: ValueKey('unclear-${c.updatedAt}'), capture: c)
+                          : _ReviewTranscript(key: ValueKey('review-${c.originalTranscript}'), capture: c),
                     if (c.status == CaptureStatus.needsModel) _NeedsModel(capture: c),
                     if (c.status == CaptureStatus.failed)
                       MarginCard(
@@ -240,14 +276,17 @@ class _Steps extends StatelessWidget {
 
 /// Lets the person correct the transcript before anything is created.
 class _ReviewTranscript extends StatefulWidget {
-  const _ReviewTranscript({required this.capture});
+  const _ReviewTranscript({super.key, required this.capture, this.fromScratch = false});
   final VoiceCapture capture;
+
+  /// Start with an empty field: what was heard is of no use.
+  final bool fromScratch;
   @override
   State<_ReviewTranscript> createState() => _ReviewTranscriptState();
 }
 
 class _ReviewTranscriptState extends State<_ReviewTranscript> {
-  late final _ctrl = TextEditingController(text: widget.capture.transcript ?? '');
+  late final _ctrl = TextEditingController(text: widget.fromScratch ? '' : widget.capture.transcript ?? '');
   bool _busy = false;
 
   @override
@@ -266,18 +305,30 @@ class _ReviewTranscriptState extends State<_ReviewTranscript> {
         HighlightTitle('review_transcript'.tr, style: context.text.headlineSmall),
         const SizedBox(height: Gap.xs),
         Text('review_transcript_hint'.tr, style: context.text.bodySmall),
+        if (widget.capture.quality == 'doubtful') ...[
+          const SizedBox(height: Gap.sm),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.hearing_rounded, size: 18, color: t.warning),
+              const SizedBox(width: Gap.sm),
+              Expanded(child: Text('capture_doubtful'.tr, style: context.text.bodyMedium)),
+            ],
+          ),
+        ],
         const SizedBox(height: Gap.md),
         ValueListenableBuilder(
           valueListenable: _ctrl,
           builder: (context, v, _) => TextField(
             controller: _ctrl,
+            autofocus: widget.fromScratch,
             minLines: 4,
             maxLines: 14,
             textDirection: detectDirection(v.text),
             style: context.text.bodyLarge?.copyWith(height: 1.6),
           ),
         ),
-        if (original != null && original != _ctrl.text)
+        if (!widget.fromScratch && original != null && original != _ctrl.text)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
@@ -294,6 +345,7 @@ class _ReviewTranscriptState extends State<_ReviewTranscript> {
                 onPressed: _busy
                     ? null
                     : () async {
+                        if (_ctrl.text.trim().isEmpty) return Toast.show('capture_too_little'.tr);
                         final p = Get.find<CapturePipeline>();
                         await sl<CaptureRepository>().update(widget.capture.id, transcript: _ctrl.text.trim());
                         await p.saveTranscriptAsNote(widget.capture.id);
@@ -305,11 +357,14 @@ class _ReviewTranscriptState extends State<_ReviewTranscript> {
             Expanded(
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: t.accent),
-                onPressed: _busy || _ctrl.text.trim().isEmpty
+                onPressed: _busy
                     ? null
                     : () async {
                         setState(() => _busy = true);
-                        await Get.find<CapturePipeline>().analyze(widget.capture.id, _ctrl.text);
+                        final problem = await Get.find<CapturePipeline>().analyze(widget.capture.id, _ctrl.text);
+                        if (problem == null || !mounted) return;
+                        setState(() => _busy = false);
+                        Toast.show('capture_too_little'.tr);
                       },
                 icon: const Icon(Icons.auto_awesome_rounded),
                 label: Text('analyze'.tr),
@@ -318,6 +373,63 @@ class _ReviewTranscriptState extends State<_ReviewTranscript> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// The recording couldn't be understood. Nothing has been created from it;
+/// the person can listen, try again or write it down.
+class _Unclear extends StatefulWidget {
+  const _Unclear({super.key, required this.capture});
+  final VoiceCapture capture;
+  @override
+  State<_Unclear> createState() => _UnclearState();
+}
+
+class _UnclearState extends State<_Unclear> {
+  bool _typing = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final c = widget.capture;
+    if (_typing) return _ReviewTranscript(capture: c, fromScratch: true);
+    final heard = c.originalTranscript?.trim() ?? '';
+    return MarginCard(
+      railColor: t.warning,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('capture_unclear'.tr, style: context.text.titleMedium),
+          const SizedBox(height: Gap.xs),
+          Text('capture_problem_${c.quality}'.tr, style: context.text.bodyMedium),
+          const SizedBox(height: Gap.xs),
+          Text('capture_unclear_body'.tr, style: context.text.bodySmall),
+          if (heard.isNotEmpty) ...[
+            const SizedBox(height: Gap.md),
+            Text('capture_heard'.tr, style: context.text.labelSmall),
+            const SizedBox(height: 2),
+            AutoDirText(heard, maxLines: 3, style: context.text.bodyMedium?.copyWith(color: t.inkSoft)),
+          ],
+          const SizedBox(height: Gap.md),
+          Wrap(
+            spacing: Gap.sm,
+            runSpacing: Gap.sm,
+            children: [
+              FilledButton.icon(
+                onPressed: () => Get.find<CapturePipeline>().retry(c.id, fromAudio: true),
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text('capture_listen_again'.tr),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => setState(() => _typing = true),
+                icon: const Icon(Icons.keyboard_outlined),
+                label: Text('capture_type_it'.tr),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -369,42 +481,72 @@ class _Results extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = captureItems(capture);
-    final noteIds = [
-      for (final i in items)
-        if (i.$1 == 'note') i.$2,
-    ];
-    final taskIds = [
-      for (final i in items)
-        if (i.$1 == 'task') i.$2,
-    ];
+    final entries = captureItems(capture);
+    final leftover = captureLeftover(capture);
     return StreamBuilder<List<TaskItem>>(
-      stream: sl<TaskRepository>().watchByIds(taskIds),
+      stream: sl<TaskRepository>().watchByIds([
+        for (final e in entries)
+          if (!e.isNote) e.id,
+      ]),
       builder: (context, ts) => StreamBuilder<List<Note>>(
-        stream: sl<NoteRepository>().watchByIds(noteIds),
+        stream: sl<NoteRepository>().watchByIds([
+          for (final e in entries)
+            if (e.isNote) e.id,
+        ]),
         builder: (context, ns) {
-          final tasks = ts.data ?? const <TaskItem>[];
-          final notes = ns.data ?? const <Note>[];
+          final tasks = {for (final t in ts.data ?? const <TaskItem>[]) t.id: t};
+          final notes = {for (final n in ns.data ?? const <Note>[]) n.id: n};
+          final live = entries.where((e) => tasks.containsKey(e.id) || notes.containsKey(e.id)).toList();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              HighlightTitle('capture_result_title'.tr, style: context.text.headlineSmall),
-              const SizedBox(height: Gap.xs),
-              Text(
-                'capture_result_items'.trWith({'count': notes.length + tasks.length}),
-                style: context.text.bodySmall,
-              ),
-              const SizedBox(height: Gap.lg),
+              if (entries.isEmpty) ...[
+                HighlightTitle('capture_nothing_found'.tr, style: context.text.headlineSmall),
+                const SizedBox(height: Gap.xs),
+                Text('capture_nothing_found_body'.tr, style: context.text.bodyMedium),
+              ] else ...[
+                HighlightTitle('capture_result_title'.tr, style: context.text.headlineSmall),
+                const SizedBox(height: Gap.xs),
+                Text('capture_result_items'.trWith({'count': live.length}), style: context.text.bodySmall),
+                const SizedBox(height: Gap.lg),
+              ],
               AnimatedSize(
                 duration: Motion.medium,
                 curve: Motion.stroke,
+                alignment: Alignment.topCenter,
                 child: Column(
                   children: [
-                    for (final task in tasks) _ResultCard.task(task, key: ValueKey(task.id)),
-                    for (final note in notes) _ResultCard.note(note, key: ValueKey(note.id)),
+                    // In the order they were said.
+                    for (final e in live)
+                      _ResultCard(
+                        key: ValueKey(e.id),
+                        captureId: capture.id,
+                        entry: e,
+                        task: tasks[e.id],
+                        note: notes[e.id],
+                      ),
                   ],
                 ),
               ),
+              if (leftover.isNotEmpty) ...[
+                const SizedBox(height: Gap.lg),
+                Text('capture_leftover'.tr, style: context.text.titleMedium),
+                Text('capture_leftover_desc'.tr, style: context.text.bodySmall),
+                const SizedBox(height: Gap.sm),
+                for (final text in leftover)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Gap.sm),
+                    child: Row(
+                      children: [
+                        Expanded(child: AutoDirText('“$text”', style: context.text.bodyMedium)),
+                        TextButton(
+                          onPressed: () => Get.find<CapturePipeline>().keepLeftover(capture.id, text),
+                          child: Text('capture_keep'.tr),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ],
           );
         },
@@ -414,64 +556,164 @@ class _Results extends StatelessWidget {
 }
 
 class _ResultCard extends StatelessWidget {
-  const _ResultCard.task(TaskItem this.task, {super.key}) : note = null;
-  const _ResultCard.note(Note this.note, {super.key}) : task = null;
+  const _ResultCard({super.key, required this.captureId, required this.entry, this.task, this.note});
+  final String captureId;
+  final CaptureEntry entry;
   final TaskItem? task;
   final Note? note;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final isTask = task != null;
-    final title = isTask ? task!.title : note!.title;
-    final meta = <String>[
-      if (isTask && task!.dueDate != null) Fmt.due(task!),
-      if (isTask && task!.priority != TaskPriority.none) 'priority_${task!.priority.name}'.tr,
-      if (isTask && task!.hasReminder) '🔔',
+    final task = this.task;
+    final note = this.note;
+    final title = task?.title ?? note?.title ?? '';
+    final (icon, label) = switch (entry.kind) {
+      'event' => (Icons.event_rounded, 'item_event'),
+      'shopping' => (Icons.shopping_basket_outlined, 'item_shopping'),
+      'idea' => (Icons.lightbulb_outline_rounded, 'item_idea'),
+      _ when task != null => (Icons.check_circle_outline_rounded, 'item_task'),
+      _ => (Icons.sticky_note_2_outlined, 'item_note'),
+    };
+    final meta = [
+      label.tr,
+      if (task != null && (task.dueDate != null || task.isRecurring))
+        task.isDeadline ? 'by_date'.trWith({'date': Fmt.due(task)}) : Fmt.due(task),
+      if (task != null && task.priority != TaskPriority.none) 'priority_${task.priority.name}'.tr,
     ];
-    final sub = isTask ? task!.notes : note!.plainText;
+    final color = task != null ? t.accent : t.warning;
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.sm),
       child: MarginCard(
-        railColor: isTask ? t.accent : t.warning,
+        railColor: color,
         padding: const EdgeInsetsDirectional.fromSTEB(Gap.lg, Gap.md, Gap.xs, Gap.md),
-        onTap: () => Get.toNamed(isTask ? Routes.task : Routes.note, arguments: isTask ? task!.id : note!.id),
-        child: Row(
+        onTap: () => Get.toNamed(task != null ? Routes.task : Routes.note, arguments: entry.id),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              isTask ? Icons.check_circle_outline_rounded : Icons.sticky_note_2_outlined,
-              color: isTask ? t.accent : t.warning,
+            Row(
+              children: [
+                Icon(icon, color: color),
+                const SizedBox(width: Gap.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(child: Text(meta.join(' · '), style: context.text.labelSmall)),
+                          if (task?.hasReminder ?? false) ...[
+                            const SizedBox(width: Gap.xs),
+                            Icon(Icons.notifications_active_outlined, size: 14, color: t.inkSoft),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      AutoDirText(title, maxLines: 2, style: context.text.titleMedium),
+                      // Where this comes from, so it can be checked at a glance.
+                      if (entry.quote.isNotEmpty && entry.quote.trim() != title.trim()) ...[
+                        const SizedBox(height: 2),
+                        AutoDirText(
+                          'capture_said'.trWith({'quote': entry.quote}),
+                          maxLines: 3,
+                          style: context.text.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (entry.existing)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Gap.sm),
+                    child: MetaPill(label: 'capture_already'.tr, color: t.success),
+                  )
+                else
+                  IconButton(
+                    tooltip: 'undo_item'.tr,
+                    icon: Icon(Icons.close_rounded, color: t.inkFaint),
+                    onPressed: () async {
+                      final tasks = sl<TaskRepository>();
+                      final notes = sl<NoteRepository>();
+                      task != null ? await tasks.trash(entry.id) : await notes.trash(entry.id);
+                      Toast.show(
+                        'moved_to_trash'.tr,
+                        actionLabel: 'undo'.tr,
+                        onAction: () => task != null ? tasks.restore(entry.id) : notes.restore(entry.id),
+                      );
+                    },
+                  ),
+              ],
             ),
-            const SizedBox(width: Gap.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text([(isTask ? 'item_task' : 'item_note').tr, ...meta].join(' · '), style: context.text.labelSmall),
-                  const SizedBox(height: 2),
-                  AutoDirText(title, maxLines: 2, style: context.text.titleMedium),
-                  if (sub.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    AutoDirText(sub, maxLines: 2, style: context.text.bodySmall),
-                  ],
-                ],
+            for (final q in entry.ask) _Question(captureId: captureId, itemId: entry.id, question: q),
+            if (entry.related case final r?)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                  label: Text(
+                    'capture_add_to'.trWith({'title': r.title}),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onPressed: () async {
+                    await Get.find<CapturePipeline>().addToNote(captureId, entry.id, r.id);
+                    Toast.success('capture_added_to'.tr);
+                  },
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: 'undo_item'.tr,
-              icon: Icon(Icons.close_rounded, color: t.inkFaint),
-              onPressed: () async {
-                isTask ? await sl<TaskRepository>().trash(task!.id) : await sl<NoteRepository>().trash(note!.id);
-                Toast.show(
-                  'moved_to_trash'.tr,
-                  actionLabel: 'undo'.tr,
-                  onAction: () =>
-                      isTask ? sl<TaskRepository>().restore(task!.id) : sl<NoteRepository>().restore(note!.id),
-                );
-              },
-            ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A date or time that can be read in more than one way. The app asks rather
+/// than guess; until there is an answer, that part stays empty.
+class _Question extends StatelessWidget {
+  const _Question({required this.captureId, required this.itemId, required this.question});
+  final String captureId;
+  final String itemId;
+  final Clarification question;
+
+  static String _label((LocalDate?, int?) o) => switch (o) {
+    (final d?, final m?) => '${Fmt.relativeDate(d)} ${Fmt.minuteOfDay(m)}',
+    (final d?, null) => Fmt.relativeDate(d),
+    (null, final m?) => Fmt.minuteOfDay(m),
+    _ => '',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final pipeline = Get.find<CapturePipeline>();
+    void answer((LocalDate?, int?)? o) => pipeline.answer(captureId, itemId, question, o);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: Gap.md, end: Gap.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'ask_${question.kind.name}'.trWith({'phrase': question.phrase}),
+            style: context.text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: Gap.xs),
+          Wrap(
+            spacing: Gap.xs,
+            children: [
+              for (final o in question.options) ActionChip(label: Text(_label(o)), onPressed: () => answer(o)),
+              if (question.kind != Clarify.halfDay)
+                ActionChip(
+                  avatar: const Icon(Icons.calendar_today_rounded, size: 16),
+                  label: Text('ask_pick'.tr),
+                  onPressed: () async {
+                    final d = await TaskPickers.date(context);
+                    if (d != null) answer((d, null));
+                  },
+                ),
+              ActionChip(label: Text('ask_leave'.tr), onPressed: () => answer(null)),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -11,10 +11,24 @@ void main() {
 
   setUpAll(() => verifier = SchemaVerifier(GeneratedHelper()));
 
-  test('v1 → v2 upgrade produces exactly the v2 schema', () async {
+  test('v1 → v3 upgrade produces exactly the v3 schema', () async {
     final connection = await verifier.startAt(1);
     final db = AppDatabase(connection);
-    await verifier.migrateAndValidate(db, 2);
+    await verifier.migrateAndValidate(db, 3);
+    await db.close();
+  });
+
+  test('v2 → v3 upgrade produces exactly the v3 schema and keeps the data', () async {
+    final schema = await verifier.schemaAt(2);
+    schema.rawDatabase.execute(
+      "INSERT INTO tasks (id, created_at, updated_at, rev, title, notes, priority, is_done, tag_ids, sort_order, urgency, reminder_minutes_before) "
+      "VALUES ('22222222-2222-4222-8222-222222222222', 1700000000, 1700000000, 4, 'Kept', 'n', 2, 0, '[]', 3, 1, 30)",
+    );
+    final db = AppDatabase(schema.newConnection());
+    await verifier.migrateAndValidate(db, 3);
+    final t = await db.select(db.tasks).getSingle();
+    expect((t.title, t.rev, t.sortOrder, t.reminderMinutesBefore), ('Kept', 4, 3, 30));
+    expect((t.kind, t.remindAt, t.isDeadline), (0, null, false));
     await db.close();
   });
 
@@ -35,7 +49,7 @@ void main() {
       "VALUES ('c1', 'c1.wav', 5, 1000, 'hello world', 0, 1700000000, 1700000000)",
     );
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 2);
+    await verifier.migrateAndValidate(db, 3);
     final note = await db.select(db.notes).getSingle();
     expect(note.title, 'Keep me');
     expect(note.isPinned, isTrue);

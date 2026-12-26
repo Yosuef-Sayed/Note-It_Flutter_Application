@@ -222,6 +222,10 @@ class NotificationService extends GetxService {
 
     for (final t in tasks) {
       if (t.isSubtask) continue;
+      if (t.remindAt case final at? when !t.isDone) {
+        if (at.isAfter(now)) planned.add(_Planned(t, at, t.dueDate ?? LocalDate.fromDateTime(at)));
+        continue;
+      }
       final before = reminderFor(t, auto: auto);
       if (before == null) continue;
       final minute = t.dueMinute ?? 9 * 60;

@@ -103,8 +103,30 @@ class $FoldersTable extends Folders with TableInfo<$FoldersTable, FolderRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _lockMeta = const VerificationMeta('lock');
   @override
-  List<GeneratedColumn> get $columns => [id, createdAt, updatedAt, deletedAt, rev, name, color, icon, kind, sortOrder];
+  late final GeneratedColumn<int> lock = GeneratedColumn<int>(
+    'lock',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    createdAt,
+    updatedAt,
+    deletedAt,
+    rev,
+    name,
+    color,
+    icon,
+    kind,
+    sortOrder,
+    lock,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -154,6 +176,9 @@ class $FoldersTable extends Folders with TableInfo<$FoldersTable, FolderRow> {
     if (data.containsKey('sort_order')) {
       context.handle(_sortOrderMeta, sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta));
     }
+    if (data.containsKey('lock')) {
+      context.handle(_lockMeta, lock.isAcceptableOrUnknown(data['lock']!, _lockMeta));
+    }
     return context;
   }
 
@@ -173,6 +198,7 @@ class $FoldersTable extends Folders with TableInfo<$FoldersTable, FolderRow> {
       icon: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}icon'])!,
       kind: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}kind'])!,
       sortOrder: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
+      lock: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}lock'])!,
     );
   }
 
@@ -193,6 +219,9 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
   final String icon;
   final int kind;
   final int sortOrder;
+
+  /// 0 = open, 1 = locked, 2 = locked and hidden. Notes inside follow it.
+  final int lock;
   const FolderRow({
     required this.id,
     required this.createdAt,
@@ -204,6 +233,7 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
     required this.icon,
     required this.kind,
     required this.sortOrder,
+    required this.lock,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -220,6 +250,7 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
     map['icon'] = Variable<String>(icon);
     map['kind'] = Variable<int>(kind);
     map['sort_order'] = Variable<int>(sortOrder);
+    map['lock'] = Variable<int>(lock);
     return map;
   }
 
@@ -235,6 +266,7 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
       icon: Value(icon),
       kind: Value(kind),
       sortOrder: Value(sortOrder),
+      lock: Value(lock),
     );
   }
 
@@ -251,6 +283,7 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
       icon: serializer.fromJson<String>(json['icon']),
       kind: serializer.fromJson<int>(json['kind']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      lock: serializer.fromJson<int>(json['lock']),
     );
   }
   @override
@@ -267,6 +300,7 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
       'icon': serializer.toJson<String>(icon),
       'kind': serializer.toJson<int>(kind),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'lock': serializer.toJson<int>(lock),
     };
   }
 
@@ -281,6 +315,7 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
     String? icon,
     int? kind,
     int? sortOrder,
+    int? lock,
   }) => FolderRow(
     id: id ?? this.id,
     createdAt: createdAt ?? this.createdAt,
@@ -292,6 +327,7 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
     icon: icon ?? this.icon,
     kind: kind ?? this.kind,
     sortOrder: sortOrder ?? this.sortOrder,
+    lock: lock ?? this.lock,
   );
   FolderRow copyWithCompanion(FoldersCompanion data) {
     return FolderRow(
@@ -305,6 +341,7 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
       icon: data.icon.present ? data.icon.value : this.icon,
       kind: data.kind.present ? data.kind.value : this.kind,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      lock: data.lock.present ? data.lock.value : this.lock,
     );
   }
 
@@ -320,13 +357,14 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
           ..write('color: $color, ')
           ..write('icon: $icon, ')
           ..write('kind: $kind, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('lock: $lock')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, createdAt, updatedAt, deletedAt, rev, name, color, icon, kind, sortOrder);
+  int get hashCode => Object.hash(id, createdAt, updatedAt, deletedAt, rev, name, color, icon, kind, sortOrder, lock);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -340,7 +378,8 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
           other.color == this.color &&
           other.icon == this.icon &&
           other.kind == this.kind &&
-          other.sortOrder == this.sortOrder);
+          other.sortOrder == this.sortOrder &&
+          other.lock == this.lock);
 }
 
 class FoldersCompanion extends UpdateCompanion<FolderRow> {
@@ -354,6 +393,7 @@ class FoldersCompanion extends UpdateCompanion<FolderRow> {
   final Value<String> icon;
   final Value<int> kind;
   final Value<int> sortOrder;
+  final Value<int> lock;
   final Value<int> rowid;
   const FoldersCompanion({
     this.id = const Value.absent(),
@@ -366,6 +406,7 @@ class FoldersCompanion extends UpdateCompanion<FolderRow> {
     this.icon = const Value.absent(),
     this.kind = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.lock = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   FoldersCompanion.insert({
@@ -379,6 +420,7 @@ class FoldersCompanion extends UpdateCompanion<FolderRow> {
     this.icon = const Value.absent(),
     this.kind = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.lock = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt),
@@ -396,6 +438,7 @@ class FoldersCompanion extends UpdateCompanion<FolderRow> {
     Expression<String>? icon,
     Expression<int>? kind,
     Expression<int>? sortOrder,
+    Expression<int>? lock,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -409,6 +452,7 @@ class FoldersCompanion extends UpdateCompanion<FolderRow> {
       if (icon != null) 'icon': icon,
       if (kind != null) 'kind': kind,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (lock != null) 'lock': lock,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -424,6 +468,7 @@ class FoldersCompanion extends UpdateCompanion<FolderRow> {
     Value<String>? icon,
     Value<int>? kind,
     Value<int>? sortOrder,
+    Value<int>? lock,
     Value<int>? rowid,
   }) {
     return FoldersCompanion(
@@ -437,6 +482,7 @@ class FoldersCompanion extends UpdateCompanion<FolderRow> {
       icon: icon ?? this.icon,
       kind: kind ?? this.kind,
       sortOrder: sortOrder ?? this.sortOrder,
+      lock: lock ?? this.lock,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -474,6 +520,9 @@ class FoldersCompanion extends UpdateCompanion<FolderRow> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (lock.present) {
+      map['lock'] = Variable<int>(lock.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -493,6 +542,7 @@ class FoldersCompanion extends UpdateCompanion<FolderRow> {
           ..write('icon: $icon, ')
           ..write('kind: $kind, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('lock: $lock, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1132,6 +1182,43 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _cardStyleMeta = const VerificationMeta('cardStyle');
+  @override
+  late final GeneratedColumn<String> cardStyle = GeneratedColumn<String>(
+    'card_style',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cardColorMeta = const VerificationMeta('cardColor');
+  @override
+  late final GeneratedColumn<int> cardColor = GeneratedColumn<int>(
+    'card_color',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lockMeta = const VerificationMeta('lock');
+  @override
+  late final GeneratedColumn<int> lock = GeneratedColumn<int>(
+    'lock',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _cipherMeta = const VerificationMeta('cipher');
+  @override
+  late final GeneratedColumn<String> cipher = GeneratedColumn<String>(
+    'cipher',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1155,6 +1242,10 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
     fontSize,
     sortOrder,
     sourceCaptureId,
+    cardStyle,
+    cardColor,
+    lock,
+    cipher,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1237,6 +1328,18 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
         sourceCaptureId.isAcceptableOrUnknown(data['source_capture_id']!, _sourceCaptureIdMeta),
       );
     }
+    if (data.containsKey('card_style')) {
+      context.handle(_cardStyleMeta, cardStyle.isAcceptableOrUnknown(data['card_style']!, _cardStyleMeta));
+    }
+    if (data.containsKey('card_color')) {
+      context.handle(_cardColorMeta, cardColor.isAcceptableOrUnknown(data['card_color']!, _cardColorMeta));
+    }
+    if (data.containsKey('lock')) {
+      context.handle(_lockMeta, lock.isAcceptableOrUnknown(data['lock']!, _lockMeta));
+    }
+    if (data.containsKey('cipher')) {
+      context.handle(_cipherMeta, cipher.isAcceptableOrUnknown(data['cipher']!, _cipherMeta));
+    }
     return context;
   }
 
@@ -1270,6 +1373,10 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
         DriftSqlType.string,
         data['${effectivePrefix}source_capture_id'],
       ),
+      cardStyle: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}card_style']),
+      cardColor: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}card_color']),
+      lock: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}lock'])!,
+      cipher: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}cipher']),
     );
   }
 
@@ -1309,6 +1416,17 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
   /// Manual (drag) order; lower first. 0 = never reordered.
   final int sortOrder;
   final String? sourceCaptureId;
+
+  /// Card edge style and colour chosen for this note; null = app default.
+  final String? cardStyle;
+  final int? cardColor;
+
+  /// 0 = open, 1 = locked, 2 = locked and hidden.
+  final int lock;
+
+  /// Encrypted title, body and text of a locked note. While this is set,
+  /// those three columns are empty.
+  final String? cipher;
   const NoteRow({
     required this.id,
     required this.createdAt,
@@ -1331,6 +1449,10 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     this.fontSize,
     required this.sortOrder,
     this.sourceCaptureId,
+    this.cardStyle,
+    this.cardColor,
+    required this.lock,
+    this.cipher,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1368,6 +1490,16 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     if (!nullToAbsent || sourceCaptureId != null) {
       map['source_capture_id'] = Variable<String>(sourceCaptureId);
     }
+    if (!nullToAbsent || cardStyle != null) {
+      map['card_style'] = Variable<String>(cardStyle);
+    }
+    if (!nullToAbsent || cardColor != null) {
+      map['card_color'] = Variable<int>(cardColor);
+    }
+    map['lock'] = Variable<int>(lock);
+    if (!nullToAbsent || cipher != null) {
+      map['cipher'] = Variable<String>(cipher);
+    }
     return map;
   }
 
@@ -1394,6 +1526,10 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       fontSize: fontSize == null && nullToAbsent ? const Value.absent() : Value(fontSize),
       sortOrder: Value(sortOrder),
       sourceCaptureId: sourceCaptureId == null && nullToAbsent ? const Value.absent() : Value(sourceCaptureId),
+      cardStyle: cardStyle == null && nullToAbsent ? const Value.absent() : Value(cardStyle),
+      cardColor: cardColor == null && nullToAbsent ? const Value.absent() : Value(cardColor),
+      lock: Value(lock),
+      cipher: cipher == null && nullToAbsent ? const Value.absent() : Value(cipher),
     );
   }
 
@@ -1421,6 +1557,10 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       fontSize: serializer.fromJson<double?>(json['fontSize']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       sourceCaptureId: serializer.fromJson<String?>(json['sourceCaptureId']),
+      cardStyle: serializer.fromJson<String?>(json['cardStyle']),
+      cardColor: serializer.fromJson<int?>(json['cardColor']),
+      lock: serializer.fromJson<int>(json['lock']),
+      cipher: serializer.fromJson<String?>(json['cipher']),
     );
   }
   @override
@@ -1448,6 +1588,10 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       'fontSize': serializer.toJson<double?>(fontSize),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'sourceCaptureId': serializer.toJson<String?>(sourceCaptureId),
+      'cardStyle': serializer.toJson<String?>(cardStyle),
+      'cardColor': serializer.toJson<int?>(cardColor),
+      'lock': serializer.toJson<int>(lock),
+      'cipher': serializer.toJson<String?>(cipher),
     };
   }
 
@@ -1473,6 +1617,10 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     Value<double?> fontSize = const Value.absent(),
     int? sortOrder,
     Value<String?> sourceCaptureId = const Value.absent(),
+    Value<String?> cardStyle = const Value.absent(),
+    Value<int?> cardColor = const Value.absent(),
+    int? lock,
+    Value<String?> cipher = const Value.absent(),
   }) => NoteRow(
     id: id ?? this.id,
     createdAt: createdAt ?? this.createdAt,
@@ -1495,6 +1643,10 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     fontSize: fontSize.present ? fontSize.value : this.fontSize,
     sortOrder: sortOrder ?? this.sortOrder,
     sourceCaptureId: sourceCaptureId.present ? sourceCaptureId.value : this.sourceCaptureId,
+    cardStyle: cardStyle.present ? cardStyle.value : this.cardStyle,
+    cardColor: cardColor.present ? cardColor.value : this.cardColor,
+    lock: lock ?? this.lock,
+    cipher: cipher.present ? cipher.value : this.cipher,
   );
   NoteRow copyWithCompanion(NotesCompanion data) {
     return NoteRow(
@@ -1519,6 +1671,10 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       fontSize: data.fontSize.present ? data.fontSize.value : this.fontSize,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       sourceCaptureId: data.sourceCaptureId.present ? data.sourceCaptureId.value : this.sourceCaptureId,
+      cardStyle: data.cardStyle.present ? data.cardStyle.value : this.cardStyle,
+      cardColor: data.cardColor.present ? data.cardColor.value : this.cardColor,
+      lock: data.lock.present ? data.lock.value : this.lock,
+      cipher: data.cipher.present ? data.cipher.value : this.cipher,
     );
   }
 
@@ -1545,7 +1701,11 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
           ..write('codeLanguage: $codeLanguage, ')
           ..write('fontSize: $fontSize, ')
           ..write('sortOrder: $sortOrder, ')
-          ..write('sourceCaptureId: $sourceCaptureId')
+          ..write('sourceCaptureId: $sourceCaptureId, ')
+          ..write('cardStyle: $cardStyle, ')
+          ..write('cardColor: $cardColor, ')
+          ..write('lock: $lock, ')
+          ..write('cipher: $cipher')
           ..write(')'))
         .toString();
   }
@@ -1573,6 +1733,10 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     fontSize,
     sortOrder,
     sourceCaptureId,
+    cardStyle,
+    cardColor,
+    lock,
+    cipher,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1598,7 +1762,11 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
           other.codeLanguage == this.codeLanguage &&
           other.fontSize == this.fontSize &&
           other.sortOrder == this.sortOrder &&
-          other.sourceCaptureId == this.sourceCaptureId);
+          other.sourceCaptureId == this.sourceCaptureId &&
+          other.cardStyle == this.cardStyle &&
+          other.cardColor == this.cardColor &&
+          other.lock == this.lock &&
+          other.cipher == this.cipher);
 }
 
 class NotesCompanion extends UpdateCompanion<NoteRow> {
@@ -1623,6 +1791,10 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
   final Value<double?> fontSize;
   final Value<int> sortOrder;
   final Value<String?> sourceCaptureId;
+  final Value<String?> cardStyle;
+  final Value<int?> cardColor;
+  final Value<int> lock;
+  final Value<String?> cipher;
   final Value<int> rowid;
   const NotesCompanion({
     this.id = const Value.absent(),
@@ -1646,6 +1818,10 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     this.fontSize = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.sourceCaptureId = const Value.absent(),
+    this.cardStyle = const Value.absent(),
+    this.cardColor = const Value.absent(),
+    this.lock = const Value.absent(),
+    this.cipher = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   NotesCompanion.insert({
@@ -1670,6 +1846,10 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     this.fontSize = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.sourceCaptureId = const Value.absent(),
+    this.cardStyle = const Value.absent(),
+    this.cardColor = const Value.absent(),
+    this.lock = const Value.absent(),
+    this.cipher = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt),
@@ -1696,6 +1876,10 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     Expression<double>? fontSize,
     Expression<int>? sortOrder,
     Expression<String>? sourceCaptureId,
+    Expression<String>? cardStyle,
+    Expression<int>? cardColor,
+    Expression<int>? lock,
+    Expression<String>? cipher,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1720,6 +1904,10 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
       if (fontSize != null) 'font_size': fontSize,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (sourceCaptureId != null) 'source_capture_id': sourceCaptureId,
+      if (cardStyle != null) 'card_style': cardStyle,
+      if (cardColor != null) 'card_color': cardColor,
+      if (lock != null) 'lock': lock,
+      if (cipher != null) 'cipher': cipher,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1746,6 +1934,10 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     Value<double?>? fontSize,
     Value<int>? sortOrder,
     Value<String?>? sourceCaptureId,
+    Value<String?>? cardStyle,
+    Value<int?>? cardColor,
+    Value<int>? lock,
+    Value<String?>? cipher,
     Value<int>? rowid,
   }) {
     return NotesCompanion(
@@ -1770,6 +1962,10 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
       fontSize: fontSize ?? this.fontSize,
       sortOrder: sortOrder ?? this.sortOrder,
       sourceCaptureId: sourceCaptureId ?? this.sourceCaptureId,
+      cardStyle: cardStyle ?? this.cardStyle,
+      cardColor: cardColor ?? this.cardColor,
+      lock: lock ?? this.lock,
+      cipher: cipher ?? this.cipher,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1840,6 +2036,18 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     if (sourceCaptureId.present) {
       map['source_capture_id'] = Variable<String>(sourceCaptureId.value);
     }
+    if (cardStyle.present) {
+      map['card_style'] = Variable<String>(cardStyle.value);
+    }
+    if (cardColor.present) {
+      map['card_color'] = Variable<int>(cardColor.value);
+    }
+    if (lock.present) {
+      map['lock'] = Variable<int>(lock.value);
+    }
+    if (cipher.present) {
+      map['cipher'] = Variable<String>(cipher.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1870,6 +2078,10 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
           ..write('fontSize: $fontSize, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('sourceCaptureId: $sourceCaptureId, ')
+          ..write('cardStyle: $cardStyle, ')
+          ..write('cardColor: $cardColor, ')
+          ..write('lock: $lock, ')
+          ..write('cipher: $cipher, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2427,6 +2639,45 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<int> kind = GeneratedColumn<int>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _remindAtMeta = const VerificationMeta('remindAt');
+  @override
+  late final GeneratedColumn<String> remindAt = GeneratedColumn<String>(
+    'remind_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isDeadlineMeta = const VerificationMeta('isDeadline');
+  @override
+  late final GeneratedColumn<bool> isDeadline = GeneratedColumn<bool>(
+    'is_deadline',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("is_deadline" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _whenPhraseMeta = const VerificationMeta('whenPhrase');
+  @override
+  late final GeneratedColumn<String> whenPhrase = GeneratedColumn<String>(
+    'when_phrase',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2451,6 +2702,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     sourceCaptureId,
     trashedAt,
     urgency,
+    kind,
+    remindAt,
+    isDeadline,
+    whenPhrase,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2541,6 +2796,18 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     if (data.containsKey('urgency')) {
       context.handle(_urgencyMeta, urgency.isAcceptableOrUnknown(data['urgency']!, _urgencyMeta));
     }
+    if (data.containsKey('kind')) {
+      context.handle(_kindMeta, kind.isAcceptableOrUnknown(data['kind']!, _kindMeta));
+    }
+    if (data.containsKey('remind_at')) {
+      context.handle(_remindAtMeta, remindAt.isAcceptableOrUnknown(data['remind_at']!, _remindAtMeta));
+    }
+    if (data.containsKey('is_deadline')) {
+      context.handle(_isDeadlineMeta, isDeadline.isAcceptableOrUnknown(data['is_deadline']!, _isDeadlineMeta));
+    }
+    if (data.containsKey('when_phrase')) {
+      context.handle(_whenPhraseMeta, whenPhrase.isAcceptableOrUnknown(data['when_phrase']!, _whenPhraseMeta));
+    }
     return context;
   }
 
@@ -2578,6 +2845,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
       ),
       trashedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}trashed_at']),
       urgency: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}urgency'])!,
+      kind: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}kind'])!,
+      remindAt: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}remind_at']),
+      isDeadline: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}is_deadline'])!,
+      whenPhrase: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}when_phrase']),
     );
   }
 
@@ -2614,6 +2885,19 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
   final String? sourceCaptureId;
   final DateTime? trashedAt;
   final int urgency;
+
+  /// 0 = task, 1 = event (takes place at its date; nothing to tick off).
+  final int kind;
+
+  /// Floating yyyy-MM-ddTHH:mm of a reminder asked for at its own time,
+  /// apart from the due date ("due Thursday, remind me tomorrow at 8").
+  final String? remindAt;
+
+  /// The date is the latest day ("by Friday"), not the day itself.
+  final bool isDeadline;
+
+  /// The person's own words for the date, e.g. "بعد ٣ أيام".
+  final String? whenPhrase;
   const TaskRow({
     required this.id,
     required this.createdAt,
@@ -2637,6 +2921,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     this.sourceCaptureId,
     this.trashedAt,
     required this.urgency,
+    required this.kind,
+    this.remindAt,
+    required this.isDeadline,
+    this.whenPhrase,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2685,6 +2973,14 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       map['trashed_at'] = Variable<DateTime>(trashedAt);
     }
     map['urgency'] = Variable<int>(urgency);
+    map['kind'] = Variable<int>(kind);
+    if (!nullToAbsent || remindAt != null) {
+      map['remind_at'] = Variable<String>(remindAt);
+    }
+    map['is_deadline'] = Variable<bool>(isDeadline);
+    if (!nullToAbsent || whenPhrase != null) {
+      map['when_phrase'] = Variable<String>(whenPhrase);
+    }
     return map;
   }
 
@@ -2714,6 +3010,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       sourceCaptureId: sourceCaptureId == null && nullToAbsent ? const Value.absent() : Value(sourceCaptureId),
       trashedAt: trashedAt == null && nullToAbsent ? const Value.absent() : Value(trashedAt),
       urgency: Value(urgency),
+      kind: Value(kind),
+      remindAt: remindAt == null && nullToAbsent ? const Value.absent() : Value(remindAt),
+      isDeadline: Value(isDeadline),
+      whenPhrase: whenPhrase == null && nullToAbsent ? const Value.absent() : Value(whenPhrase),
     );
   }
 
@@ -2742,6 +3042,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       sourceCaptureId: serializer.fromJson<String?>(json['sourceCaptureId']),
       trashedAt: serializer.fromJson<DateTime?>(json['trashedAt']),
       urgency: serializer.fromJson<int>(json['urgency']),
+      kind: serializer.fromJson<int>(json['kind']),
+      remindAt: serializer.fromJson<String?>(json['remindAt']),
+      isDeadline: serializer.fromJson<bool>(json['isDeadline']),
+      whenPhrase: serializer.fromJson<String?>(json['whenPhrase']),
     );
   }
   @override
@@ -2770,6 +3074,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       'sourceCaptureId': serializer.toJson<String?>(sourceCaptureId),
       'trashedAt': serializer.toJson<DateTime?>(trashedAt),
       'urgency': serializer.toJson<int>(urgency),
+      'kind': serializer.toJson<int>(kind),
+      'remindAt': serializer.toJson<String?>(remindAt),
+      'isDeadline': serializer.toJson<bool>(isDeadline),
+      'whenPhrase': serializer.toJson<String?>(whenPhrase),
     };
   }
 
@@ -2796,6 +3104,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     Value<String?> sourceCaptureId = const Value.absent(),
     Value<DateTime?> trashedAt = const Value.absent(),
     int? urgency,
+    int? kind,
+    Value<String?> remindAt = const Value.absent(),
+    bool? isDeadline,
+    Value<String?> whenPhrase = const Value.absent(),
   }) => TaskRow(
     id: id ?? this.id,
     createdAt: createdAt ?? this.createdAt,
@@ -2819,6 +3131,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     sourceCaptureId: sourceCaptureId.present ? sourceCaptureId.value : this.sourceCaptureId,
     trashedAt: trashedAt.present ? trashedAt.value : this.trashedAt,
     urgency: urgency ?? this.urgency,
+    kind: kind ?? this.kind,
+    remindAt: remindAt.present ? remindAt.value : this.remindAt,
+    isDeadline: isDeadline ?? this.isDeadline,
+    whenPhrase: whenPhrase.present ? whenPhrase.value : this.whenPhrase,
   );
   TaskRow copyWithCompanion(TasksCompanion data) {
     return TaskRow(
@@ -2846,6 +3162,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       sourceCaptureId: data.sourceCaptureId.present ? data.sourceCaptureId.value : this.sourceCaptureId,
       trashedAt: data.trashedAt.present ? data.trashedAt.value : this.trashedAt,
       urgency: data.urgency.present ? data.urgency.value : this.urgency,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      remindAt: data.remindAt.present ? data.remindAt.value : this.remindAt,
+      isDeadline: data.isDeadline.present ? data.isDeadline.value : this.isDeadline,
+      whenPhrase: data.whenPhrase.present ? data.whenPhrase.value : this.whenPhrase,
     );
   }
 
@@ -2873,7 +3193,11 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ..write('plannedFor: $plannedFor, ')
           ..write('sourceCaptureId: $sourceCaptureId, ')
           ..write('trashedAt: $trashedAt, ')
-          ..write('urgency: $urgency')
+          ..write('urgency: $urgency, ')
+          ..write('kind: $kind, ')
+          ..write('remindAt: $remindAt, ')
+          ..write('isDeadline: $isDeadline, ')
+          ..write('whenPhrase: $whenPhrase')
           ..write(')'))
         .toString();
   }
@@ -2902,6 +3226,10 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     sourceCaptureId,
     trashedAt,
     urgency,
+    kind,
+    remindAt,
+    isDeadline,
+    whenPhrase,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -2928,7 +3256,11 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           other.plannedFor == this.plannedFor &&
           other.sourceCaptureId == this.sourceCaptureId &&
           other.trashedAt == this.trashedAt &&
-          other.urgency == this.urgency);
+          other.urgency == this.urgency &&
+          other.kind == this.kind &&
+          other.remindAt == this.remindAt &&
+          other.isDeadline == this.isDeadline &&
+          other.whenPhrase == this.whenPhrase);
 }
 
 class TasksCompanion extends UpdateCompanion<TaskRow> {
@@ -2954,6 +3286,10 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
   final Value<String?> sourceCaptureId;
   final Value<DateTime?> trashedAt;
   final Value<int> urgency;
+  final Value<int> kind;
+  final Value<String?> remindAt;
+  final Value<bool> isDeadline;
+  final Value<String?> whenPhrase;
   final Value<int> rowid;
   const TasksCompanion({
     this.id = const Value.absent(),
@@ -2978,6 +3314,10 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.sourceCaptureId = const Value.absent(),
     this.trashedAt = const Value.absent(),
     this.urgency = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.remindAt = const Value.absent(),
+    this.isDeadline = const Value.absent(),
+    this.whenPhrase = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TasksCompanion.insert({
@@ -3003,6 +3343,10 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.sourceCaptureId = const Value.absent(),
     this.trashedAt = const Value.absent(),
     this.urgency = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.remindAt = const Value.absent(),
+    this.isDeadline = const Value.absent(),
+    this.whenPhrase = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt),
@@ -3031,6 +3375,10 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Expression<String>? sourceCaptureId,
     Expression<DateTime>? trashedAt,
     Expression<int>? urgency,
+    Expression<int>? kind,
+    Expression<String>? remindAt,
+    Expression<bool>? isDeadline,
+    Expression<String>? whenPhrase,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3056,6 +3404,10 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       if (sourceCaptureId != null) 'source_capture_id': sourceCaptureId,
       if (trashedAt != null) 'trashed_at': trashedAt,
       if (urgency != null) 'urgency': urgency,
+      if (kind != null) 'kind': kind,
+      if (remindAt != null) 'remind_at': remindAt,
+      if (isDeadline != null) 'is_deadline': isDeadline,
+      if (whenPhrase != null) 'when_phrase': whenPhrase,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3083,6 +3435,10 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Value<String?>? sourceCaptureId,
     Value<DateTime?>? trashedAt,
     Value<int>? urgency,
+    Value<int>? kind,
+    Value<String?>? remindAt,
+    Value<bool>? isDeadline,
+    Value<String?>? whenPhrase,
     Value<int>? rowid,
   }) {
     return TasksCompanion(
@@ -3108,6 +3464,10 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       sourceCaptureId: sourceCaptureId ?? this.sourceCaptureId,
       trashedAt: trashedAt ?? this.trashedAt,
       urgency: urgency ?? this.urgency,
+      kind: kind ?? this.kind,
+      remindAt: remindAt ?? this.remindAt,
+      isDeadline: isDeadline ?? this.isDeadline,
+      whenPhrase: whenPhrase ?? this.whenPhrase,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3181,6 +3541,18 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     if (urgency.present) {
       map['urgency'] = Variable<int>(urgency.value);
     }
+    if (kind.present) {
+      map['kind'] = Variable<int>(kind.value);
+    }
+    if (remindAt.present) {
+      map['remind_at'] = Variable<String>(remindAt.value);
+    }
+    if (isDeadline.present) {
+      map['is_deadline'] = Variable<bool>(isDeadline.value);
+    }
+    if (whenPhrase.present) {
+      map['when_phrase'] = Variable<String>(whenPhrase.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3212,6 +3584,10 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('sourceCaptureId: $sourceCaptureId, ')
           ..write('trashedAt: $trashedAt, ')
           ..write('urgency: $urgency, ')
+          ..write('kind: $kind, ')
+          ..write('remindAt: $remindAt, ')
+          ..write('isDeadline: $isDeadline, ')
+          ..write('whenPhrase: $whenPhrase, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3821,6 +4197,17 @@ class $AttachmentsTable extends Attachments with TableInfo<$AttachmentsTable, At
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _isEncryptedMeta = const VerificationMeta('isEncrypted');
+  @override
+  late final GeneratedColumn<bool> isEncrypted = GeneratedColumn<bool>(
+    'is_encrypted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("is_encrypted" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3841,6 +4228,7 @@ class $AttachmentsTable extends Attachments with TableInfo<$AttachmentsTable, At
     gridW,
     gridH,
     sortOrder,
+    isEncrypted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3921,6 +4309,9 @@ class $AttachmentsTable extends Attachments with TableInfo<$AttachmentsTable, At
     if (data.containsKey('sort_order')) {
       context.handle(_sortOrderMeta, sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta));
     }
+    if (data.containsKey('is_encrypted')) {
+      context.handle(_isEncryptedMeta, isEncrypted.isAcceptableOrUnknown(data['is_encrypted']!, _isEncryptedMeta));
+    }
     return context;
   }
 
@@ -3948,6 +4339,7 @@ class $AttachmentsTable extends Attachments with TableInfo<$AttachmentsTable, At
       gridW: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}grid_w'])!,
       gridH: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}grid_h'])!,
       sortOrder: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}sort_order'])!,
+      isEncrypted: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}is_encrypted'])!,
     );
   }
 
@@ -3978,6 +4370,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
   final int gridW;
   final int gridH;
   final int sortOrder;
+  final bool isEncrypted;
   const AttachmentRow({
     required this.id,
     required this.createdAt,
@@ -3997,6 +4390,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     required this.gridW,
     required this.gridH,
     required this.sortOrder,
+    required this.isEncrypted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4029,6 +4423,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     map['grid_w'] = Variable<int>(gridW);
     map['grid_h'] = Variable<int>(gridH);
     map['sort_order'] = Variable<int>(sortOrder);
+    map['is_encrypted'] = Variable<bool>(isEncrypted);
     return map;
   }
 
@@ -4052,6 +4447,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       gridW: Value(gridW),
       gridH: Value(gridH),
       sortOrder: Value(sortOrder),
+      isEncrypted: Value(isEncrypted),
     );
   }
 
@@ -4076,6 +4472,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       gridW: serializer.fromJson<int>(json['gridW']),
       gridH: serializer.fromJson<int>(json['gridH']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      isEncrypted: serializer.fromJson<bool>(json['isEncrypted']),
     );
   }
   @override
@@ -4100,6 +4497,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       'gridW': serializer.toJson<int>(gridW),
       'gridH': serializer.toJson<int>(gridH),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'isEncrypted': serializer.toJson<bool>(isEncrypted),
     };
   }
 
@@ -4122,6 +4520,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     int? gridW,
     int? gridH,
     int? sortOrder,
+    bool? isEncrypted,
   }) => AttachmentRow(
     id: id ?? this.id,
     createdAt: createdAt ?? this.createdAt,
@@ -4141,6 +4540,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     gridW: gridW ?? this.gridW,
     gridH: gridH ?? this.gridH,
     sortOrder: sortOrder ?? this.sortOrder,
+    isEncrypted: isEncrypted ?? this.isEncrypted,
   );
   AttachmentRow copyWithCompanion(AttachmentsCompanion data) {
     return AttachmentRow(
@@ -4162,6 +4562,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       gridW: data.gridW.present ? data.gridW.value : this.gridW,
       gridH: data.gridH.present ? data.gridH.value : this.gridH,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      isEncrypted: data.isEncrypted.present ? data.isEncrypted.value : this.isEncrypted,
     );
   }
 
@@ -4185,7 +4586,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
           ..write('gridY: $gridY, ')
           ..write('gridW: $gridW, ')
           ..write('gridH: $gridH, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('isEncrypted: $isEncrypted')
           ..write(')'))
         .toString();
   }
@@ -4210,6 +4612,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     gridW,
     gridH,
     sortOrder,
+    isEncrypted,
   );
   @override
   bool operator ==(Object other) =>
@@ -4232,7 +4635,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
           other.gridY == this.gridY &&
           other.gridW == this.gridW &&
           other.gridH == this.gridH &&
-          other.sortOrder == this.sortOrder);
+          other.sortOrder == this.sortOrder &&
+          other.isEncrypted == this.isEncrypted);
 }
 
 class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
@@ -4254,6 +4658,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
   final Value<int> gridW;
   final Value<int> gridH;
   final Value<int> sortOrder;
+  final Value<bool> isEncrypted;
   final Value<int> rowid;
   const AttachmentsCompanion({
     this.id = const Value.absent(),
@@ -4274,6 +4679,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     this.gridW = const Value.absent(),
     this.gridH = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.isEncrypted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   AttachmentsCompanion.insert({
@@ -4295,6 +4701,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     this.gridW = const Value.absent(),
     this.gridH = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.isEncrypted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt),
@@ -4323,6 +4730,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     Expression<int>? gridW,
     Expression<int>? gridH,
     Expression<int>? sortOrder,
+    Expression<bool>? isEncrypted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4344,6 +4752,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
       if (gridW != null) 'grid_w': gridW,
       if (gridH != null) 'grid_h': gridH,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (isEncrypted != null) 'is_encrypted': isEncrypted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4367,6 +4776,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     Value<int>? gridW,
     Value<int>? gridH,
     Value<int>? sortOrder,
+    Value<bool>? isEncrypted,
     Value<int>? rowid,
   }) {
     return AttachmentsCompanion(
@@ -4388,6 +4798,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
       gridW: gridW ?? this.gridW,
       gridH: gridH ?? this.gridH,
       sortOrder: sortOrder ?? this.sortOrder,
+      isEncrypted: isEncrypted ?? this.isEncrypted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4449,6 +4860,9 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (isEncrypted.present) {
+      map['is_encrypted'] = Variable<bool>(isEncrypted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4476,6 +4890,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
           ..write('gridW: $gridW, ')
           ..write('gridH: $gridH, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('isEncrypted: $isEncrypted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4597,6 +5012,15 @@ class $CapturesTable extends Captures with TableInfo<$CapturesTable, CaptureRow>
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _qualityMeta = const VerificationMeta('quality');
+  @override
+  late final GeneratedColumn<String> quality = GeneratedColumn<String>(
+    'quality',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4611,6 +5035,7 @@ class $CapturesTable extends Captures with TableInfo<$CapturesTable, CaptureRow>
     createdAt,
     updatedAt,
     originalTranscript,
+    quality,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4670,6 +5095,9 @@ class $CapturesTable extends Captures with TableInfo<$CapturesTable, CaptureRow>
         originalTranscript.isAcceptableOrUnknown(data['original_transcript']!, _originalTranscriptMeta),
       );
     }
+    if (data.containsKey('quality')) {
+      context.handle(_qualityMeta, quality.isAcceptableOrUnknown(data['quality']!, _qualityMeta));
+    }
     return context;
   }
 
@@ -4694,6 +5122,7 @@ class $CapturesTable extends Captures with TableInfo<$CapturesTable, CaptureRow>
         DriftSqlType.string,
         data['${effectivePrefix}original_transcript'],
       ),
+      quality: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}quality']),
     );
   }
 
@@ -4716,6 +5145,7 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? originalTranscript;
+  final String? quality;
   const CaptureRow({
     required this.id,
     required this.audioPath,
@@ -4729,6 +5159,7 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
     required this.createdAt,
     required this.updatedAt,
     this.originalTranscript,
+    this.quality,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4755,6 +5186,9 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
     if (!nullToAbsent || originalTranscript != null) {
       map['original_transcript'] = Variable<String>(originalTranscript);
     }
+    if (!nullToAbsent || quality != null) {
+      map['quality'] = Variable<String>(quality);
+    }
     return map;
   }
 
@@ -4772,6 +5206,7 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       originalTranscript: originalTranscript == null && nullToAbsent ? const Value.absent() : Value(originalTranscript),
+      quality: quality == null && nullToAbsent ? const Value.absent() : Value(quality),
     );
   }
 
@@ -4790,6 +5225,7 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       originalTranscript: serializer.fromJson<String?>(json['originalTranscript']),
+      quality: serializer.fromJson<String?>(json['quality']),
     );
   }
   @override
@@ -4808,6 +5244,7 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'originalTranscript': serializer.toJson<String?>(originalTranscript),
+      'quality': serializer.toJson<String?>(quality),
     };
   }
 
@@ -4824,6 +5261,7 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
     DateTime? createdAt,
     DateTime? updatedAt,
     Value<String?> originalTranscript = const Value.absent(),
+    Value<String?> quality = const Value.absent(),
   }) => CaptureRow(
     id: id ?? this.id,
     audioPath: audioPath ?? this.audioPath,
@@ -4837,6 +5275,7 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     originalTranscript: originalTranscript.present ? originalTranscript.value : this.originalTranscript,
+    quality: quality.present ? quality.value : this.quality,
   );
   CaptureRow copyWithCompanion(CapturesCompanion data) {
     return CaptureRow(
@@ -4852,6 +5291,7 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       originalTranscript: data.originalTranscript.present ? data.originalTranscript.value : this.originalTranscript,
+      quality: data.quality.present ? data.quality.value : this.quality,
     );
   }
 
@@ -4869,7 +5309,8 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
           ..write('attempts: $attempts, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('originalTranscript: $originalTranscript')
+          ..write('originalTranscript: $originalTranscript, ')
+          ..write('quality: $quality')
           ..write(')'))
         .toString();
   }
@@ -4888,6 +5329,7 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
     createdAt,
     updatedAt,
     originalTranscript,
+    quality,
   );
   @override
   bool operator ==(Object other) =>
@@ -4904,7 +5346,8 @@ class CaptureRow extends DataClass implements Insertable<CaptureRow> {
           other.attempts == this.attempts &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
-          other.originalTranscript == this.originalTranscript);
+          other.originalTranscript == this.originalTranscript &&
+          other.quality == this.quality);
 }
 
 class CapturesCompanion extends UpdateCompanion<CaptureRow> {
@@ -4920,6 +5363,7 @@ class CapturesCompanion extends UpdateCompanion<CaptureRow> {
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<String?> originalTranscript;
+  final Value<String?> quality;
   final Value<int> rowid;
   const CapturesCompanion({
     this.id = const Value.absent(),
@@ -4934,6 +5378,7 @@ class CapturesCompanion extends UpdateCompanion<CaptureRow> {
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.originalTranscript = const Value.absent(),
+    this.quality = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CapturesCompanion.insert({
@@ -4949,6 +5394,7 @@ class CapturesCompanion extends UpdateCompanion<CaptureRow> {
     required DateTime createdAt,
     required DateTime updatedAt,
     this.originalTranscript = const Value.absent(),
+    this.quality = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        audioPath = Value(audioPath),
@@ -4968,6 +5414,7 @@ class CapturesCompanion extends UpdateCompanion<CaptureRow> {
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<String>? originalTranscript,
+    Expression<String>? quality,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4983,6 +5430,7 @@ class CapturesCompanion extends UpdateCompanion<CaptureRow> {
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (originalTranscript != null) 'original_transcript': originalTranscript,
+      if (quality != null) 'quality': quality,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -5000,6 +5448,7 @@ class CapturesCompanion extends UpdateCompanion<CaptureRow> {
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<String?>? originalTranscript,
+    Value<String?>? quality,
     Value<int>? rowid,
   }) {
     return CapturesCompanion(
@@ -5015,6 +5464,7 @@ class CapturesCompanion extends UpdateCompanion<CaptureRow> {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       originalTranscript: originalTranscript ?? this.originalTranscript,
+      quality: quality ?? this.quality,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -5058,6 +5508,9 @@ class CapturesCompanion extends UpdateCompanion<CaptureRow> {
     if (originalTranscript.present) {
       map['original_transcript'] = Variable<String>(originalTranscript.value);
     }
+    if (quality.present) {
+      map['quality'] = Variable<String>(quality.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -5079,6 +5532,7 @@ class CapturesCompanion extends UpdateCompanion<CaptureRow> {
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('originalTranscript: $originalTranscript, ')
+          ..write('quality: $quality, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10898,6 +11352,7 @@ typedef $$FoldersTableCreateCompanionBuilder = FoldersCompanion Function({
   Value<String> icon,
   Value<int> kind,
   Value<int> sortOrder,
+  Value<int> lock,
   Value<int> rowid,
 });
 typedef $$FoldersTableUpdateCompanionBuilder = FoldersCompanion Function({
@@ -10911,6 +11366,7 @@ typedef $$FoldersTableUpdateCompanionBuilder = FoldersCompanion Function({
   Value<String> icon,
   Value<int> kind,
   Value<int> sortOrder,
+  Value<int> lock,
   Value<int> rowid,
 });
 
@@ -10945,6 +11401,8 @@ class $$FoldersTableFilterComposer extends Composer<_$AppDatabase, $FoldersTable
 
   ColumnFilters<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get lock => $composableBuilder(column: $table.lock, builder: (column) => ColumnFilters(column));
 }
 
 class $$FoldersTableOrderingComposer extends Composer<_$AppDatabase, $FoldersTable> {
@@ -10982,6 +11440,9 @@ class $$FoldersTableOrderingComposer extends Composer<_$AppDatabase, $FoldersTab
 
   ColumnOrderings<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get lock =>
+      $composableBuilder(column: $table.lock, builder: (column) => ColumnOrderings(column));
 }
 
 class $$FoldersTableAnnotationComposer extends Composer<_$AppDatabase, $FoldersTable> {
@@ -11011,6 +11472,8 @@ class $$FoldersTableAnnotationComposer extends Composer<_$AppDatabase, $FoldersT
   GeneratedColumn<int> get kind => $composableBuilder(column: $table.kind, builder: (column) => column);
 
   GeneratedColumn<int> get sortOrder => $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<int> get lock => $composableBuilder(column: $table.lock, builder: (column) => column);
 }
 
 class $$FoldersTableTableManager
@@ -11048,6 +11511,7 @@ class $$FoldersTableTableManager
                 Value<String> icon = const Value.absent(),
                 Value<int> kind = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<int> lock = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => FoldersCompanion(
                 id: id,
@@ -11060,6 +11524,7 @@ class $$FoldersTableTableManager
                 icon: icon,
                 kind: kind,
                 sortOrder: sortOrder,
+                lock: lock,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -11074,6 +11539,7 @@ class $$FoldersTableTableManager
                 Value<String> icon = const Value.absent(),
                 Value<int> kind = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<int> lock = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => FoldersCompanion.insert(
                 id: id,
@@ -11086,6 +11552,7 @@ class $$FoldersTableTableManager
                 icon: icon,
                 kind: kind,
                 sortOrder: sortOrder,
+                lock: lock,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -11339,6 +11806,10 @@ typedef $$NotesTableCreateCompanionBuilder = NotesCompanion Function({
   Value<double?> fontSize,
   Value<int> sortOrder,
   Value<String?> sourceCaptureId,
+  Value<String?> cardStyle,
+  Value<int?> cardColor,
+  Value<int> lock,
+  Value<String?> cipher,
   Value<int> rowid,
 });
 typedef $$NotesTableUpdateCompanionBuilder = NotesCompanion Function({
@@ -11363,6 +11834,10 @@ typedef $$NotesTableUpdateCompanionBuilder = NotesCompanion Function({
   Value<double?> fontSize,
   Value<int> sortOrder,
   Value<String?> sourceCaptureId,
+  Value<String?> cardStyle,
+  Value<int?> cardColor,
+  Value<int> lock,
+  Value<String?> cipher,
   Value<int> rowid,
 });
 
@@ -11431,6 +11906,17 @@ class $$NotesTableFilterComposer extends Composer<_$AppDatabase, $NotesTable> {
 
   ColumnFilters<String> get sourceCaptureId =>
       $composableBuilder(column: $table.sourceCaptureId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get cardStyle =>
+      $composableBuilder(column: $table.cardStyle, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get cardColor =>
+      $composableBuilder(column: $table.cardColor, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get lock => $composableBuilder(column: $table.lock, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get cipher =>
+      $composableBuilder(column: $table.cipher, builder: (column) => ColumnFilters(column));
 }
 
 class $$NotesTableOrderingComposer extends Composer<_$AppDatabase, $NotesTable> {
@@ -11501,6 +11987,18 @@ class $$NotesTableOrderingComposer extends Composer<_$AppDatabase, $NotesTable> 
 
   ColumnOrderings<String> get sourceCaptureId =>
       $composableBuilder(column: $table.sourceCaptureId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get cardStyle =>
+      $composableBuilder(column: $table.cardStyle, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get cardColor =>
+      $composableBuilder(column: $table.cardColor, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get lock =>
+      $composableBuilder(column: $table.lock, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get cipher =>
+      $composableBuilder(column: $table.cipher, builder: (column) => ColumnOrderings(column));
 }
 
 class $$NotesTableAnnotationComposer extends Composer<_$AppDatabase, $NotesTable> {
@@ -11554,6 +12052,14 @@ class $$NotesTableAnnotationComposer extends Composer<_$AppDatabase, $NotesTable
 
   GeneratedColumn<String> get sourceCaptureId =>
       $composableBuilder(column: $table.sourceCaptureId, builder: (column) => column);
+
+  GeneratedColumn<String> get cardStyle => $composableBuilder(column: $table.cardStyle, builder: (column) => column);
+
+  GeneratedColumn<int> get cardColor => $composableBuilder(column: $table.cardColor, builder: (column) => column);
+
+  GeneratedColumn<int> get lock => $composableBuilder(column: $table.lock, builder: (column) => column);
+
+  GeneratedColumn<String> get cipher => $composableBuilder(column: $table.cipher, builder: (column) => column);
 }
 
 class $$NotesTableTableManager
@@ -11602,6 +12108,10 @@ class $$NotesTableTableManager
                 Value<double?> fontSize = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<String?> sourceCaptureId = const Value.absent(),
+                Value<String?> cardStyle = const Value.absent(),
+                Value<int?> cardColor = const Value.absent(),
+                Value<int> lock = const Value.absent(),
+                Value<String?> cipher = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => NotesCompanion(
                 id: id,
@@ -11625,6 +12135,10 @@ class $$NotesTableTableManager
                 fontSize: fontSize,
                 sortOrder: sortOrder,
                 sourceCaptureId: sourceCaptureId,
+                cardStyle: cardStyle,
+                cardColor: cardColor,
+                lock: lock,
+                cipher: cipher,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -11650,6 +12164,10 @@ class $$NotesTableTableManager
                 Value<double?> fontSize = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<String?> sourceCaptureId = const Value.absent(),
+                Value<String?> cardStyle = const Value.absent(),
+                Value<int?> cardColor = const Value.absent(),
+                Value<int> lock = const Value.absent(),
+                Value<String?> cipher = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => NotesCompanion.insert(
                 id: id,
@@ -11673,6 +12191,10 @@ class $$NotesTableTableManager
                 fontSize: fontSize,
                 sortOrder: sortOrder,
                 sourceCaptureId: sourceCaptureId,
+                cardStyle: cardStyle,
+                cardColor: cardColor,
+                lock: lock,
+                cipher: cipher,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -11896,6 +12418,10 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   Value<String?> sourceCaptureId,
   Value<DateTime?> trashedAt,
   Value<int> urgency,
+  Value<int> kind,
+  Value<String?> remindAt,
+  Value<bool> isDeadline,
+  Value<String?> whenPhrase,
   Value<int> rowid,
 });
 typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
@@ -11921,6 +12447,10 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<String?> sourceCaptureId,
   Value<DateTime?> trashedAt,
   Value<int> urgency,
+  Value<int> kind,
+  Value<String?> remindAt,
+  Value<bool> isDeadline,
+  Value<String?> whenPhrase,
   Value<int> rowid,
 });
 
@@ -11995,6 +12525,17 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<int> get urgency =>
       $composableBuilder(column: $table.urgency, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get kind => $composableBuilder(column: $table.kind, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get remindAt =>
+      $composableBuilder(column: $table.remindAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isDeadline =>
+      $composableBuilder(column: $table.isDeadline, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get whenPhrase =>
+      $composableBuilder(column: $table.whenPhrase, builder: (column) => ColumnFilters(column));
 }
 
 class $$TasksTableOrderingComposer extends Composer<_$AppDatabase, $TasksTable> {
@@ -12068,6 +12609,18 @@ class $$TasksTableOrderingComposer extends Composer<_$AppDatabase, $TasksTable> 
 
   ColumnOrderings<int> get urgency =>
       $composableBuilder(column: $table.urgency, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get remindAt =>
+      $composableBuilder(column: $table.remindAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isDeadline =>
+      $composableBuilder(column: $table.isDeadline, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get whenPhrase =>
+      $composableBuilder(column: $table.whenPhrase, builder: (column) => ColumnOrderings(column));
 }
 
 class $$TasksTableAnnotationComposer extends Composer<_$AppDatabase, $TasksTable> {
@@ -12124,6 +12677,14 @@ class $$TasksTableAnnotationComposer extends Composer<_$AppDatabase, $TasksTable
   GeneratedColumn<DateTime> get trashedAt => $composableBuilder(column: $table.trashedAt, builder: (column) => column);
 
   GeneratedColumn<int> get urgency => $composableBuilder(column: $table.urgency, builder: (column) => column);
+
+  GeneratedColumn<int> get kind => $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get remindAt => $composableBuilder(column: $table.remindAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeadline => $composableBuilder(column: $table.isDeadline, builder: (column) => column);
+
+  GeneratedColumn<String> get whenPhrase => $composableBuilder(column: $table.whenPhrase, builder: (column) => column);
 }
 
 class $$TasksTableTableManager
@@ -12173,6 +12734,10 @@ class $$TasksTableTableManager
                 Value<String?> sourceCaptureId = const Value.absent(),
                 Value<DateTime?> trashedAt = const Value.absent(),
                 Value<int> urgency = const Value.absent(),
+                Value<int> kind = const Value.absent(),
+                Value<String?> remindAt = const Value.absent(),
+                Value<bool> isDeadline = const Value.absent(),
+                Value<String?> whenPhrase = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion(
                 id: id,
@@ -12197,6 +12762,10 @@ class $$TasksTableTableManager
                 sourceCaptureId: sourceCaptureId,
                 trashedAt: trashedAt,
                 urgency: urgency,
+                kind: kind,
+                remindAt: remindAt,
+                isDeadline: isDeadline,
+                whenPhrase: whenPhrase,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -12223,6 +12792,10 @@ class $$TasksTableTableManager
                 Value<String?> sourceCaptureId = const Value.absent(),
                 Value<DateTime?> trashedAt = const Value.absent(),
                 Value<int> urgency = const Value.absent(),
+                Value<int> kind = const Value.absent(),
+                Value<String?> remindAt = const Value.absent(),
+                Value<bool> isDeadline = const Value.absent(),
+                Value<String?> whenPhrase = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TasksCompanion.insert(
                 id: id,
@@ -12247,6 +12820,10 @@ class $$TasksTableTableManager
                 sourceCaptureId: sourceCaptureId,
                 trashedAt: trashedAt,
                 urgency: urgency,
+                kind: kind,
+                remindAt: remindAt,
+                isDeadline: isDeadline,
+                whenPhrase: whenPhrase,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -12501,6 +13078,7 @@ typedef $$AttachmentsTableCreateCompanionBuilder = AttachmentsCompanion Function
   Value<int> gridW,
   Value<int> gridH,
   Value<int> sortOrder,
+  Value<bool> isEncrypted,
   Value<int> rowid,
 });
 typedef $$AttachmentsTableUpdateCompanionBuilder = AttachmentsCompanion Function({
@@ -12522,6 +13100,7 @@ typedef $$AttachmentsTableUpdateCompanionBuilder = AttachmentsCompanion Function
   Value<int> gridW,
   Value<int> gridH,
   Value<int> sortOrder,
+  Value<bool> isEncrypted,
   Value<int> rowid,
 });
 
@@ -12580,6 +13159,9 @@ class $$AttachmentsTableFilterComposer extends Composer<_$AppDatabase, $Attachme
 
   ColumnFilters<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isEncrypted =>
+      $composableBuilder(column: $table.isEncrypted, builder: (column) => ColumnFilters(column));
 }
 
 class $$AttachmentsTableOrderingComposer extends Composer<_$AppDatabase, $AttachmentsTable> {
@@ -12641,6 +13223,9 @@ class $$AttachmentsTableOrderingComposer extends Composer<_$AppDatabase, $Attach
 
   ColumnOrderings<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isEncrypted =>
+      $composableBuilder(column: $table.isEncrypted, builder: (column) => ColumnOrderings(column));
 }
 
 class $$AttachmentsTableAnnotationComposer extends Composer<_$AppDatabase, $AttachmentsTable> {
@@ -12687,6 +13272,8 @@ class $$AttachmentsTableAnnotationComposer extends Composer<_$AppDatabase, $Atta
   GeneratedColumn<int> get gridH => $composableBuilder(column: $table.gridH, builder: (column) => column);
 
   GeneratedColumn<int> get sortOrder => $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<bool> get isEncrypted => $composableBuilder(column: $table.isEncrypted, builder: (column) => column);
 }
 
 class $$AttachmentsTableTableManager
@@ -12732,6 +13319,7 @@ class $$AttachmentsTableTableManager
                 Value<int> gridW = const Value.absent(),
                 Value<int> gridH = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<bool> isEncrypted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AttachmentsCompanion(
                 id: id,
@@ -12752,6 +13340,7 @@ class $$AttachmentsTableTableManager
                 gridW: gridW,
                 gridH: gridH,
                 sortOrder: sortOrder,
+                isEncrypted: isEncrypted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -12774,6 +13363,7 @@ class $$AttachmentsTableTableManager
                 Value<int> gridW = const Value.absent(),
                 Value<int> gridH = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<bool> isEncrypted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AttachmentsCompanion.insert(
                 id: id,
@@ -12794,6 +13384,7 @@ class $$AttachmentsTableTableManager
                 gridW: gridW,
                 gridH: gridH,
                 sortOrder: sortOrder,
+                isEncrypted: isEncrypted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -12836,6 +13427,7 @@ typedef $$CapturesTableCreateCompanionBuilder = CapturesCompanion Function({
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<String?> originalTranscript,
+  Value<String?> quality,
   Value<int> rowid,
 });
 typedef $$CapturesTableUpdateCompanionBuilder = CapturesCompanion Function({
@@ -12851,6 +13443,7 @@ typedef $$CapturesTableUpdateCompanionBuilder = CapturesCompanion Function({
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<String?> originalTranscript,
+  Value<String?> quality,
   Value<int> rowid,
 });
 
@@ -12896,6 +13489,9 @@ class $$CapturesTableFilterComposer extends Composer<_$AppDatabase, $CapturesTab
 
   ColumnFilters<String> get originalTranscript =>
       $composableBuilder(column: $table.originalTranscript, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get quality =>
+      $composableBuilder(column: $table.quality, builder: (column) => ColumnFilters(column));
 }
 
 class $$CapturesTableOrderingComposer extends Composer<_$AppDatabase, $CapturesTable> {
@@ -12940,6 +13536,9 @@ class $$CapturesTableOrderingComposer extends Composer<_$AppDatabase, $CapturesT
 
   ColumnOrderings<String> get originalTranscript =>
       $composableBuilder(column: $table.originalTranscript, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get quality =>
+      $composableBuilder(column: $table.quality, builder: (column) => ColumnOrderings(column));
 }
 
 class $$CapturesTableAnnotationComposer extends Composer<_$AppDatabase, $CapturesTable> {
@@ -12974,6 +13573,8 @@ class $$CapturesTableAnnotationComposer extends Composer<_$AppDatabase, $Capture
 
   GeneratedColumn<String> get originalTranscript =>
       $composableBuilder(column: $table.originalTranscript, builder: (column) => column);
+
+  GeneratedColumn<String> get quality => $composableBuilder(column: $table.quality, builder: (column) => column);
 }
 
 class $$CapturesTableTableManager
@@ -13013,6 +13614,7 @@ class $$CapturesTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String?> originalTranscript = const Value.absent(),
+                Value<String?> quality = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CapturesCompanion(
                 id: id,
@@ -13027,6 +13629,7 @@ class $$CapturesTableTableManager
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 originalTranscript: originalTranscript,
+                quality: quality,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -13043,6 +13646,7 @@ class $$CapturesTableTableManager
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<String?> originalTranscript = const Value.absent(),
+                Value<String?> quality = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CapturesCompanion.insert(
                 id: id,
@@ -13057,6 +13661,7 @@ class $$CapturesTableTableManager
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 originalTranscript: originalTranscript,
+                quality: quality,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

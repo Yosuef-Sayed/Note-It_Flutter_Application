@@ -105,6 +105,11 @@ abstract interface class TaskRepository {
     RecurrenceRule? recurrence,
     LocalDate? plannedFor,
     String? sourceCaptureId,
+    TaskKind kind = TaskKind.task,
+    Urgency urgency = Urgency.auto,
+    DateTime? remindAt,
+    bool isDeadline = false,
+    String? whenPhrase,
   });
   Future<void> save(TaskItem task);
   Future<void> setDone(String id, bool done);
@@ -180,6 +185,8 @@ abstract interface class CaptureRepository {
     String? language,
     String? resultJson,
     String? error,
+    String? quality,
+    bool clearQuality = false,
     bool clearError = false,
     bool incrementAttempts = false,
   });

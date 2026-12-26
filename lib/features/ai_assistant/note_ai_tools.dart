@@ -10,6 +10,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../routes/app_routes.dart';
+import '../model_management/model_catalog.dart';
 import '../model_management/model_manager.dart';
 import '../notes/note_editor_controller.dart';
 import '../voice_recording/capture_pipeline.dart';
@@ -29,6 +30,9 @@ class EditorAiPanel extends StatefulWidget {
 class _EditorAiPanelState extends State<EditorAiPanel> {
   bool _busy = false;
   String? _result;
+
+  /// The answer so far, shown while it is written.
+  String _writing = '';
 
   /// Selection the result belongs to; captured before the job runs.
   TextSelection? _range;
@@ -51,10 +55,10 @@ class _EditorAiPanelState extends State<EditorAiPanel> {
 
   Future<void> _run(AssistAction? action) async {
     if (_busy) return;
-    if (Get.find<ModelManager>().activeOrganizer == null) {
+    if (Get.find<ModelManager>().active(ModelKind.organizer) == null) {
       final go = await Dialogs.confirm(
         title: 'capture_need_llm'.tr,
-        message: 'models_organizer_desc'.tr,
+        message: 'capture_need_llm_body'.tr,
         confirmLabel: 'go_to_models'.tr,
       );
       if (go) await Get.toNamed(Routes.models);
@@ -83,7 +87,13 @@ class _EditorAiPanelState extends State<EditorAiPanel> {
             ? Toast.show('no_tasks_found'.tr)
             : Toast.success('tasks_extracted'.trWith({'count': created}), icon: Icons.auto_awesome_rounded);
       } else {
-        final out = (await pipeline.assist(action, input)).trim();
+        final out = (await pipeline.assist(
+          action,
+          input,
+          onText: (soFar) {
+            if (mounted && soFar.isNotEmpty) setState(() => _writing = soFar);
+          },
+        )).trim();
         if (!mounted) return;
         if (out.isEmpty) {
           Toast.show('ai_no_result'.tr);
@@ -96,7 +106,12 @@ class _EditorAiPanelState extends State<EditorAiPanel> {
     } catch (e) {
       Toast.error('ai_failed'.tr);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _writing = '';
+        });
+      }
     }
   }
 
@@ -125,10 +140,21 @@ class _EditorAiPanelState extends State<EditorAiPanel> {
       return Padding(
         padding: const EdgeInsets.all(Gap.lg),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4)),
             const SizedBox(width: Gap.md),
-            Expanded(child: Text('ai_working'.tr, style: context.text.bodyMedium)),
+            Expanded(
+              child: _writing.isEmpty
+                  ? Text('ai_working'.tr, style: context.text.bodyMedium)
+                  : ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.2),
+                      child: SingleChildScrollView(
+                        reverse: true,
+                        child: AutoDirText(_writing, style: context.text.bodyMedium),
+                      ),
+                    ),
+            ),
           ],
         ),
       );

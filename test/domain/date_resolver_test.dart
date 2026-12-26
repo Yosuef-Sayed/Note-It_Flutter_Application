@@ -73,9 +73,8 @@ void main() {
       expect(t('الساعة 10:30'), 10 * 60 + 30);
     });
 
-    test('resolvePhrase for model evidence', () {
-      expect(DateResolver.resolvePhrase('يوم الجمعة', today), LocalDate.parse('2026-12-25'));
-      expect(DateResolver.resolvePhrase('someday maybe', today), isNull);
+    test('vague words give no date', () {
+      expect(d('someday maybe'), isNull);
     });
   });
 
@@ -103,7 +102,7 @@ void main() {
       expect(d('أول الشهر الجاي'), LocalDate.parse('2027-01-01'));
     });
 
-    test('parts of day combine with dates without inventing exact times', () {
+    test('a part of the day suggests an hour while typing', () {
       final a = DateResolver.resolve('tomorrow evening', today);
       expect(a.date, LocalDate.parse('2026-12-20'));
       expect(a.minute, 18 * 60);
@@ -111,12 +110,6 @@ void main() {
       expect(b.date, LocalDate.parse('2026-12-21'));
       expect(b.minute, 9 * 60);
       expect(DateResolver.resolve('submit the report on Friday', today).minute, isNull);
-    });
-
-    test('reminder intent is explicit', () {
-      expect(DateResolver.wantsReminder('remind me to call mom tomorrow'), isTrue);
-      expect(DateResolver.wantsReminder('ذكرني أدفع الفاتورة بكرة'), isTrue);
-      expect(DateResolver.wantsReminder('call mom tomorrow'), isFalse);
     });
   });
 

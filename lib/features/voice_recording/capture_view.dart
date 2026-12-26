@@ -13,6 +13,7 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/ink_orb.dart';
 import '../../core/widgets/paper.dart';
 import '../../routes/app_routes.dart';
+import '../model_management/model_catalog.dart';
 import '../model_management/model_manager.dart';
 import 'capture_pipeline.dart';
 import 'recorder_service.dart';
@@ -23,7 +24,7 @@ class CaptureController extends GetxController {
   final settings = Get.find<SettingsService>();
   final denied = false.obs;
 
-  bool get hasSpeechModel => models.activeSpeech != null;
+  bool get hasSpeechModel => models.active(ModelKind.speech) != null;
 
   @override
   void onReady() {

@@ -11,7 +11,6 @@ import 'core/di/injector.dart';
 import 'core/widgets/common.dart';
 import 'data/repositories/empty_items.dart';
 import 'features/ai_assistant/ai_engines.dart';
-import 'features/ai_assistant/translation.dart';
 import 'features/clock/alarm_service.dart';
 import 'features/clock/clock_actions.dart';
 import 'features/clock/time_services.dart';
@@ -45,14 +44,7 @@ Future<void> bootstrap() async {
   Get.put(OrganizationStore(), permanent: true);
 
   final models = Get.put(ModelManager(), permanent: true);
-  Get.put(
-    CapturePipeline(
-      transcriber: WhisperTranscriber(models),
-      organizer: LlamaOrganizer(models),
-      translator: HalaTranslator(models),
-    ),
-    permanent: true,
-  );
+  Get.put(CapturePipeline(transcriber: WhisperTranscriber(models), organizer: LlamaOrganizer(models)), permanent: true);
   Get.put(RecorderService(), permanent: true);
   Get.put(SyncService(), permanent: true);
   Get.put(EntitlementService(), permanent: true);

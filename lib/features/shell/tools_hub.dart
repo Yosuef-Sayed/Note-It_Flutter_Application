@@ -69,7 +69,6 @@ class _HubBody extends StatelessWidget {
         'hub_system'.tr,
         [
           _Tool(Icons.memory_rounded, 'models_title'.tr, Routes.models),
-          _Tool(Icons.translate_rounded, 'glossary'.tr, Routes.glossary),
           _Tool(Icons.save_alt_rounded, 'backup_restore'.tr, Routes.backup),
           _Tool(Icons.cloud_outlined, 'account_sync'.tr, Routes.account),
         ],

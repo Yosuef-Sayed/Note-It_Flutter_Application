@@ -19,14 +19,14 @@ final GetIt sl = GetIt.instance;
 
 /// Registers the data layer and returns the stored key-value snapshot, so
 /// startup needs a single query for settings, sync state and clock tools.
-Future<Map<String, String>> configureDependencies({AppDatabase? database}) async {
+Future<Map<String, String>> configureDependencies({AppDatabase? database, FileStorage? files}) async {
   final db = database ?? AppDatabase.open();
   sl.registerSingleton<AppDatabase>(db, dispose: (d) => d.close());
 
   final kv = await db.allKv();
   final tracker = ChangeTracker(db)..apply(kv);
   sl.registerSingleton<ChangeTracker>(tracker);
-  sl.registerLazySingleton<FileStorage>(FileStorage.new);
+  sl.registerLazySingleton<FileStorage>(() => files ?? FileStorage());
 
   sl.registerLazySingleton<NoteRepository>(() => NoteRepositoryImpl(db, tracker));
   sl.registerLazySingleton<TaskRepository>(() => TaskRepositoryImpl(db, tracker));

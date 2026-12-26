@@ -5,10 +5,15 @@ import 'package:get/get.dart';
 import 'package:llamadart/llamadart.dart';
 import 'package:whisper_ggml/whisper_ggml.dart';
 
-import '../../domain/entities/entities.dart';
 import '../../domain/services/organizer_contract.dart';
+import '../../domain/services/transcript_gate.dart';
 import '../model_management/device_profile.dart';
+import '../model_management/model_catalog.dart';
 import '../model_management/model_manager.dart';
+import 'ai_gate.dart';
+import 'organizer_prompt.dart';
+
+enum AiUnavailableReason { noSpeechModel, noOrganizerModel, noScannerModel, insufficientMemory }
 
 class AiUnavailable implements Exception {
   const AiUnavailable(this.reason);
@@ -17,234 +22,192 @@ class AiUnavailable implements Exception {
   /// What to tell the person: which model is missing, or that memory is low.
   String get message => switch (reason) {
     AiUnavailableReason.noSpeechModel => 'capture_need_whisper'.tr,
-    AiUnavailableReason.noOrganizerModel || AiUnavailableReason.noTranslatorModel => 'capture_need_llm'.tr,
+    AiUnavailableReason.noOrganizerModel => 'capture_need_llm'.tr,
+    AiUnavailableReason.noScannerModel => 'scan_need_model'.tr,
     AiUnavailableReason.insufficientMemory => 'ai_low_memory'.tr,
   };
   @override
   String toString() => 'AiUnavailable($reason)';
 }
 
-enum AiUnavailableReason { noSpeechModel, noOrganizerModel, noTranslatorModel, insufficientMemory }
-
 /// Offline text actions offered by the editor's AI toolbar.
 enum AssistAction { summarize, rewrite, expand, fixGrammar, clarify }
 
-class TranscriptResult {
-  const TranscriptResult(this.text, this.language);
-  final String text;
-  final String? language;
-}
-
 abstract interface class Transcriber {
-  Future<TranscriptResult> transcribe(String wavPath, {String language = 'auto', void Function(int)? onProgress});
+  /// The raw words heard in [wavPath]. Whether they make sense is for
+  /// [TranscriptGate] to say.
+  Future<String> transcribe(String wavPath, {String language = 'auto', void Function(int)? onProgress});
 }
 
 abstract interface class Organizer {
-  /// [reminderSource] = the person's own words (e.g. the Arabic original when
-  /// [text] is a translation), used to confirm explicit reminder requests.
-  Future<List<OrganizedItem>> organize(String text, LocalDate today, {String? reminderSource, int weekStart = 6});
-  Future<String> summarize(String text);
-  Future<String> assist(AssistAction action, String text);
+  Future<OrganizerResult> organize(TranscriptCheck check, OrganizerContext context);
+
+  /// [onText] receives the answer as it is written.
+  Future<String> assist(AssistAction action, String text, {void Function(String)? onText});
 }
 
-int _threads(DeviceProfile d) => math.max(2, math.min(6, d.cores - 2));
+/// Threads for a model: the fast cores. A slow core holds the others up, as
+/// each step waits for the last thread to finish.
+int aiThreads(DeviceProfile d) => d.fastCores >= 2 ? math.min(d.fastCores, 6) : math.max(2, math.min(4, d.cores ~/ 2));
 
-/// whisper.cpp via whisper_ggml. Inference runs in a background isolate
-/// inside the plugin (`Isolate.run`), so the UI stays responsive.
+/// Path of [part], after making sure the file is there and that the phone has
+/// the memory for it right now.
+Future<(String, DeviceProfile)> readyToLoad(
+  ModelManager models,
+  ModelPart? part,
+  AiUnavailableReason missing, {
+  int extraMb = 0,
+}) async {
+  if (!models.partInstalled(part)) throw AiUnavailable(missing);
+  final live = await models.device.refresh();
+  if (!MemoryPolicy.canLoadNow(part!.peakRamMb + extraMb, live)) {
+    throw const AiUnavailable(AiUnavailableReason.insufficientMemory);
+  }
+  final path = await models.pathFor(part);
+  if (!await File(path).exists()) throw AiUnavailable(missing);
+  return (path, live);
+}
+
+/// whisper.cpp via whisper_ggml, in a background isolate inside the plugin.
 class WhisperTranscriber implements Transcriber {
   WhisperTranscriber(this._models);
   final ModelManager _models;
 
   @override
-  Future<TranscriptResult> transcribe(
-    String wavPath, {
-    String language = 'auto',
-    void Function(int)? onProgress,
-  }) async {
-    final spec = _models.activeSpeech;
-    if (spec == null) throw const AiUnavailable(AiUnavailableReason.noSpeechModel);
-    final live = await _models.device.refresh();
-    if (!MemoryPolicy.canLoadNow(spec, live)) throw const AiUnavailable(AiUnavailableReason.insufficientMemory);
-    final path = await _models.pathFor(spec);
-    if (!await File(path).exists()) throw const AiUnavailable(AiUnavailableReason.noSpeechModel);
-
-    final whisper = Whisper(model: WhisperModel.base, modelDir: File(path).parent.path);
-    try {
-      final res = await whisper.transcribe(
-        transcribeRequest: TranscribeRequest(
-          audio: wavPath,
-          language: language,
-          threads: _threads(live),
-          isNoTimestamps: true,
-          suppressNonSpeechTokens: true,
-          // Bias decoding toward the mixed Arabic/English vocabulary people
-          // actually use in notes.
-          initialPrompt: language == 'ar' ? 'ملاحظات ومهام: لازم، بكرة، يوم الجمعة.' : null,
-        ),
-        modelPath: path,
-        onProgress: onProgress,
-      );
-      return TranscriptResult(_cleanTranscript(res.text), language == 'auto' ? null : language);
-    } finally {
-      // Free model memory before the organizer loads.
-      await whisper.releaseModel();
-    }
-  }
-
-  static String _cleanTranscript(String raw) => raw
-      .replaceAll(RegExp(r'\[(BLANK_AUDIO|MUSIC|NOISE|SILENCE|.*?inaudible.*?)\]', caseSensitive: false), '')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
+  Future<String> transcribe(String wavPath, {String language = 'auto', void Function(int)? onProgress}) =>
+      AiGate.instance.run(() async {
+        final option = _models.active(ModelKind.speech);
+        final (path, live) = await readyToLoad(_models, option?.main, AiUnavailableReason.noSpeechModel);
+        final vad = option!.part(PartRole.voiceActivity);
+        final whisper = Whisper(model: WhisperModel.base, modelDir: File(path).parent.path);
+        try {
+          final res = await whisper.transcribe(
+            transcribeRequest: TranscribeRequest(
+              audio: wavPath,
+              language: language,
+              threads: aiThreads(live),
+              isNoTimestamps: true,
+              suppressNonSpeechTokens: true,
+              // Cuts out silence. Whisper was trained on subtitles, and fills
+              // silence with things subtitles say.
+              vadModelPath: vad == null ? null : await _models.pathFor(vad),
+              vadSpeechPadMs: 120,
+              // Each half minute is heard on its own: a mistake in one can't
+              // repeat itself through the rest. No initial prompt either; its
+              // words tend to turn up in the transcript.
+              maxContext: 0,
+            ),
+            modelPath: path,
+            onProgress: onProgress,
+          );
+          return res.text;
+        } finally {
+          await whisper.releaseModel();
+        }
+      });
 }
 
-/// llama.cpp via llamadart, constrained to [organizerSchema] by a grammar
-/// generated from the JSON schema. Runs in llamadart's worker isolate.
+/// llama.cpp via llamadart, in its worker isolate.
 class LlamaOrganizer implements Organizer {
   LlamaOrganizer(this._models);
   final ModelManager _models;
 
-  /// Long inputs are chunked to fit; 4K tokens leaves room for prompt,
-  /// few-shot example and a full JSON answer.
-  static const _ctx = 4096;
+  static const _context = 4096;
+  static final _arabicLetters = RegExp(r'[\u0621-\u064A]');
 
-  Future<LlamaEngine> _load() async {
-    final spec = _models.activeOrganizer;
-    if (spec == null) throw const AiUnavailable(AiUnavailableReason.noOrganizerModel);
-    final live = await _models.device.refresh();
-    if (!MemoryPolicy.canLoadNow(spec, live)) throw const AiUnavailable(AiUnavailableReason.insufficientMemory);
-    final path = await _models.pathFor(spec);
-    if (!await File(path).exists()) throw const AiUnavailable(AiUnavailableReason.noOrganizerModel);
-    return LlamaEngine.load(
+  /// Loads the half of the organizer that reads [language], runs [job] and
+  /// frees the memory again.
+  Future<T> _with<T>(SpokenLanguage language, Future<T> Function(LlamaEngine) job) => AiGate.instance.run(() async {
+    final option = _models.active(ModelKind.organizer);
+    final arabic = switch (language) {
+      SpokenLanguage.arabic || SpokenLanguage.mixed || SpokenLanguage.arabizi => true,
+      _ => false,
+    };
+    final part = (arabic ? option?.part(PartRole.arabic) : null) ?? option?.main;
+    final (path, live) = await readyToLoad(_models, part, AiUnavailableReason.noOrganizerModel);
+    final engine = await LlamaEngine.load(
       LlamaModel(ModelSource.path(path)),
       params: ModelParams(
-        contextSize: _ctx,
-        numberOfThreads: _threads(live),
-        numberOfThreadsBatch: _threads(live),
+        contextSize: _context,
+        numberOfThreads: aiThreads(live),
+        numberOfThreadsBatch: aiThreads(live),
         gpuLayers: 0,
         preferredBackend: GpuBackend.cpu,
       ),
     );
-  }
-
-  bool get _isQwen3 => _models.activeOrganizer?.id.startsWith('qwen3') ?? false;
-
-  @override
-  Future<List<OrganizedItem>> organize(
-    String transcript,
-    LocalDate today, {
-    String? reminderSource,
-    int weekStart = 6,
-  }) async {
-    final engine = await _load();
     try {
-      final items = <OrganizedItem>[];
-      for (final chunk in OrganizerValidator.chunk(transcript)) {
-        final output = LlamaStructuredOutput<Map<String, dynamic>>.jsonSchema(
-          schema: organizerSchema,
-          decoder: (j) => j,
-          name: 'organized_items',
-        );
-        Map<String, dynamic>? json;
-        try {
-          json = await engine.createStructuredJson<Map<String, dynamic>>(
-            [
-              LlamaChatMessage.fromText(role: LlamaChatRole.system, text: organizerSystemPrompt),
-              LlamaChatMessage.fromText(role: LlamaChatRole.user, text: organizerExampleUser),
-              LlamaChatMessage.fromText(role: LlamaChatRole.assistant, text: organizerExampleAssistant),
-              LlamaChatMessage.fromText(role: LlamaChatRole.user, text: chunk),
-            ],
-            output: output,
-            params: const GenerationParams(maxTokens: 1800, temp: 0.1, topP: 0.9),
-            enableThinking: !_isQwen3 ? true : false,
-          );
-        } catch (_) {
-          json = null; // validator falls back to a note for this chunk
-        }
-        items.addAll(
-          OrganizerValidator.validate(
-            json,
-            chunk,
-            today,
-            reminderSource: reminderSource ?? chunk,
-            weekStart: weekStart,
-          ),
-        );
-      }
-      return items;
+      return await job(engine);
     } finally {
       await engine.dispose();
     }
-  }
-
-  static const _summarySchema = {
-    'type': 'object',
-    'properties': {
-      'summary': {'type': 'string', 'maxLength': 800},
-    },
-    'required': ['summary'],
-  };
+  });
 
   @override
-  Future<String> summarize(String text) async {
-    final engine = await _load();
-    try {
-      final input = text.length > 4500 ? text.substring(0, 4500) : text;
-      final r = await engine.createStructuredJson<Map<String, dynamic>>(
-        [
-          LlamaChatMessage.fromText(
-            role: LlamaChatRole.system,
-            text: 'Summarize the note in 2-4 short sentences in the same language as the note. Return JSON.',
-          ),
-          LlamaChatMessage.fromText(role: LlamaChatRole.user, text: input),
-        ],
-        output: LlamaStructuredOutput<Map<String, dynamic>>.jsonSchema(schema: _summarySchema, decoder: (j) => j),
-        params: const GenerationParams(maxTokens: 400, temp: 0.2),
-        enableThinking: !_isQwen3,
-      );
-      final s = r['summary'];
-      return s is String ? s.trim() : '';
-    } finally {
-      await engine.dispose();
-    }
-  }
-
-  static const _assistSchema = {
-    'type': 'object',
-    'properties': {
-      'text': {'type': 'string', 'maxLength': 6000},
-    },
-    'required': ['text'],
-  };
+  Future<OrganizerResult> organize(TranscriptCheck check, OrganizerContext context) =>
+      _with(check.language, (engine) => organizeWith(engine, check, context));
 
   static String _instruction(AssistAction a) => switch (a) {
     AssistAction.summarize => 'Summarize the text in a few short sentences.',
-    AssistAction.rewrite => 'Rewrite the text more clearly and naturally without changing its meaning.',
-    AssistAction.expand => 'Expand and explain the text with helpful detail, keeping the original intent.',
-    AssistAction.fixGrammar => 'Fix spelling, grammar and punctuation only. Keep the wording otherwise identical.',
-    AssistAction.clarify => 'Improve clarity and structure. Keep all facts, names and numbers.',
+    AssistAction.rewrite => 'Rewrite the text so it reads naturally. Do not change its meaning.',
+    AssistAction.expand => 'Develop the text: explain its points more fully. Do not invent facts, names or numbers.',
+    AssistAction.fixGrammar => 'Correct spelling, grammar and punctuation. Change nothing else.',
+    AssistAction.clarify => 'Make the text clearer and better organized. Keep every fact, name and number.',
   };
 
   @override
-  Future<String> assist(AssistAction action, String text) async {
-    final engine = await _load();
-    try {
-      final input = text.length > 6000 ? text.substring(0, 6000) : text;
-      final r = await engine.createStructuredJson<Map<String, dynamic>>(
-        [
-          LlamaChatMessage.fromText(
-            role: LlamaChatRole.system,
-            text: '${_instruction(action)} Answer in the same language as the text. Return JSON.',
-          ),
-          LlamaChatMessage.fromText(role: LlamaChatRole.user, text: input),
-        ],
-        output: LlamaStructuredOutput<Map<String, dynamic>>.jsonSchema(schema: _assistSchema, decoder: (j) => j),
-        params: const GenerationParams(maxTokens: 1600, temp: 0.3),
-        enableThinking: !_isQwen3,
-      );
-      final out = r['text'];
-      return out is String ? OrganizerValidator.clean(out, 6000) : '';
-    } finally {
-      await engine.dispose();
+  Future<String> assist(AssistAction action, String text, {void Function(String)? onText}) {
+    // The answer needs room in the same memory as the question. Longer texts
+    // are worked through in pieces, which used to fail with "something went
+    // wrong" once a note was longer than about a page.
+    final parts = OrganizerValidator.chunk(text, maxChars: action == AssistAction.expand ? 1200 : 2200);
+    return _with(TranscriptGate.detect(text), (engine) async {
+      final done = <String>[];
+      for (final part in parts) {
+        final out = await _write(engine, action, part, (s) => onText?.call([...done, s].join('\n\n')));
+        // An empty answer must not make a piece of the text disappear.
+        done.add(out.isEmpty && action != AssistAction.summarize ? part : out);
+      }
+      final all = done.where((s) => s.isNotEmpty).join('\n\n');
+      if (action != AssistAction.summarize || parts.length < 3) return all;
+      final shorter = await _write(engine, action, all.length > 4000 ? all.substring(0, 4000) : all, onText);
+      return shorter.isEmpty ? all : shorter;
+    });
+  }
+
+  Future<String> _write(LlamaEngine engine, AssistAction action, String text, void Function(String)? onText) async {
+    final arabic = _arabicLetters.hasMatch(text);
+    final out = StringBuffer();
+    final stream = engine.create(
+      [
+        LlamaChatMessage.fromText(
+          role: LlamaChatRole.system,
+          text:
+              '${_instruction(action)} Write in ${arabic ? 'Arabic, in the same dialect as the text' : 'the language of the text'}. '
+              'Reply with the resulting text only, without an introduction or remarks.',
+        ),
+        LlamaChatMessage.fromText(role: LlamaChatRole.user, text: text),
+      ],
+      params: const GenerationParams(maxTokens: 1500, temp: 0.2, topP: 0.9, penalty: 1.05),
+      enableThinking: false,
+    );
+    await for (final chunk in stream) {
+      final piece = chunk.choices.firstOrNull?.delta.content;
+      if (piece == null || piece.isEmpty) continue;
+      out.write(piece);
+      onText?.call(tidy('$out'));
     }
+    return tidy('$out');
+  }
+
+  /// Removes what models put around an answer: thoughts, code fences and
+  /// quotation marks.
+  static String tidy(String raw) {
+    var s = raw.replaceAll(RegExp(r'<think>.*?(</think>|$)', dotAll: true), '').trim();
+    final fence = RegExp(r'^```\w*\n(.*?)\n?```$', dotAll: true).firstMatch(s);
+    if (fence != null) s = fence[1]!.trim();
+    if (s.length > 1 && s.startsWith('"') && s.endsWith('"') && !s.substring(1, s.length - 1).contains('"')) {
+      s = s.substring(1, s.length - 1).trim();
+    }
+    return OrganizerValidator.clean(s, 12000);
   }
 }

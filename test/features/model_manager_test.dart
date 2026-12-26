@@ -1,0 +1,326 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:note_it/core/services/file_storage.dart';
+import 'package:note_it/core/services/settings_service.dart';
+import 'package:note_it/data/database/app_database.dart';
+import 'package:note_it/features/model_management/device_profile.dart';
+import 'package:note_it/features/model_management/model_catalog.dart';
+import 'package:note_it/features/model_management/model_manager.dart';
+import 'package:note_it/features/model_management/part_downloader.dart';
+
+const _gb = 1024 * 1024 * 1024;
+DeviceProfile phone(num gb, {CpuClass cpu = CpuClass.modern, String platform = 'android', int? freeMb}) =>
+    DeviceProfile(
+      platform: platform,
+      totalBytes: (gb * _gb).round(),
+      availableBytes: (freeMb ?? (gb * 400).round()) * 1024 * 1024,
+      cpu: cpu,
+    );
+
+class FakeDownloads implements PartDownloader {
+  final _events = StreamController<PartEvent>.broadcast(sync: true);
+  final enqueued = <String>[];
+  final cancelled = <String>[];
+  final records = <String, PartRecord>{};
+  final progress = <String, double>{};
+  bool canResume = false;
+
+  void send(ModelPart p, PartEventKind k, {double? progress}) => _events.add(PartEvent(p.id, k, progress: progress));
+
+  @override
+  Stream<PartEvent> get events => _events.stream;
+  @override
+  Future<void> start() async {}
+  @override
+  Future<bool> enqueue(ModelPart part, {required String directory, required String title}) async {
+    enqueued.add(part.id);
+    return true;
+  }
+
+  @override
+  Future<bool> pause(ModelPart part) async {
+    send(part, PartEventKind.paused);
+    return true;
+  }
+
+  @override
+  Future<bool> resume(ModelPart part) async => canResume;
+  @override
+  Future<void> cancel(ModelPart part) async => cancelled.add(part.id);
+  @override
+  Future<PartRecord> record(ModelPart part) async => records[part.id] ?? PartRecord.none;
+  @override
+  Future<double> progressOf(ModelPart part) async => progress[part.id] ?? 0;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Which models a device may run', () {
+    test('every option states a size, a checksum and a pinned address', () {
+      for (final p in allParts) {
+        expect(p.sha256, matches(r'^[0-9a-f]{64}$'), reason: p.id);
+        expect(p.revision, matches(r'^[0-9a-f]{40}$'), reason: p.id);
+        expect(p.sizeBytes, greaterThan(500000), reason: p.id);
+        expect(p.url.scheme, 'https');
+        expect(p.url.host, 'huggingface.co');
+        expect(p.fileName, isNot(contains('/')));
+      }
+      expect(allParts.map((p) => p.fileName).toSet().length, allParts.length);
+    });
+
+    test('exactly three options for speech and for the organizer', () {
+      for (final k in [ModelKind.speech, ModelKind.organizer]) {
+        expect(optionsOf(k).map((o) => o.tier), ModelTier.values, reason: k.name);
+      }
+      expect(speechOptions.map((o) => o.main.fileName), everyElement(isNot(contains('.en'))));
+      expect(speechOptions.last.main.label, 'Whisper Large V3');
+    });
+
+    test('a better tier never needs less memory', () {
+      for (final k in ModelKind.values) {
+        final ram = optionsOf(k).map((o) => o.peakRamMb).toList();
+        expect(ram, [...ram]..sort());
+      }
+    });
+
+    test('an option that is too large is never offered as recommended', () {
+      for (final gb in [2, 3, 4, 6, 8, 12, 16]) {
+        for (final cpu in CpuClass.values) {
+          final d = phone(gb, cpu: cpu);
+          for (final k in [ModelKind.speech, ModelKind.organizer]) {
+            final r = MemoryPolicy.recommended(k, d);
+            if (r != null) expect(r.peakRamMb, lessThanOrEqualTo(MemoryPolicy.budgetMb(d)), reason: '$gb GB $cpu');
+            for (final o in optionsOf(k)) {
+              if (o.peakRamMb > MemoryPolicy.budgetMb(d)) expect(MemoryPolicy.classify(o, d), Compatibility.tooLarge);
+            }
+          }
+        }
+      }
+    });
+
+    test('memory alone does not decide: old processors get the small option', () {
+      final old = phone(7.4, cpu: CpuClass.basic);
+      expect(MemoryPolicy.recommended(ModelKind.speech, old)!.tier, ModelTier.low);
+      expect(MemoryPolicy.classify(speechOptions[1], old), Compatibility.slow);
+    });
+
+    test('nothing is offered to a phone with 1.5 GB', () {
+      expect(MemoryPolicy.recommended(ModelKind.organizer, phone(1.5)), isNull);
+    });
+
+    test('a load is refused when memory is short right now', () {
+      expect(MemoryPolicy.canLoadNow(1500, phone(8, freeMb: 1500)), isFalse);
+      expect(MemoryPolicy.canLoadNow(1500, phone(8, freeMb: 1700)), isTrue);
+      expect(
+        MemoryPolicy.canLoadNow(
+          100,
+          const DeviceProfile(platform: 'android', totalBytes: 8 * _gb, availableBytes: 4 * _gb, lowMemory: true),
+        ),
+        isFalse,
+      );
+    });
+
+    test('settings of earlier versions carry over', () {
+      expect(optionIdFromStored('qwen3-0.6b-q8_0', ModelKind.organizer), 'organizer-low');
+      expect(optionIdFromStored('whisper-large-v3-turbo-q5_0', ModelKind.speech), 'speech-mid');
+      expect(optionIdFromStored('qwen2.5-1.5b-q4_k_m', ModelKind.organizer), isNull);
+      expect(optionIdFromStored('organizer-high', ModelKind.speech), isNull);
+    });
+  });
+
+  group('Installing', () {
+    late Directory dir;
+    late AppDatabase db;
+    late FakeDownloads net;
+    late ModelManager m;
+    late SettingsService settings;
+    final o = speechOptions.first;
+    final voice = o.main, vad = o.part(PartRole.voiceActivity)!;
+
+    Future<File> part(ModelPart p) async => File('${await m.pathFor(p)}.part');
+
+    setUp(() async {
+      Get.testMode = true;
+      dir = await Directory.systemTemp.createTemp('models_test');
+      db = AppDatabase(NativeDatabase.memory());
+      settings = Get.put(SettingsService(db));
+      net = FakeDownloads();
+      m =
+          ModelManager(
+              db: db,
+              files: FileStorage(root: dir),
+              downloader: net,
+            )
+            ..profile.value = phone(8)
+            ..searchDirs = () async => [Directory('${dir.path}/shared')];
+      await m.init();
+      m.profile.value = phone(8);
+    });
+
+    tearDown(() async {
+      m.onClose();
+      await db.close();
+      Get.reset();
+      await dir.delete(recursive: true);
+    });
+
+    test('downloads every part and shows one combined progress', () async {
+      await m.download(o);
+      expect(net.enqueued, [voice.id, vad.id]);
+      expect(settings.modelOptions['speech'], o.id);
+      net.send(voice, PartEventKind.progress, progress: 0.5);
+      final s = m.stateOf(o);
+      expect(s.phase, ModelPhase.downloading);
+      expect(s.progress, closeTo(0.5 * voice.sizeBytes / o.sizeBytes, 0.001));
+      expect(m.active(ModelKind.speech), isNull, reason: 'not usable before it is complete');
+    });
+
+    test('refuses an option the device has no room for', () async {
+      m.profile.value = phone(3);
+      expect(await m.download(organizerOptions.last), isFalse);
+      expect(net.enqueued, isEmpty);
+    });
+
+    test('a damaged file is removed and never counts as installed', () async {
+      await m.download(o);
+      final f = await part(vad);
+      await f.writeAsBytes(List.filled(vad.sizeBytes, 7)); // right size, wrong contents
+      net.send(vad, PartEventKind.complete);
+      await _until(() => m.partState(vad.id).phase == ModelPhase.failed);
+      expect(m.partState(vad.id).failure, ModelFailure.checksum);
+      expect(await f.exists(), isFalse);
+      expect(await File(await m.pathFor(vad)).exists(), isFalse);
+      expect(m.isInstalled(o), isFalse);
+    });
+
+    test('a failed part is fetched again without the others', () async {
+      await m.download(o);
+      m.parts[voice.id] = PartState.done;
+      net.send(vad, PartEventKind.refused);
+      expect(m.stateOf(o).phase, ModelPhase.failed);
+      expect(m.stateOf(o).missing, [vad]);
+      net.enqueued.clear();
+      await m.resume(o);
+      expect(net.enqueued, [vad.id]);
+    });
+
+    test('a lost connection is retried by itself and keeps the progress', () async {
+      await m.download(o);
+      net
+        ..send(voice, PartEventKind.progress, progress: 0.4)
+        ..send(voice, PartEventKind.offline);
+      final s = m.partState(voice.id);
+      expect(s.phase, ModelPhase.waitingRetry);
+      expect(s.progress, 0.4);
+      expect(s.retryAt, isNotNull);
+      net.canResume = true;
+      m.retryNow();
+      await _until(() => m.partState(voice.id).phase == ModelPhase.downloading);
+      expect(m.partState(voice.id).progress, 0.4);
+    });
+
+    test('pausing stops all parts; resuming continues them', () async {
+      await m.download(o);
+      net
+        ..send(voice, PartEventKind.progress, progress: 0.3)
+        ..send(vad, PartEventKind.progress, progress: 0.9);
+      await m.pause(o);
+      expect(m.stateOf(o).phase, ModelPhase.paused);
+      expect(m.stateOf(o).doneBytes, greaterThan(0));
+      net.canResume = true;
+      await m.resume(o);
+      expect(m.stateOf(o).phase, ModelPhase.downloading);
+      expect(m.partState(voice.id).progress, 0.3);
+    });
+
+    test('cancelling removes the files and late news is ignored', () async {
+      await m.download(o);
+      final f = await part(voice);
+      await f.writeAsString('half');
+      await m.cancel(o);
+      expect(await f.exists(), isFalse);
+      net.send(voice, PartEventKind.progress, progress: 0.7);
+      expect(m.stateOf(o).phase, ModelPhase.notInstalled);
+      expect(settings.modelOptions['speech'], isNull);
+    });
+
+    test('a download that went silent is noticed', () async {
+      await m.download(o);
+      net.send(voice, PartEventKind.progress, progress: 0.2);
+      m.parts[vad.id] = PartState.done;
+      net.records[voice.id] = PartRecord.failed;
+      await m.checkStalled(now: DateTime.now().add(const Duration(seconds: 60)));
+      expect(m.partState(voice.id).phase, ModelPhase.downloading, reason: 'a minute is not long');
+      await m.checkStalled(now: DateTime.now().add(const Duration(minutes: 2)));
+      expect(m.partState(voice.id).phase, ModelPhase.waitingRetry);
+    });
+
+    test('after a restart, an interrupted download carries on', () async {
+      await m.download(o);
+      net.progress[voice.id] = 0.6;
+      net.records[voice.id] = PartRecord.failed; // the process was killed
+      net.records[vad.id] = PartRecord.paused;
+      final again = ModelManager(
+        db: db,
+        files: FileStorage(root: dir),
+        downloader: net,
+      );
+      await again.init();
+      expect(again.partState(voice.id).phase, ModelPhase.waitingRetry);
+      expect(again.partState(voice.id).progress, 0.6);
+      expect(again.partState(vad.id).phase, ModelPhase.paused);
+      expect(settings.modelOptions['speech'], o.id);
+      again.onClose();
+    });
+
+    test('a file of the wrong kind cannot be imported', () async {
+      final f = File('${dir.path}/holiday.bin');
+      await f.writeAsString('not a model');
+      expect(await m.importFile(f.path), ImportResult.unknownFile);
+      final fake = File('${dir.path}/fake.bin');
+      await fake.writeAsBytes(List.filled(vad.sizeBytes, 1));
+      expect(await m.importFile(fake.path), ImportResult.damaged);
+      expect(m.partInstalled(vad), isFalse);
+      expect(await fake.exists(), isTrue, reason: "the person's own file is left alone");
+    });
+
+    test('older models are listed, and deleted only on request', () async {
+      final models = Directory('${dir.path}/models')..createSync(recursive: true);
+      final f = File('${models.path}/${retiredModels.last.fileName}')..writeAsStringSync('old');
+      final again = ModelManager(
+        db: db,
+        files: FileStorage(root: dir),
+        downloader: net,
+      );
+      await again.init();
+      expect(again.retired.keys.single.fileName, retiredModels.last.fileName);
+      expect(f.existsSync(), isTrue);
+      await again.deleteRetired(again.retired.keys.single);
+      expect(f.existsSync(), isFalse);
+      again.onClose();
+    });
+
+    test('matching looks at the contents, not the name', () async {
+      final f = File('${dir.path}/x.bin');
+      await f.writeAsBytes([1, 2, 3]);
+      final sha = '${sha256.convert([1, 2, 3])}';
+      expect(await ModelManager.matches(f.path, 3, sha), isTrue);
+      expect(await ModelManager.matches(f.path, 4, sha), isFalse);
+      expect(await ModelManager.matches(f.path, 3, 'a' * 64), isFalse);
+      expect(await ModelManager.matches('${f.path}2', 3, sha), isFalse);
+    });
+  });
+}
+
+Future<void> _until(bool Function() ok) async {
+  for (var i = 0; i < 200 && !ok(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  expect(ok(), isTrue);
+}

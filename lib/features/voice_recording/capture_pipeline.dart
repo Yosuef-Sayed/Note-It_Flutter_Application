@@ -13,9 +13,10 @@ import '../../core/utils/text_normalizer.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../domain/services/evidence.dart';
 import '../../domain/services/organizer_contract.dart';
+import '../../domain/services/transcript_gate.dart';
 import '../ai_assistant/ai_engines.dart';
-import '../ai_assistant/translation.dart';
 import '../notifications/notification_service.dart';
 
 /// What to remove when a capture is deleted.
@@ -30,11 +31,9 @@ enum CaptureDeleteMode { audioOnly, everything, selected }
 /// app the capture resumes from the last completed step on the next launch.
 /// The audio file is never deleted by the pipeline.
 class CapturePipeline extends GetxService {
-  CapturePipeline({required this.transcriber, required this.organizer, Translator? translator})
-    : translator = translator ?? _NoTranslator();
+  CapturePipeline({required this.transcriber, required this.organizer});
   final Transcriber transcriber;
   final Organizer organizer;
-  final Translator translator;
 
   final CaptureRepository _captures = sl<CaptureRepository>();
   final busyId = RxnString();
@@ -69,19 +68,29 @@ class CapturePipeline extends GetxService {
     }
   }
 
-  /// The user confirmed (and possibly edited) the transcript: analyze it.
-  Future<void> analyze(String id, String transcript) async {
-    final text = transcript.trim();
-    if (text.isEmpty) return;
-    await _captures.update(id, transcript: text, status: CaptureStatus.transcribed, clearError: true);
+  /// The person confirmed (and possibly edited) the transcript: analyze it.
+  /// Returns why that isn't possible, or null when it has started.
+  Future<TranscriptProblem?> analyze(String id, String transcript) async {
+    final check = TranscriptGate.check(transcript);
+    if (!check.usable) return check.problem;
+    await _captures.update(
+      id,
+      transcript: transcript.trim(),
+      status: CaptureStatus.transcribed,
+      clearError: true,
+      clearQuality: true,
+    );
     await _resetAttempts(id);
     unawaited(kick());
+    return null;
   }
 
-  Future<void> retry(String id) async {
+  /// [fromAudio] listens to the recording again, e.g. with another model or
+  /// language.
+  Future<void> retry(String id, {bool fromAudio = false}) async {
     final c = await _captures.get(id);
     if (c == null) return;
-    final hasText = c.transcript?.isNotEmpty ?? false;
+    final hasText = !fromAudio && (c.transcript?.isNotEmpty ?? false);
     await _captures.update(id, status: hasText ? CaptureStatus.transcribed : CaptureStatus.recorded, clearError: true);
     await _resetAttempts(id);
     unawaited(kick());
@@ -113,47 +122,54 @@ class CapturePipeline extends GetxService {
         final path = FileStorage.resolveInside(dir.path, c.audioPath);
         if (!await File(path).exists()) throw const FileSystemException('Recording missing');
         final lang = _settings.captureLanguage.value;
-        final r = await transcriber.transcribe(path, language: lang, onProgress: (p) => progress.value = p);
-        transcript = r.text;
+        final raw = await transcriber.transcribe(path, language: lang, onProgress: (p) => progress.value = p);
         await sl<AppDatabase>().customStatement('UPDATE captures SET original_transcript = ? WHERE id = ?', [
-          r.text,
+          raw.trim(),
           c.id,
         ]);
-        if (transcript.trim().isEmpty) {
-          await _captures.update(
-            c.id,
-            status: CaptureStatus.completed,
-            transcript: '',
-            resultJson: jsonEncode({'items': []}),
-          );
+        final check = TranscriptGate.check(raw, audio: Duration(milliseconds: c.durationMs));
+        transcript = check.usable ? check.text : raw.trim();
+        // A recording nobody could make out is never organized: the person
+        // is told, and can listen, try again or write it down. A doubtful one
+        // is always shown first, even when analysis is automatic.
+        final review = !check.usable || check.doubtful || !_settings.autoAnalyze.value;
+        await _captures.update(
+          c.id,
+          status: review ? CaptureStatus.awaitingReview : CaptureStatus.transcribed,
+          transcript: transcript,
+          language: check.language.name,
+          quality: check.problem?.name ?? (check.doubtful ? 'doubtful' : null),
+          clearQuality: check.usable && !check.doubtful,
+        );
+        if (review) {
+          check.usable
+              ? await _notify(c.id, 'notif_transcript_ready'.tr, transcript)
+              : await _notify(c.id, 'capture_unclear'.tr, 'capture_unclear_body'.tr);
           return;
         }
-        if (!_settings.autoAnalyze.value) {
-          // Stop here: the person reviews/edits before anything is created.
-          await _captures.update(
-            c.id,
-            status: CaptureStatus.awaitingReview,
-            transcript: transcript,
-            language: r.language,
-          );
-          await _notify(c.id, 'notif_transcript_ready'.tr, transcript);
-          return;
-        }
-        await _captures.update(c.id, status: CaptureStatus.transcribed, transcript: transcript, language: r.language);
       }
 
       stage.value = CaptureStatus.analyzing;
       await _progress(c.id, 'step_understanding'.tr);
       await _captures.update(c.id, status: CaptureStatus.analyzing);
-      final items = await organizeText(transcript);
-      final created = await createEntries(c.id, items);
+      final check = TranscriptGate.check(transcript);
+      if (!check.usable) {
+        await _captures.update(c.id, status: CaptureStatus.awaitingReview, quality: check.problem!.name);
+        return;
+      }
+      final result = await organizer.organize(check, await _context(c.createdAt));
+      final created = await createEntries(c.id, result.items);
       await _captures.update(
         c.id,
         status: CaptureStatus.completed,
-        resultJson: jsonEncode({'items': created}),
+        resultJson: jsonEncode({'items': created, 'leftover': result.leftover}),
         clearError: true,
       );
-      await _notify(c.id, 'notif_capture_done_title'.tr, 'notif_capture_done_body'.trWith({'count': created.length}));
+      await _notify(
+        c.id,
+        'notif_capture_done_title'.tr,
+        created.isEmpty ? 'capture_nothing_found'.tr : 'notif_capture_done_body'.trWith({'count': created.length}),
+      );
     } on AiUnavailable catch (e) {
       switch (e.reason) {
         case AiUnavailableReason.noSpeechModel:
@@ -161,9 +177,8 @@ class CapturePipeline extends GetxService {
         case AiUnavailableReason.noOrganizerModel:
           await _captures.update(c.id, status: CaptureStatus.needsModel, error: 'organizer');
           await _notify(c.id, 'notif_capture_done_title'.tr, 'notif_capture_needs_model'.tr);
-        case AiUnavailableReason.noTranslatorModel:
-          // Translation is an optimization; organizeText falls back without it.
-          await _captures.update(c.id, status: CaptureStatus.transcribed);
+        case AiUnavailableReason.noScannerModel:
+          break; // not part of this queue
         case AiUnavailableReason.insufficientMemory:
           await _captures.update(
             c.id,
@@ -189,48 +204,20 @@ class CapturePipeline extends GetxService {
     }
   }
 
-  /// Organizes [text]. Arabic text is translated to English for the
-  /// organizer (which is stronger in English) and the results translated
-  /// back, so items are saved in the person's language. The translation is
-  /// internal; the original transcript is always kept on the capture.
-  Future<List<OrganizedItem>> organizeText(String text) async {
-    final today = LocalDate.today();
-    final weekStart = _settings.weekStart.value;
-    final arabic = Lang.detect(text) == 'ar';
-    if (!arabic || !translator.available) {
-      return organizer.organize(text, today, reminderSource: text, weekStart: weekStart);
-    }
-    List<String> english;
-    try {
-      english = await translator.translateAll([text], from: 'ar', to: 'en');
-    } on AiUnavailable {
-      return organizer.organize(text, today, reminderSource: text, weekStart: weekStart);
-    }
-    final items = await organizer.organize(english.first, today, reminderSource: text, weekStart: weekStart);
-    // Translate user-visible text back in one batch, preserving order.
-    final fields = <String>[];
-    for (final i in items) {
-      fields
-        ..add(i.title)
-        ..add(i.details)
-        ..addAll(i.subtasks);
-    }
-    final back = await translator.translateAll(fields, from: 'en', to: 'ar');
-    var k = 0;
-    return [
-      for (final i in items)
-        i.copyWith(
-          title: back[k++],
-          details: back[k++],
-          subtasks: [for (var s = 0; s < i.subtasks.length; s++) back[k++]],
-        ),
-    ];
+  Future<OrganizerContext> _context(DateTime recordedAt) async {
+    final org = sl<OrganizationRepository>();
+    return OrganizerContext(
+      recordedAt: recordedAt.toLocal(),
+      weekStart: _settings.weekStart.value,
+      folders: await org.folders(),
+      tags: await org.watchTags().first,
+    );
   }
 
-  /// Creates notes/tasks atomically: either every item of a capture is
-  /// saved, or none is (so a crash can't produce half results or
-  /// duplicates on retry).
-  Future<List<Map<String, String>>> createEntries(
+  /// Saves what was found, all of it or nothing (so a crash can't leave half
+  /// a result, or two of everything after a retry). Returns one record per
+  /// entry for the result screen.
+  Future<List<Map<String, Object?>>> createEntries(
     String captureId,
     List<OrganizedItem> items, {
     bool replacePrevious = true,
@@ -239,9 +226,7 @@ class CapturePipeline extends GetxService {
     final notes = sl<NoteRepository>();
     final tasks = sl<TaskRepository>();
     final org = sl<OrganizationRepository>();
-    final folders = await org.folders();
-    final created = <Map<String, String>>[];
-    final defaultReminder = _settings.defaultReminder.value ?? 0;
+    final created = <Map<String, Object?>>[];
     await db.transaction(() async {
       if (replacePrevious) {
         for (final t in await tasks.byCapture(captureId)) {
@@ -251,56 +236,215 @@ class CapturePipeline extends GetxService {
           await notes.deleteForever(n.id);
         }
       }
+      final open = (await tasks.allActive()).where((t) => !t.isDone && !t.isSubtask).toList();
       for (final item in items) {
-        final tagIds = <String>[for (final name in item.tags) (await org.ensureTag(name)).id];
-        // Category maps to an existing folder with the same name, if any.
-        final norm = TextNormalizer.normalize(item.category);
-        final folderId = norm.isEmpty
-            ? null
-            : folders.where((f) => TextNormalizer.normalize(f.name) == norm).firstOrNull?.id;
-        if (item.kind == OrganizedKind.task) {
-          final details = [
-            item.details,
-            if (item.hasUnresolvedTiming) '⏱ ${item.whenPhrase}',
-          ].where((s) => s.trim().isNotEmpty).join('\n');
-          final t = await tasks.create(
-            title: item.title,
-            notes: details,
-            priority: item.priority,
-            dueDate: item.date,
-            dueMinute: item.minute,
-            reminderMinutesBefore: item.remind ? defaultReminder : null,
-            folderId: folderId,
-            tagIds: tagIds,
-            sourceCaptureId: captureId,
-          );
-          if (item.urgent) await tasks.save(t.copyWith(urgency: Urgency.urgent));
-          for (final s in item.subtasks) {
-            await tasks.create(title: s, parentId: t.id, sourceCaptureId: captureId);
-          }
-          created.add({'type': 'task', 'id': t.id});
-        } else {
+        var folderId = item.folderId;
+        if (item.newFolder case final name?) folderId = (await org.createFolder(name, 0)).id;
+        final record = <String, Object?>{
+          'quote': item.quote,
+          if (item.whenPhrase.isNotEmpty) 'when': item.whenPhrase,
+          if (item.clarify.isNotEmpty) 'ask': [for (final c in item.clarify) c.toJson()],
+        };
+        if (item.kind.isNote) {
           final n = await notes.create(
             title: item.title,
-            plainText: item.details.isEmpty ? item.title : item.details,
-            tagIds: tagIds,
+            plainText: item.details.isEmpty ? item.quote : item.details,
+            tagIds: item.tagIds,
             folderId: folderId,
             source: NoteSource.voice,
             sourceCaptureId: captureId,
           );
-          created.add({'type': 'note', 'id': n.id});
+          final related = await _relatedNote(n.id, item.quote);
+          created.add({
+            ...record,
+            'type': 'note',
+            'id': n.id,
+            if (item.kind == OrganizedKind.idea) 'kind': 'idea',
+            if (related != null) 'related': {'id': related.id, 'title': related.title},
+          });
+          continue;
         }
+        final same = _sameTask(open, item);
+        if (same != null) {
+          created.add({...record, 'type': 'task', 'id': same.id, 'existing': true}..remove('ask'));
+          continue;
+        }
+        final t = await tasks.create(
+          title: item.title,
+          notes: item.details,
+          kind: item.kind == OrganizedKind.event ? TaskKind.event : TaskKind.task,
+          priority: item.priority,
+          urgency: item.urgent ? Urgency.urgent : Urgency.auto,
+          dueDate: item.date,
+          dueMinute: item.minute,
+          isDeadline: item.isDeadline,
+          whenPhrase: item.whenPhrase.isEmpty ? null : item.whenPhrase,
+          remindAt: _remindAt(item),
+          reminderMinutesBefore: item.remind ? item.remindLead ?? _settings.defaultReminder.value ?? 0 : null,
+          recurrence: item.repeat,
+          folderId: folderId,
+          tagIds: item.tagIds,
+          sourceCaptureId: captureId,
+        );
+        for (final s in item.steps) {
+          await tasks.create(title: s, parentId: t.id, sourceCaptureId: captureId);
+        }
+        created.add({
+          ...record,
+          'type': 'task',
+          'id': t.id,
+          if (item.kind == OrganizedKind.shopping) 'kind': 'shopping',
+          if (item.kind == OrganizedKind.event) 'kind': 'event',
+        });
       }
     });
-    if (Get.isRegistered<NotificationService>()) Get.find<NotificationService>().scheduleRefresh();
+    _remindersChanged();
     return created;
   }
 
-  Future<String> assist(AssistAction action, String text) => organizer.assist(action, text);
+  void _remindersChanged() {
+    if (Get.isRegistered<NotificationService>()) Get.find<NotificationService>().scheduleRefresh();
+  }
+
+  /// A reminder that was asked for at a moment of its own.
+  static DateTime? _remindAt(OrganizedItem item) {
+    final day = item.remindDate ?? (item.remindMinute == null ? null : item.date);
+    // Without a time, the hour every reminder without a time uses.
+    return !item.remind || day == null ? null : day.atMinute(item.remindMinute ?? 9 * 60);
+  }
+
+  /// The same thing said twice should not be on the list twice.
+  static TaskItem? _sameTask(List<TaskItem> open, OrganizedItem item) {
+    final title = TextNormalizer.normalize(item.title);
+    return open
+        .where(
+          (t) =>
+              TextNormalizer.normalize(t.title) == title &&
+              t.dueDate == item.date &&
+              t.dueMinute == item.minute &&
+              t.isRecurring == (item.repeat != null),
+        )
+        .firstOrNull;
+  }
+
+  /// An existing note this thought may belong to: every word of its title was
+  /// said. It is only ever offered; nothing is added without a tap.
+  Future<Note?> _relatedNote(String newId, String quote) async {
+    final said = Evidence(quote);
+    final words = {for (final t in said.tokens) t.stem};
+    for (final n in await sl<NoteRepository>().watchNotes(const NoteQuery()).first) {
+      if (n.id == newId || n.isLocked || n.isCode) continue;
+      final title = Evidence(n.title);
+      if (title.contentWords(0, n.title.length) == 0) continue;
+      if (title.tokens.every((t) => words.contains(t.stem))) return n;
+    }
+    return null;
+  }
+
+  // ------------------------------------------------- after the result
+
+  List<Map<String, Object?>> _records(VoiceCapture c) {
+    final j = jsonDecode(c.resultJson ?? '{}');
+    final items = j is Map ? j['items'] : null;
+    return [
+      if (items is List)
+        for (final i in items.whereType<Map>()) i.cast<String, Object?>(),
+    ];
+  }
+
+  Future<void> _saveRecords(VoiceCapture c, List<Map<String, Object?>> items) async {
+    final j = (jsonDecode(c.resultJson ?? '{}') as Map).cast<String, Object?>();
+    await _captures.update(c.id, resultJson: jsonEncode({...j, 'items': items}));
+  }
+
+  /// The person answered a question about a date or time. [option] null means
+  /// "leave it open".
+  Future<void> answer(String captureId, String itemId, Clarification asked, (LocalDate?, int?)? option) async {
+    final c = await _captures.get(captureId);
+    if (c == null) return;
+    final tasks = sl<TaskRepository>();
+    await sl<AppDatabase>().transaction(() async {
+      final t = await tasks.getTask(itemId);
+      if (t != null && option != null) {
+        final (date, minute) = option;
+        await tasks.save(t.copyWith(dueDate: date ?? t.dueDate, dueMinute: minute ?? t.dueMinute));
+      }
+      final items = _records(c);
+      for (final i in items) {
+        if (i['id'] != itemId) continue;
+        final left = [
+          for (final a in (i['ask'] as List? ?? const []))
+            if (Clarification.fromJson(a) case final q? when q.kind != asked.kind || q.phrase != asked.phrase) a,
+        ];
+        left.isEmpty ? i.remove('ask') : i['ask'] = left;
+      }
+      await _saveRecords(c, items);
+    });
+    _remindersChanged();
+  }
+
+  /// Keeps a part of the transcript that no entry covered.
+  Future<void> keepLeftover(String captureId, String text) async {
+    final c = await _captures.get(captureId);
+    if (c == null) return;
+    final created = await createEntries(captureId, [OrganizerValidator.wholeNote(text)], replacePrevious: false);
+    final j = (jsonDecode(c.resultJson ?? '{}') as Map).cast<String, Object?>();
+    await _captures.update(
+      captureId,
+      resultJson: jsonEncode({
+        'items': [..._records(c), ...created],
+        'leftover': [...?(j['leftover'] as List?)?.whereType<String>().where((s) => s != text)],
+      }),
+    );
+  }
+
+  /// Moves a thought into the note it belongs to.
+  Future<void> addToNote(String captureId, String newNoteId, String targetId) async {
+    final c = await _captures.get(captureId);
+    final notes = sl<NoteRepository>();
+    final from = await notes.getNote(newNoteId);
+    final to = await notes.getNote(targetId);
+    if (c == null || from == null || to == null || to.isLocked) return;
+    await sl<AppDatabase>().transaction(() async {
+      await notes.snapshot(to.id);
+      final text = from.plainText.trim();
+      await notes.save(
+        to.copyWith(
+          body: appendToDelta(to.body, to.plainText, text),
+          plainText: '${to.plainText.trimRight()}\n\n$text'.trim(),
+        ),
+      );
+      await notes.trash(newNoteId);
+      await _saveRecords(c, [
+        for (final i in _records(c))
+          if (i['id'] == newNoteId) ({...i, 'id': targetId, 'existing': true}..remove('related')) else i,
+      ]);
+    });
+  }
+
+  /// Adds a paragraph at the end of a rich text document without touching
+  /// what is there.
+  static String appendToDelta(String body, String plain, String text) {
+    var ops = <Object?>[];
+    try {
+      if (jsonDecode(body) case final List<Object?> j) ops = [...j];
+    } on FormatException {
+      // Not rich text yet.
+    }
+    if (ops.isEmpty && plain.isNotEmpty) ops.add({'insert': '$plain\n'});
+    ops.add({'insert': '\n$text\n'});
+    return jsonEncode(ops);
+  }
+
+  Future<String> assist(AssistAction action, String text, {void Function(String)? onText}) =>
+      organizer.assist(action, text, onText: onText);
 
   /// Creates tasks found in a piece of text; returns how many.
   Future<int> tasksFromText(String sourceId, String text) async {
-    final tasks = (await organizeText(text)).where((i) => i.kind == OrganizedKind.task).toList();
+    final check = TranscriptGate.check(text);
+    if (!check.usable) return 0;
+    final result = await organizer.organize(check, await _context(DateTime.now()));
+    final tasks = result.items.where((i) => !i.kind.isNote).toList();
     if (tasks.isEmpty) return 0;
     return (await createEntries(sourceId, tasks, replacePrevious: false)).length;
   }
@@ -310,7 +454,7 @@ class CapturePipeline extends GetxService {
     final c = await _captures.get(captureId);
     final t = c?.transcript;
     if (c == null || t == null || t.isEmpty) return;
-    final created = await createEntries(captureId, [OrganizerValidator.fallbackNote(t)]);
+    final created = await createEntries(captureId, [OrganizerValidator.wholeNote(t)]);
     await _captures.update(
       captureId,
       status: CaptureStatus.completed,
@@ -362,11 +506,4 @@ class CapturePipeline extends GetxService {
     if (Get.currentRoute.startsWith('/capture') && Get.arguments == id) return;
     await Get.find<NotificationService>().showCaptureResult(id, title: title, body: body);
   }
-}
-
-class _NoTranslator implements Translator {
-  @override
-  bool get available => false;
-  @override
-  Future<List<String>> translateAll(List<String> texts, {required String from, required String to}) async => texts;
 }

@@ -281,10 +281,13 @@ class SettingsView extends StatelessWidget {
                   leading: const Icon(Icons.memory_rounded),
                   title: Text('models_title'.tr),
                   subtitle: Text(
-                    [
-                      modelById(s.whisperModelId.value)?.displayName ?? 'capture_need_whisper'.tr,
-                      if (models.activeOrganizer != null) models.activeOrganizer!.displayName,
-                    ].join(' · '),
+                    models.active(ModelKind.speech) == null
+                        ? 'capture_need_whisper'.tr
+                        : [
+                            for (final k in ModelKind.values)
+                              if (models.active(k) case final o?)
+                                '${'models_${k.name}'.tr}: ${'model_tier_${o.tier.name}'.tr}',
+                          ].join(' · '),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => Get.toNamed(Routes.models),
@@ -303,7 +306,6 @@ class SettingsView extends StatelessWidget {
                   value: s.autoAnalyze.value,
                   onChanged: s.setAutoAnalyze,
                 ),
-                _nav(Icons.spellcheck_rounded, 'glossary'.tr, Routes.glossary),
                 _nav(Icons.graphic_eq_rounded, 'captures'.tr, Routes.captures),
               ],
             ),

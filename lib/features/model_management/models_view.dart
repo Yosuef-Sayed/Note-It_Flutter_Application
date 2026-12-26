@@ -1,9 +1,9 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../core/localization/app_translations.dart';
-import '../../core/services/settings_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
@@ -15,19 +15,50 @@ import 'device_profile.dart';
 import 'model_catalog.dart';
 import 'model_manager.dart';
 
-class ModelsView extends StatelessWidget {
+class ModelsView extends StatefulWidget {
   const ModelsView({super.key});
+  @override
+  State<ModelsView> createState() => _ModelsViewState();
+}
+
+class _ModelsViewState extends State<ModelsView> {
+  final m = Get.find<ModelManager>();
+  bool _importing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    m.device.refresh().then((p) {
+      if (p.totalBytes > 0) m.profile.value = p;
+    });
+  }
+
+  Future<void> _import() async {
+    final path = (await FilePicker.pickFile(dialogTitle: 'model_import'.tr))?.path;
+    if (path == null || !mounted) return;
+    setState(() => _importing = true);
+    final result = await m.importFile(path);
+    if (!mounted) return;
+    setState(() => _importing = false);
+    switch (result) {
+      case ImportResult.installed:
+        Toast.success('model_import_done'.tr);
+      case ImportResult.unknownFile:
+        Toast.error('model_import_unknown'.tr);
+      case ImportResult.damaged:
+        Toast.error('model_import_damaged'.tr);
+      case ImportResult.noSpace:
+        Toast.error('model_no_space'.tr);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final m = Get.find<ModelManager>();
     final t = context.tokens;
-    m.device.refresh().then((p) => m.profile.value = p);
     return Scaffold(
       appBar: AppBar(title: Text('models_title'.tr)),
       body: Obx(() {
         final profile = m.profile.value;
-        final _ = m.states.length; // subscribe to state changes
         return ListView(
           padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
           children: [
@@ -52,18 +83,22 @@ class ModelsView extends StatelessWidget {
                 const IllustrationView(Illustration.models, size: 96),
               ],
             ),
-            _Section(
-              kind: ModelKind.speech,
-              title: 'models_speech'.tr,
-              desc: 'models_speech_desc'.tr,
-              icon: Icons.graphic_eq_rounded,
+            const _Section(kind: ModelKind.speech, icon: Icons.graphic_eq_rounded),
+            const _Section(kind: ModelKind.organizer, icon: Icons.auto_awesome_rounded),
+            if (scannerOptions.isNotEmpty)
+              const _Section(kind: ModelKind.scanner, icon: Icons.document_scanner_outlined),
+            if (m.retired.isNotEmpty) _Retired(models: Map.of(m.retired)),
+            const SizedBox(height: Gap.lg),
+            Center(
+              child: TextButton.icon(
+                onPressed: _importing ? null : _import,
+                icon: _importing
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.drive_folder_upload_outlined),
+                label: Text((_importing ? 'model_verifying' : 'model_import').tr),
+              ),
             ),
-            _Section(
-              kind: ModelKind.organizer,
-              title: 'models_organizer'.tr,
-              desc: 'models_organizer_desc'.tr,
-              icon: Icons.auto_awesome_rounded,
-            ),
+            Text('model_import_hint'.tr, style: context.text.bodySmall, textAlign: TextAlign.center),
             const SizedBox(height: Gap.lg),
             FutureBuilder<int>(
               future: m.installedBytes(),
@@ -81,16 +116,13 @@ class ModelsView extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.kind, required this.title, required this.desc, required this.icon});
+  const _Section({required this.kind, required this.icon});
   final ModelKind kind;
-  final String title;
-  final String desc;
   final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final list = kind == ModelKind.speech ? speechModels : organizerModels;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -103,46 +135,41 @@ class _Section extends StatelessWidget {
               child: Icon(icon, color: t.accent, size: 20),
             ),
             const SizedBox(width: Gap.md),
-            Expanded(child: Text(title, style: context.text.titleLarge)),
+            Expanded(child: Text('models_${kind.name}'.tr, style: context.text.titleLarge)),
           ],
         ),
         const SizedBox(height: Gap.xs),
-        Text(desc, style: context.text.bodySmall),
+        Text('models_${kind.name}_desc'.tr, style: context.text.bodySmall),
         const SizedBox(height: Gap.md),
-        for (final spec in list)
+        for (final o in optionsOf(kind))
           Padding(
             padding: const EdgeInsets.only(bottom: Gap.sm),
-            child: _ModelCard(spec: spec),
+            child: _OptionCard(option: o),
           ),
       ],
     );
   }
 }
 
-class _ModelCard extends StatelessWidget {
-  const _ModelCard({required this.spec});
-  final ModelSpec spec;
-
-  String get _tierKey => switch (spec.tier) {
-    ModelTier.lightweight => 'model_lightweight',
-    ModelTier.balanced => 'model_balanced',
-    ModelTier.highAccuracy => 'model_high_accuracy',
-  };
+class _OptionCard extends StatelessWidget {
+  const _OptionCard({required this.option});
+  final ModelOption option;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final m = Get.find<ModelManager>();
-    final settings = Get.find<SettingsService>();
     return Obx(() {
-      final state = m.stateOf(spec.id);
-      final compat = MemoryPolicy.classify(spec, m.profile.value);
-      final active =
-          (spec.kind == ModelKind.speech ? settings.whisperModelId.value : settings.llmModelId.value) == spec.id &&
-          state.phase == ModelPhase.installed;
-      final incompatible = compat == Compatibility.incompatible && state.phase != ModelPhase.installed;
+      final state = m.stateOf(option);
+      final profile = m.profile.value;
+      final compat = MemoryPolicy.classify(option, profile);
+      final installed = state.phase == ModelPhase.installed;
+      final active = installed && m.chosen(option.kind)?.id == option.id;
+      final tooLarge = compat == Compatibility.tooLarge && profile.totalBytes > 0;
+      final percent = '${(state.progress * 100).floor()}%';
+      final amount = '${Fmt.bytes(state.doneBytes)} / ${Fmt.bytes(state.totalBytes)}';
       return Opacity(
-        opacity: incompatible ? 0.55 : 1,
+        opacity: tooLarge && !installed ? 0.55 : 1,
         child: MarginCard(
           selected: active,
           railColor: active ? t.accent : (compat == Compatibility.recommended ? t.success : null),
@@ -151,18 +178,20 @@ class _ModelCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_tierKey.tr, style: context.text.titleMedium),
+                        Text('model_tier_${option.tier.name}'.tr, style: context.text.titleMedium),
                         const SizedBox(height: 2),
-                        Text('${spec.displayName} · ${Fmt.bytes(spec.sizeBytes)}', style: context.text.bodySmall),
+                        Text('model_${option.kind.name}_${option.tier.name}'.tr, style: context.text.bodySmall),
                       ],
                     ),
                   ),
-                  _Speed(rank: spec.speedRank),
+                  const SizedBox(width: Gap.sm),
+                  Text(Fmt.bytes(option.sizeBytes), style: context.text.labelLarge?.copyWith(color: t.inkSoft)),
                 ],
               ),
               const SizedBox(height: Gap.sm),
@@ -171,51 +200,63 @@ class _ModelCard extends StatelessWidget {
                 runSpacing: Gap.xs,
                 children: [
                   if (active)
-                    MetaPill(icon: Icons.check_circle_rounded, label: 'model_active'.tr, color: t.accent, filled: true),
-                  if (!active && state.phase == ModelPhase.installed)
+                    MetaPill(icon: Icons.check_circle_rounded, label: 'model_active'.tr, color: t.accent, filled: true)
+                  else if (installed)
                     MetaPill(label: 'model_installed'.tr, color: t.success, filled: true),
                   if (compat == Compatibility.recommended)
                     MetaPill(icon: Icons.thumb_up_alt_rounded, label: 'model_recommended'.tr, color: t.success),
-                  if (incompatible)
-                    MetaPill(icon: Icons.block_rounded, label: 'model_not_compatible'.tr, color: t.danger),
+                  if (compat == Compatibility.slow)
+                    MetaPill(icon: Icons.hourglass_bottom_rounded, label: 'model_slow_here'.tr, color: t.warning),
+                  if (tooLarge) MetaPill(icon: Icons.block_rounded, label: 'model_not_compatible'.tr, color: t.danger),
                 ],
               ),
-              if (state.phase == ModelPhase.downloading ||
-                  state.phase == ModelPhase.paused ||
-                  state.phase == ModelPhase.waitingRetry ||
-                  state.phase == ModelPhase.queued ||
-                  state.phase == ModelPhase.verifying) ...[
+              // One line, in place: the smaller speech models get words wrong.
+              if (option.kind == ModelKind.speech && option.tier != ModelTier.high) ...[
+                const SizedBox(height: Gap.sm),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline_rounded, size: 16, color: t.warning),
+                    const SizedBox(width: Gap.xs),
+                    Expanded(child: Text('model_speech_warning_${option.tier.name}'.tr, style: context.text.bodySmall)),
+                  ],
+                ),
+              ],
+              if (state.phase != ModelPhase.installed && (state.phase != ModelPhase.notInstalled || state.partial)) ...[
                 const SizedBox(height: Gap.md),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
                     minHeight: 6,
-                    value: state.phase == ModelPhase.verifying || state.phase == ModelPhase.queued
-                        ? null
-                        : state.progress,
+                    // Moving without a number only while a file is checked,
+                    // which takes seconds.
+                    value: state.phase == ModelPhase.verifying ? null : state.progress,
                   ),
                 ),
                 const SizedBox(height: Gap.xs),
                 Text(switch (state.phase) {
                   ModelPhase.verifying => 'model_verifying'.tr,
-                  ModelPhase.paused => '${'model_paused'.tr} · ${(state.progress * 100).round()}%',
-                  ModelPhase.waitingRetry => '${'model_waiting_retry'.tr} · ${(state.progress * 100).round()}%',
-                  _ =>
-                    '${(state.progress * 100).round()}% · ${Fmt.bytes(spec.sizeBytes * state.progress)} / ${Fmt.bytes(spec.sizeBytes)}',
-                }, style: context.text.labelSmall),
-              ],
-              if (state.phase == ModelPhase.failed) ...[
-                const SizedBox(height: Gap.sm),
-                Text(switch (state.failure) {
-                  ModelFailure.checksum || ModelFailure.size => 'model_checksum_failed'.tr,
-                  ModelFailure.storage => 'model_no_space'.tr,
-                  _ => 'model_failed'.tr,
-                }, style: context.text.bodySmall?.copyWith(color: t.danger)),
+                  ModelPhase.queued => '${'model_starting'.tr} · $percent',
+                  ModelPhase.paused => '${'model_paused'.tr} · $percent · $amount',
+                  ModelPhase.waitingRetry => '${'model_waiting_retry'.tr} · $percent',
+                  ModelPhase.downloading => [
+                    percent,
+                    amount,
+                    if (state.mbPerSecond case final s?) '${s.toStringAsFixed(1)} MB/s',
+                  ].join(' · '),
+                  ModelPhase.failed => switch (state.failure) {
+                    ModelFailure.checksum => 'model_checksum_failed'.tr,
+                    ModelFailure.storage => 'model_no_space'.tr,
+                    _ => 'model_failed'.tr,
+                  },
+                  _ => 'model_partly'.trWith({'size': Fmt.bytes(state.totalBytes - state.doneBytes)}),
+                }, style: context.text.labelSmall?.copyWith(color: state.phase == ModelPhase.failed ? t.danger : null)),
+                if (option.parts.length > 1) _Parts(option: option),
               ],
               const SizedBox(height: Gap.sm),
               Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: _Actions(spec: spec, state: state, active: active, incompatible: incompatible),
+                child: _Actions(option: option, state: state, active: active, tooLarge: tooLarge),
               ),
             ],
           ),
@@ -225,21 +266,47 @@ class _ModelCard extends StatelessWidget {
   }
 }
 
-class _Speed extends StatelessWidget {
-  const _Speed({required this.rank});
-  final int rank;
+/// What an unfinished option is made of and which pieces are ready.
+class _Parts extends StatelessWidget {
+  const _Parts({required this.option});
+  final ModelOption option;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Tooltip(
-      message: switch (rank) {
-        1 => 'model_speed_fast'.tr,
-        2 => 'model_speed_medium'.tr,
-        _ => 'model_speed_slow'.tr,
-      },
-      child: Row(
+    final m = Get.find<ModelManager>();
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.xs),
+      child: Wrap(
+        spacing: Gap.md,
+        runSpacing: 2,
         children: [
-          for (var i = 0; i < 3; i++) Icon(Icons.bolt_rounded, size: 16, color: i < 4 - rank ? t.warning : t.line),
+          for (final p in option.parts)
+            Builder(
+              builder: (context) {
+                final s = m.partState(p.id).phase;
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      switch (s) {
+                        ModelPhase.installed => Icons.check_circle_rounded,
+                        ModelPhase.failed => Icons.error_outline_rounded,
+                        _ => Icons.circle_outlined,
+                      },
+                      size: 14,
+                      color: switch (s) {
+                        ModelPhase.installed => t.success,
+                        ModelPhase.failed => t.danger,
+                        _ => t.inkFaint,
+                      },
+                    ),
+                    const SizedBox(width: 4),
+                    Text('model_part_${p.role.name}_${option.kind.name}'.tr, style: context.text.labelSmall),
+                  ],
+                );
+              },
+            ),
         ],
       ),
     );
@@ -247,91 +314,130 @@ class _Speed extends StatelessWidget {
 }
 
 class _Actions extends StatelessWidget {
-  const _Actions({required this.spec, required this.state, required this.active, required this.incompatible});
-  final ModelSpec spec;
-  final ModelState state;
+  const _Actions({required this.option, required this.state, required this.active, required this.tooLarge});
+  final ModelOption option;
+  final OptionState state;
   final bool active;
-  final bool incompatible;
+  final bool tooLarge;
 
   @override
   Widget build(BuildContext context) {
     final m = Get.find<ModelManager>();
     final t = context.tokens;
+
     Future<void> download() async {
-      // Large downloads on cellular get a heads-up (never blocked). The
-      // connectivity plugin is only used as a hint, never as proof.
-      if (spec.sizeBytes > 300 * 1024 * 1024) {
+      final free = m.profile.value.freeStorageBytes;
+      final need = state.totalBytes - state.doneBytes;
+      if (free > 0 && free < need + 300 * 1024 * 1024) {
+        Toast.error('model_no_space_need'.trWith({'size': Fmt.bytes(need)}));
+        return;
+      }
+      if (MemoryPolicy.classify(option, m.profile.value) == Compatibility.slow &&
+          !await Dialogs.confirm(
+            title: 'model_slow_title'.tr,
+            message: 'model_slow_body'.tr,
+            confirmLabel: 'model_download'.tr,
+          )) {
+        return;
+      }
+      // A heads-up on mobile data, never a refusal: the connection type is a
+      // hint, not proof.
+      if (option.sizeBytes > 100 * 1024 * 1024) {
         final c = await Connectivity().checkConnectivity();
         if (c.contains(ConnectivityResult.mobile) && !c.contains(ConnectivityResult.wifi)) {
           if (!await Dialogs.confirm(title: 'model_download'.tr, message: 'model_wifi_hint'.tr)) return;
         }
       }
-      await m.download(spec);
+      if (!await m.download(option)) Toast.error('model_not_compatible'.tr);
     }
 
-    switch (state.phase) {
-      case ModelPhase.failed when state.failure == ModelFailure.network:
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextButton(onPressed: () => m.cancel(spec), child: Text('model_cancel'.tr)),
-            FilledButton.tonalIcon(
-              onPressed: () => m.retry(spec),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text('model_resume'.tr),
-            ),
-          ],
-        );
-      case ModelPhase.notInstalled || ModelPhase.failed:
-        return FilledButton.tonalIcon(
-          onPressed: incompatible ? null : download,
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: Text(state.phase == ModelPhase.failed ? 'retry'.tr : 'model_download'.tr),
-        );
-      case ModelPhase.queued || ModelPhase.downloading || ModelPhase.waitingRetry:
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextButton(onPressed: () => m.pause(spec), child: Text('model_pause'.tr)),
-            TextButton(onPressed: () => m.cancel(spec), child: Text('model_cancel'.tr)),
-          ],
-        );
-      case ModelPhase.paused:
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FilledButton.tonal(onPressed: () => m.resume(spec), child: Text('model_resume'.tr)),
-            TextButton(onPressed: () => m.cancel(spec), child: Text('model_cancel'.tr)),
-          ],
-        );
-      case ModelPhase.verifying:
-        return const SizedBox.shrink();
-      case ModelPhase.installed:
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextButton(
-              onPressed: () async {
-                if (await Dialogs.confirm(
-                  title: 'model_delete'.tr,
-                  message: 'model_delete_confirm'.tr,
-                  destructive: true,
-                )) {
-                  await m.delete(spec);
-                }
-              },
-              child: Text('model_delete'.tr, style: TextStyle(color: t.danger)),
-            ),
-            if (!active)
-              FilledButton(
-                onPressed: () async {
-                  await m.select(spec);
-                  await Get.find<CapturePipeline>().resumeWaiting();
-                },
-                child: Text('model_use'.tr),
-              ),
-          ],
-        );
+    Future<void> remove(String title, String message) async {
+      if (await Dialogs.confirm(title: title, message: message, destructive: true)) await m.delete(option);
     }
+
+    final cancel = TextButton(
+      onPressed: () => state.doneBytes > 50 * 1024 * 1024
+          ? remove('model_cancel_confirm'.tr, 'model_cancel_confirm_body'.tr)
+          : m.cancel(option),
+      child: Text('model_cancel'.tr),
+    );
+    final buttons = switch (state.phase) {
+      ModelPhase.notInstalled => [
+        FilledButton.tonalIcon(
+          onPressed: tooLarge ? null : download,
+          icon: const Icon(Icons.download_rounded, size: 18),
+          label: Text((state.partial ? 'model_resume' : 'model_download').tr),
+        ),
+      ],
+      ModelPhase.failed => [
+        cancel,
+        FilledButton.tonalIcon(
+          onPressed: () => m.resume(option),
+          icon: const Icon(Icons.refresh_rounded, size: 18),
+          label: Text('retry'.tr),
+        ),
+      ],
+      ModelPhase.queued ||
+      ModelPhase.downloading ||
+      ModelPhase.waitingRetry => [cancel, TextButton(onPressed: () => m.pause(option), child: Text('model_pause'.tr))],
+      ModelPhase.paused => [
+        cancel,
+        FilledButton.tonal(onPressed: () => m.resume(option), child: Text('model_resume'.tr)),
+      ],
+      ModelPhase.verifying => const <Widget>[],
+      ModelPhase.installed => [
+        TextButton(
+          onPressed: () => remove('model_delete'.tr, 'model_delete_confirm'.tr),
+          child: Text('model_delete'.tr, style: TextStyle(color: t.danger)),
+        ),
+        if (!active)
+          FilledButton(
+            onPressed: tooLarge
+                ? null
+                : () async {
+                    await m.select(option);
+                    await Get.find<CapturePipeline>().resumeWaiting();
+                  },
+            child: Text('model_use'.tr),
+          ),
+      ],
+    };
+    return Wrap(alignment: WrapAlignment.end, spacing: Gap.xs, children: buttons);
   }
+}
+
+/// Models of earlier versions that still take up space.
+class _Retired extends StatelessWidget {
+  const _Retired({required this.models});
+  final Map<RetiredModel, int> models;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: Gap.xxl),
+      Text('models_retired'.tr, style: context.text.titleMedium),
+      const SizedBox(height: Gap.xs),
+      Text('models_retired_desc'.tr, style: context.text.bodySmall),
+      for (final MapEntry(key: m, value: bytes) in models.entries)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(m.label),
+          subtitle: Text(Fmt.bytes(bytes)),
+          trailing: IconButton(
+            tooltip: 'delete'.tr,
+            icon: const Icon(Icons.delete_outline_rounded),
+            onPressed: () async {
+              if (await Dialogs.confirm(
+                title: 'model_delete'.tr,
+                message: 'model_retired_delete'.tr,
+                destructive: true,
+              )) {
+                await Get.find<ModelManager>().deleteRetired(m);
+              }
+            },
+          ),
+        ),
+    ],
+  );
 }

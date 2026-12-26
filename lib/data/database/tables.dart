@@ -25,6 +25,10 @@ class Folders extends Table with SyncColumns {
   TextColumn get icon => text().withDefault(const Constant('folder'))();
   IntColumn get kind => integer().withDefault(const Constant(2))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  // v3
+  /// 0 = open, 1 = locked, 2 = locked and hidden. Notes inside follow it.
+  IntColumn get lock => integer().withDefault(const Constant(0))();
 }
 
 @DataClassName('TagRow')
@@ -63,6 +67,18 @@ class Notes extends Table with SyncColumns {
   /// Manual (drag) order; lower first. 0 = never reordered.
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   TextColumn get sourceCaptureId => text().nullable()();
+
+  // v3
+  /// Card edge style and colour chosen for this note; null = app default.
+  TextColumn get cardStyle => text().nullable()();
+  IntColumn get cardColor => integer().nullable()();
+
+  /// 0 = open, 1 = locked, 2 = locked and hidden.
+  IntColumn get lock => integer().withDefault(const Constant(0))();
+
+  /// Encrypted title, body and text of a locked note. While this is set,
+  /// those three columns are empty.
+  TextColumn get cipher => text().nullable()();
 }
 
 /// Local-only edit history (not synced): snapshots taken when a note is
@@ -106,6 +122,20 @@ class Tasks extends Table with SyncColumns {
 
   // v2: Eisenhower urgency override (0 = derive from due date, 1 = urgent, 2 = not urgent).
   IntColumn get urgency => integer().withDefault(const Constant(0))();
+
+  // v3
+  /// 0 = task, 1 = event (takes place at its date; nothing to tick off).
+  IntColumn get kind => integer().withDefault(const Constant(0))();
+
+  /// Floating yyyy-MM-ddTHH:mm of a reminder asked for at its own time,
+  /// apart from the due date ("due Thursday, remind me tomorrow at 8").
+  TextColumn get remindAt => text().nullable()();
+
+  /// The date is the latest day ("by Friday"), not the day itself.
+  BoolColumn get isDeadline => boolean().withDefault(const Constant(false))();
+
+  /// The person's own words for the date, e.g. "بعد ٣ أيام".
+  TextColumn get whenPhrase => text().nullable()();
 }
 
 @DataClassName('CompletionRow')
@@ -136,6 +166,9 @@ class Attachments extends Table with SyncColumns {
   IntColumn get gridW => integer().withDefault(const Constant(2))();
   IntColumn get gridH => integer().withDefault(const Constant(2))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  // v3: the stored file is encrypted (it belongs to a locked note).
+  BoolColumn get isEncrypted => boolean().withDefault(const Constant(false))();
 }
 
 /// The persistent, resumable voice-capture processing queue.
@@ -156,6 +189,9 @@ class Captures extends Table {
 
   // v2: the untouched transcript (the user may edit `transcript`).
   TextColumn get originalTranscript => text().nullable()();
+
+  // v3: why a transcript can't be used, or "doubtful" (see TranscriptGate).
+  TextColumn get quality => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

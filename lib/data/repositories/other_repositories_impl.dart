@@ -447,6 +447,8 @@ class CaptureRepositoryImpl implements CaptureRepository {
     String? language,
     String? resultJson,
     String? error,
+    String? quality,
+    bool clearQuality = false,
     bool clearError = false,
     bool incrementAttempts = false,
   }) async {
@@ -460,6 +462,7 @@ class CaptureRepositoryImpl implements CaptureRepository {
         transcript: transcript == null ? const Value.absent() : Value(transcript),
         language: language == null ? const Value.absent() : Value(language),
         resultJson: resultJson == null ? const Value.absent() : Value(resultJson),
+        quality: clearQuality ? const Value(null) : (quality == null ? const Value.absent() : Value(quality)),
         error: clearError ? const Value(null) : (error == null ? const Value.absent() : Value(error)),
         updatedAt: Value(DateTime.now().toUtc()),
       ),

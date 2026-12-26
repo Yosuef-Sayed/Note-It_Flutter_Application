@@ -116,6 +116,11 @@ class TaskRepositoryImpl implements TaskRepository {
     RecurrenceRule? recurrence,
     LocalDate? plannedFor,
     String? sourceCaptureId,
+    TaskKind kind = TaskKind.task,
+    Urgency urgency = Urgency.auto,
+    DateTime? remindAt,
+    bool isDeadline = false,
+    String? whenPhrase,
   }) async {
     final now = _now().toUtc();
     final id = _uuid.v4();
@@ -140,6 +145,11 @@ class TaskRepositoryImpl implements TaskRepository {
             recurrence: Value(recurrence?.encode()),
             plannedFor: Value(plannedFor?.key),
             sourceCaptureId: Value(sourceCaptureId),
+            kind: Value(kind.index),
+            urgency: Value(urgency.index),
+            remindAt: Value(encodeLocalTime(remindAt)),
+            isDeadline: Value(dueDate != null && isDeadline),
+            whenPhrase: Value(whenPhrase),
           ),
         );
     await _index(id, title, notes);
@@ -177,6 +187,10 @@ class TaskRepositoryImpl implements TaskRepository {
         plannedFor: Value(task.plannedFor?.key),
         trashedAt: Value(task.trashedAt),
         urgency: Value(task.urgency.index),
+        kind: Value(task.kind.index),
+        remindAt: Value(encodeLocalTime(task.remindAt)),
+        isDeadline: Value(task.isDeadline),
+        whenPhrase: Value(task.whenPhrase),
         updatedAt: Value(_now().toUtc()),
       ),
     );

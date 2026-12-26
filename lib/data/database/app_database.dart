@@ -5,7 +5,7 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-const kSchemaVersion = 2;
+const kSchemaVersion = 3;
 
 @DriftDatabase(
   tables: [
@@ -78,6 +78,19 @@ class AppDatabase extends _$AppDatabase {
         await m.createIndex(idxCounterEvents);
         // Link existing voice-created notes to their captures where possible.
         await customStatement("UPDATE captures SET original_transcript = transcript WHERE original_transcript IS NULL");
+      }
+      if (from < 3) {
+        await m.addColumn(notes, notes.cardStyle);
+        await m.addColumn(notes, notes.cardColor);
+        await m.addColumn(notes, notes.lock);
+        await m.addColumn(notes, notes.cipher);
+        await m.addColumn(folders, folders.lock);
+        await m.addColumn(tasks, tasks.kind);
+        await m.addColumn(tasks, tasks.remindAt);
+        await m.addColumn(tasks, tasks.isDeadline);
+        await m.addColumn(tasks, tasks.whenPhrase);
+        await m.addColumn(attachments, attachments.isEncrypted);
+        await m.addColumn(captures, captures.quality);
       }
     },
     beforeOpen: (details) async {

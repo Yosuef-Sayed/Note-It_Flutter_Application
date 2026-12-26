@@ -12,6 +12,21 @@ enum NoteKind { rich, code }
 
 enum Urgency { auto, urgent, notUrgent }
 
+enum TaskKind { task, event }
+
+/// How private a note or folder is.
+enum LockLevel {
+  open,
+
+  /// Listed without its contents; opens after unlocking.
+  locked,
+
+  /// Not listed anywhere outside the private space.
+  hidden;
+
+  static LockLevel fromIndex(int? i) => (i != null && i >= 0 && i < values.length) ? values[i] : open;
+}
+
 enum TaskPriority {
   none,
   low,
@@ -44,6 +59,10 @@ class Note {
     this.sortOrder = 0,
     this.sourceCaptureId,
     this.isPreview = false,
+    this.cardStyle,
+    this.cardColor,
+    this.lock = LockLevel.open,
+    this.isSealed = false,
   });
 
   final String id;
@@ -62,6 +81,17 @@ class Note {
   final int sortOrder;
   final String? sourceCaptureId;
 
+  /// Card edge style id and custom colour; null = app default.
+  final String? cardStyle;
+  final int? cardColor;
+
+  final LockLevel lock;
+
+  /// The contents are encrypted: [title], [body] and [plainText] are empty
+  /// until the note is unlocked.
+  final bool isSealed;
+
+  bool get isLocked => lock != LockLevel.open;
   bool get isCode => kind == NoteKind.code;
 
   /// Rich text as a Quill Delta JSON string. Empty string = empty doc.
@@ -84,7 +114,7 @@ class Note {
   final DateTime? trashedAt;
 
   bool get isTrashed => trashedAt != null;
-  bool get isEmpty => title.trim().isEmpty && plainText.trim().isEmpty;
+  bool get isEmpty => !isSealed && title.trim().isEmpty && plainText.trim().isEmpty;
 
   Note copyWith({
     String? title,
@@ -106,6 +136,12 @@ class Note {
     double? fontSize,
     bool clearFontSize = false,
     int? sortOrder,
+    String? cardStyle,
+    bool clearCardStyle = false,
+    int? cardColor,
+    bool clearCardColor = false,
+    LockLevel? lock,
+    bool? isSealed,
   }) => Note(
     id: id,
     kind: kind ?? this.kind,
@@ -114,6 +150,10 @@ class Note {
     sortOrder: sortOrder ?? this.sortOrder,
     sourceCaptureId: sourceCaptureId,
     isPreview: isPreview,
+    cardStyle: clearCardStyle ? null : (cardStyle ?? this.cardStyle),
+    cardColor: clearCardColor ? null : (cardColor ?? this.cardColor),
+    lock: lock ?? this.lock,
+    isSealed: isSealed ?? this.isSealed,
     title: title ?? this.title,
     body: body ?? this.body,
     plainText: plainText ?? this.plainText,
@@ -153,6 +193,10 @@ class TaskItem {
     this.sourceCaptureId,
     this.trashedAt,
     this.urgency = Urgency.auto,
+    this.kind = TaskKind.task,
+    this.remindAt,
+    this.isDeadline = false,
+    this.whenPhrase,
   });
 
   final String id;
@@ -183,10 +227,22 @@ class TaskItem {
   /// "Plan for day" — puts a task on a daily list without a hard deadline.
   final LocalDate? plannedFor;
   final String? sourceCaptureId;
+  final TaskKind kind;
+
+  /// Local wall-clock time of a reminder that has its own moment, apart from
+  /// the due date. Takes the place of [reminderMinutesBefore].
+  final DateTime? remindAt;
+
+  /// "By Friday" rather than "on Friday".
+  final bool isDeadline;
+
+  /// The words the date was understood from.
+  final String? whenPhrase;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? trashedAt;
 
+  bool get isEvent => kind == TaskKind.event;
   bool get isTrashed => trashedAt != null;
   bool get isRecurring => recurrence != null;
   bool get isSubtask => parentId != null;
@@ -195,7 +251,7 @@ class TaskItem {
   /// nothing chosen, so automatic reminders may apply.
   static const noReminder = -1;
 
-  bool get hasReminder => (reminderMinutesBefore ?? noReminder) >= 0 && dueDate != null;
+  bool get hasReminder => remindAt != null || ((reminderMinutesBefore ?? noReminder) >= 0 && dueDate != null);
 
   /// Local due DateTime (end of day when no time is set).
   DateTime? get dueDateTime {
@@ -236,9 +292,19 @@ class TaskItem {
     DateTime? trashedAt,
     bool restore = false,
     Urgency? urgency,
+    TaskKind? kind,
+    DateTime? remindAt,
+    bool clearRemindAt = false,
+    bool? isDeadline,
+    String? whenPhrase,
+    bool clearWhenPhrase = false,
   }) => TaskItem(
     id: id,
     urgency: urgency ?? this.urgency,
+    kind: kind ?? this.kind,
+    remindAt: clearRemindAt ? null : (remindAt ?? this.remindAt),
+    isDeadline: clearDue ? false : (isDeadline ?? this.isDeadline),
+    whenPhrase: (clearDue || clearWhenPhrase) ? null : (whenPhrase ?? this.whenPhrase),
     title: title ?? this.title,
     notes: notes ?? this.notes,
     priority: priority ?? this.priority,
@@ -283,6 +349,7 @@ class Folder {
     this.icon = 'folder',
     this.kind = FolderKind.both,
     this.sortOrder = 0,
+    this.lock = LockLevel.open,
   });
 
   final String id;
@@ -291,20 +358,29 @@ class Folder {
   final String icon;
   final FolderKind kind;
   final int sortOrder;
+  final LockLevel lock;
   final DateTime createdAt;
   final DateTime updatedAt;
 
-  Folder copyWith({String? name, int? color, String? icon, FolderKind? kind, int? sortOrder, DateTime? updatedAt}) =>
-      Folder(
-        id: id,
-        name: name ?? this.name,
-        color: color ?? this.color,
-        icon: icon ?? this.icon,
-        kind: kind ?? this.kind,
-        sortOrder: sortOrder ?? this.sortOrder,
-        createdAt: createdAt,
-        updatedAt: updatedAt ?? this.updatedAt,
-      );
+  Folder copyWith({
+    String? name,
+    int? color,
+    String? icon,
+    FolderKind? kind,
+    int? sortOrder,
+    LockLevel? lock,
+    DateTime? updatedAt,
+  }) => Folder(
+    id: id,
+    name: name ?? this.name,
+    color: color ?? this.color,
+    icon: icon ?? this.icon,
+    kind: kind ?? this.kind,
+    sortOrder: sortOrder ?? this.sortOrder,
+    lock: lock ?? this.lock,
+    createdAt: createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
 }
 
 @immutable
@@ -342,7 +418,11 @@ class Attachment {
     this.gridW = 2,
     this.gridH = 2,
     this.sortOrder = 0,
+    this.isEncrypted = false,
   });
+
+  /// The stored file is encrypted: it belongs to a locked note.
+  final bool isEncrypted;
 
   /// Placement on the note's attachment canvas (null = auto-placed).
   final int? gridX;
@@ -407,12 +487,17 @@ class VoiceCapture {
     this.error,
     this.attempts = 0,
     this.originalTranscript,
+    this.quality,
   });
 
   final String id;
 
   /// The transcript exactly as whisper produced it (kept for review).
   final String? originalTranscript;
+
+  /// Why the transcript can't be used ([TranscriptProblem] name), 'doubtful'
+  /// when it should be read before it is trusted, null when it is fine.
+  final String? quality;
 
   /// Relative path within the recordings directory.
   final String audioPath;
