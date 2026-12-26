@@ -21,14 +21,29 @@ class NoteItApp extends StatefulWidget {
   State<NoteItApp> createState() => _NoteItAppState();
 }
 
-class _NoteItAppState extends State<NoteItApp> {
+class _NoteItAppState extends State<NoteItApp> with WidgetsBindingObserver {
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => bootstrapDeferred());
     _lifecycle = AppLifecycleListener(onResume: _onResume);
+  }
+
+  /// The device's language changed while the app was open.
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    final s = Get.find<SettingsService>();
+    if (s.localeCode.value == null && Get.locale != s.effectiveLocale) _applyLocale(s.effectiveLocale);
+  }
+
+  Future<void> _applyLocale(Locale locale) async {
+    await Get.updateLocale(locale);
+    refreshShortcuts();
+    // Reminders already handed to the system carry text in the old language.
+    if (Get.isRegistered<NotificationService>()) Get.find<NotificationService>().scheduleRefresh();
   }
 
   void _onResume() {
@@ -43,6 +58,7 @@ class _NoteItAppState extends State<NoteItApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     super.dispose();
   }

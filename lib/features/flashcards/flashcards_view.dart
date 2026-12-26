@@ -207,7 +207,7 @@ class _TodayCard extends StatelessWidget {
               disabledBackgroundColor: Colors.white24,
               disabledForegroundColor: Colors.white70,
             ),
-            onPressed: total == 0 ? null : () => Get.toNamed(Routes.study, arguments: const StudyArgs.review()),
+            onPressed: () => Get.toNamed(Routes.study, arguments: const StudyArgs.review()),
             icon: const Icon(Icons.play_arrow_rounded),
             label: Text('start_review'.tr),
           ),

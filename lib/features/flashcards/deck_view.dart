@@ -16,8 +16,10 @@ import '../../core/widgets/paper.dart';
 import '../../data/repositories/flashcard_repository.dart';
 import '../../domain/entities/entities.dart' show AttachmentOwner;
 import '../../domain/entities/flashcards.dart';
+import '../../domain/repositories/repositories.dart' show AttachmentRepository;
 import '../../routes/app_routes.dart';
 import '../attachments/attachment_strip.dart';
+import '../notifications/notification_service.dart';
 import 'study_view.dart';
 
 class DeckView extends StatefulWidget {
@@ -59,7 +61,10 @@ class _DeckViewState extends State<DeckView> {
                   for (final (id, icon, label, danger) in DeckActions._items(deck))
                     PopupMenuItem(
                       value: id,
-                      child: ListTile(leading: Icon(icon, color: danger ? t.danger : null), title: Text(label)),
+                      child: ListTile(
+                        leading: Icon(icon, color: danger ? t.danger : null),
+                        title: Text(label),
+                      ),
                     ),
                 ],
               ),
@@ -98,7 +103,7 @@ class _DeckViewState extends State<DeckView> {
                             label: Text('review'.tr),
                           ),
                           OutlinedButton.icon(
-                            onPressed: cards.isEmpty ? null : () => _practice(),
+                            onPressed: cards.isEmpty ? () => Toast.show('deck_empty_title'.tr) : () => _practice(),
                             icon: const Icon(Icons.school_outlined),
                             label: Text('practice'.tr),
                           ),
@@ -130,15 +135,15 @@ class _DeckViewState extends State<DeckView> {
                             ),
                           )
                         : SliverDragReorder<Flashcard>(
-                      items: cards,
-                      idOf: (c) => c.id,
-                      spacing: Gap.sm,
-                      itemBuilder: (_, c) => _CardRow(card: c),
-                      onMenu: (c) => CardEditor.show(deckId: c.deckId, card: c),
-                      onMove: _query.isEmpty
-                          ? (c, above, below) => repo.moveCard(c.id, above: above?.id, below: below?.id)
-                          : null,
-                    ),
+                            items: cards,
+                            idOf: (c) => c.id,
+                            spacing: Gap.sm,
+                            itemBuilder: (_, c) => _CardRow(card: c),
+                            onMenu: (c) => CardEditor.show(deckId: c.deckId, card: c),
+                            onMove: _query.isEmpty
+                                ? (c, above, below) => repo.moveCard(c.id, above: above?.id, below: below?.id)
+                                : null,
+                          ),
                   ),
                 ],
               );
@@ -469,8 +474,9 @@ class _CardRow extends StatelessWidget {
 /// Create / edit a card: formatted front & back, images and files.
 abstract final class CardEditor {
   static Future<void> show({required String deckId, Flashcard? card}) {
-    final front = TextEditingController(text: card?.front ?? '');
-    final back = TextEditingController(text: card?.back ?? '');
+    final frontField = RequiredText(TextEditingController(text: card?.front ?? ''));
+    final backField = RequiredText(TextEditingController(text: card?.back ?? ''));
+    final front = frontField.controller, back = backField.controller;
     final repo = sl<FlashcardRepository>();
     final currentId = (card?.id).obs;
 
@@ -486,7 +492,7 @@ abstract final class CardEditor {
       );
     }
 
-    Widget field(BuildContext context, TextEditingController c, String label) => Column(
+    Widget field(BuildContext context, RequiredText f, String label) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -496,27 +502,53 @@ abstract final class CardEditor {
             IconButton(
               tooltip: 'bold'.tr,
               icon: const Icon(Icons.format_bold_rounded, size: 20),
-              onPressed: () => wrap(c, '**'),
+              onPressed: () => wrap(f.controller, '**'),
             ),
             IconButton(
               tooltip: 'italic'.tr,
               icon: const Icon(Icons.format_italic_rounded, size: 20),
-              onPressed: () => wrap(c, '*'),
+              onPressed: () => wrap(f.controller, '*'),
             ),
-            IconButton(tooltip: 'code', icon: const Icon(Icons.code_rounded, size: 20), onPressed: () => wrap(c, '`')),
+            IconButton(
+              tooltip: 'code',
+              icon: const Icon(Icons.code_rounded, size: 20),
+              onPressed: () => wrap(f.controller, '`'),
+            ),
           ],
         ),
         ValueListenableBuilder(
-          valueListenable: c,
-          builder: (_, v, _) =>
-              TextField(controller: c, minLines: 2, maxLines: 8, textDirection: detectDirection(v.text)),
+          valueListenable: f.controller,
+          builder: (_, v, _) => Obx(
+            () => TextField(
+              controller: f.controller,
+              focusNode: f.focus,
+              minLines: 2,
+              maxLines: 8,
+              textDirection: detectDirection(v.text),
+              decoration: InputDecoration(errorText: f.error.value),
+            ),
+          ),
         ),
       ],
     );
 
+    Future<bool> hasFiles() async {
+      final id = currentId.value;
+      return id != null && (await sl<AttachmentRepository>().watchFor(AttachmentOwner.card, id).first).isNotEmpty;
+    }
+
+    // A side may stay blank only when a picture or file stands in for it.
+    Future<bool> valid() async {
+      if (front.text.trim().isEmpty || back.text.trim().isEmpty) {
+        if ((front.text.trim().isNotEmpty || back.text.trim().isNotEmpty) && await hasFiles()) return true;
+        return frontField.check() && backField.check();
+      }
+      return true;
+    }
+
     Future<String?> save() async {
       final f = front.text.trim(), b = back.text.trim();
-      if (f.isEmpty && b.isEmpty) return currentId.value;
+      if (Get.isRegistered<NotificationService>()) Get.find<NotificationService>().scheduleRefresh();
       if (currentId.value == null) {
         final c = await repo.createCard(deckId: deckId, front: f, back: b);
         currentId.value = c.id;
@@ -551,9 +583,9 @@ abstract final class CardEditor {
             children: [
               Text(card == null ? 'new_card'.tr : 'edit_card'.tr, style: context.text.titleLarge),
               const SizedBox(height: Gap.md),
-              field(context, front, 'card_front'.tr),
+              field(context, frontField, 'card_front'.tr),
               const SizedBox(height: Gap.md),
-              field(context, back, 'card_back'.tr),
+              field(context, backField, 'card_back'.tr),
               const SizedBox(height: Gap.md),
               Obx(
                 () => currentId.value == null
@@ -577,6 +609,7 @@ abstract final class CardEditor {
                   if (card == null)
                     TextButton(
                       onPressed: () async {
+                        if (!await valid()) return;
                         await save();
                         currentId.value = null;
                         front.clear();
@@ -588,6 +621,7 @@ abstract final class CardEditor {
                   const Spacer(),
                   FilledButton(
                     onPressed: () async {
+                      if (!await valid()) return;
                       await save();
                       Get.back();
                     },
@@ -600,8 +634,14 @@ abstract final class CardEditor {
         ),
       ),
       onDisposed: () {
-        front.dispose();
-        back.dispose();
+        // Attaching a file creates the card first; if nothing came of it,
+        // don't leave a blank card in the deck.
+        final id = currentId.value;
+        if (card == null && id != null && front.text.trim().isEmpty && back.text.trim().isEmpty) {
+          hasFiles().then((has) => has ? null : repo.deleteCard(id));
+        }
+        frontField.dispose();
+        backField.dispose();
       },
     );
   }

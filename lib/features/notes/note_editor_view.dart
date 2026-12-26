@@ -60,7 +60,9 @@ class _NoteEditorViewState extends State<NoteEditorView> {
               ? const Center(child: CircularProgressIndicator())
               : Column(
                   children: [
-                    Expanded(child: _Page(controller: c, fontSize: look.fontSize)),
+                    Expanded(
+                      child: _Page(controller: c, fontSize: look.fontSize),
+                    ),
                     _EditorToolbar(controller: c),
                   ],
                 ),
@@ -389,8 +391,16 @@ class _EditorToolbar extends StatelessWidget {
                         btn(Icons.format_quote_rounded, 'quote', q.Attribute.blockQuote),
                         btn(Icons.format_textdirection_r_to_l_rounded, 'text_direction', q.Attribute.rtl),
                         const _Divider(),
-                        _ToolBtn(icon: Icons.undo_rounded, tooltip: 'undo'.tr, onTap: quill.hasUndo ? quill.undo : null),
-                        _ToolBtn(icon: Icons.redo_rounded, tooltip: 'redo'.tr, onTap: quill.hasRedo ? quill.redo : null),
+                        _ToolBtn(
+                          icon: Icons.undo_rounded,
+                          tooltip: 'undo'.tr,
+                          onTap: quill.hasUndo ? quill.undo : null,
+                        ),
+                        _ToolBtn(
+                          icon: Icons.redo_rounded,
+                          tooltip: 'redo'.tr,
+                          onTap: quill.hasRedo ? quill.redo : null,
+                        ),
                       ],
                     );
                   },

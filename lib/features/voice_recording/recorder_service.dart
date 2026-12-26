@@ -25,7 +25,8 @@ enum RecordStartResult { started, permissionDenied, busy, failed }
 /// does the same once recording started in the foreground.
 class RecorderService extends GetxService {
   /// Created on first use: constructing it opens a native session.
-  late final _recorder = AudioRecorder();
+  AudioRecorder get _recorder => _opened ??= AudioRecorder();
+  AudioRecorder? _opened;
   final state = RecorderState.idle.obs;
   final elapsed = Duration.zero.obs;
 
@@ -222,7 +223,7 @@ class RecorderService extends GetxService {
   void onClose() {
     _ticker?.cancel();
     _amp?.cancel();
-    _recorder.dispose();
+    _opened?.dispose();
     super.onClose();
   }
 }

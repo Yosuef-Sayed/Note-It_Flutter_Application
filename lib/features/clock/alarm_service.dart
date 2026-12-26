@@ -65,7 +65,9 @@ class AlarmEntry {
     }
 
     if (!repeats) return {nativeId(0): occurrence(0, const {})};
-    return {for (final d in weekdays) nativeId(d): occurrence(d, {d})};
+    return {
+      for (final d in weekdays) nativeId(d): occurrence(d, {d}),
+    };
   }
 
   AlarmEntry copyWith({
@@ -266,9 +268,7 @@ class AlarmService extends GetxService {
   /// Cancels only the coming ring: a one-time alarm is switched off, a
   /// repeating one skips this occurrence and rings again next time.
   Future<void> skipNext(int nativeId) async {
-    final row = await (_db.select(
-      _db.alarms,
-    )..where((a) => a.id.equals(AlarmEntry.rowId(nativeId)))).getSingleOrNull();
+    final row = await (_db.select(_db.alarms)..where((a) => a.id.equals(AlarmEntry.rowId(nativeId)))).getSingleOrNull();
     if (row == null) return;
     final a = AlarmEntry.of(row);
     if (!a.repeats) {

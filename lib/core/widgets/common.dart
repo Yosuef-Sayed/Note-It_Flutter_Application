@@ -370,11 +370,8 @@ class MetaPill extends StatelessWidget {
 class SearchButton extends StatelessWidget {
   const SearchButton({super.key});
   @override
-  Widget build(BuildContext context) => IconCircleButton(
-    icon: Icons.search_rounded,
-    tooltip: 'search'.tr,
-    onTap: () => Get.toNamed(Routes.search),
-  );
+  Widget build(BuildContext context) =>
+      IconCircleButton(icon: Icons.search_rounded, tooltip: 'search'.tr, onTap: () => Get.toNamed(Routes.search));
 }
 
 class IconCircleButton extends StatelessWidget {

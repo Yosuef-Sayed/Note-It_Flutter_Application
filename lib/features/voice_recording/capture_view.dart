@@ -79,7 +79,9 @@ class CaptureView extends StatelessWidget {
           child: Obx(() {
             final state = c.rec.state.value;
             final active = state != RecorderState.idle;
-            return Column(
+            // Fills the screen; scrolls only when large text on a small phone
+            // needs more room than there is.
+            final column = Column(
               children: [
                 Padding(
                   padding: const EdgeInsets.all(Gap.md),
@@ -116,9 +118,10 @@ class CaptureView extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: Gap.lg),
-                // Flexible so the screen fits short devices and the model banner.
                 Expanded(
-                  child: Center(
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 150),
+                    alignment: Alignment.center,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: _InkOrb(
@@ -133,7 +136,8 @@ class CaptureView extends StatelessWidget {
                 const SizedBox(height: Gap.xl),
                 SizedBox(
                   height: 56,
-                  child: _Waveform(levels: c.rec.levels.toList(), color: t.accent),
+                  // Its own observer: levels arrive 12 times a second.
+                  child: Obx(() => _Waveform(levels: c.rec.levels.toList(), color: t.accent)),
                 ),
                 const SizedBox(height: Gap.lg),
                 Padding(
@@ -184,6 +188,7 @@ class CaptureView extends StatelessWidget {
                 const SizedBox(height: Gap.xxl),
               ],
             );
+            return CustomScrollView(slivers: [SliverFillRemaining(hasScrollBody: false, child: column)]);
           }),
         ),
       ),

@@ -190,6 +190,7 @@ class TaskItem {
   bool get isTrashed => trashedAt != null;
   bool get isRecurring => recurrence != null;
   bool get isSubtask => parentId != null;
+
   /// [reminderMinutesBefore] value for "never remind me", as opposed to null:
   /// nothing chosen, so automatic reminders may apply.
   static const noReminder = -1;

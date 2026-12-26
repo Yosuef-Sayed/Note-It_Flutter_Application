@@ -9,6 +9,7 @@ import 'package:quick_actions/quick_actions.dart';
 
 import 'core/di/injector.dart';
 import 'core/widgets/common.dart';
+import 'data/repositories/empty_items.dart';
 import 'features/ai_assistant/ai_engines.dart';
 import 'features/ai_assistant/translation.dart';
 import 'features/clock/alarm_service.dart';
@@ -102,6 +103,7 @@ Future<void> _bootstrapIdle() async {
   models.onInstalled = (_) => pipeline.resumeWaiting();
   await _guard(models.init);
   await _guard(Get.find<RecorderService>().init);
+  await _guard(() => EmptyItems(sl(), sl(), sl(), sl()).sweep());
   await _guard(Get.find<NotificationService>().rescheduleAll);
   await _guard(Get.find<SyncService>().init);
   await _guard(Get.find<EntitlementService>().init);
@@ -150,7 +152,12 @@ void _setupShortcuts() {
         Get.toNamed(Routes.search);
     }
   });
-  actions.setShortcutItems([
+  refreshShortcuts();
+}
+
+/// Launcher shortcut names, in the app's language.
+void refreshShortcuts() {
+  const QuickActions().setShortcutItems([
     ShortcutItem(type: 'capture', localizedTitle: 'nav_capture'.tr, icon: 'ic_shortcut_mic'),
     ShortcutItem(type: 'note', localizedTitle: 'new_note'.tr, icon: 'ic_shortcut_note'),
     ShortcutItem(type: 'search', localizedTitle: 'search'.tr, icon: 'ic_shortcut_search'),

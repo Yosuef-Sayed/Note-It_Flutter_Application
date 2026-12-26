@@ -26,7 +26,10 @@ class NotesController extends GetxController {
   final loaded = false.obs;
   final folderId = RxnString();
   final favoritesOnly = false.obs;
-  final sort = NoteSort.updated.obs;
+  final _settings = Get.find<SettingsService>();
+  late final sort = NoteSort.values
+      .firstWhere((s) => s.name == _settings.notesSort.value, orElse: () => NoteSort.updated)
+      .obs;
 
   /// Multi-tag filter: notes must carry all selected tags.
   final tagIds = <String>{}.obs;
@@ -36,6 +39,7 @@ class NotesController extends GetxController {
   void onInit() {
     super.onInit();
     everAll([folderId, favoritesOnly, sort, tagIds], (_) => _listen());
+    ever(sort, (s) => _settings.setNotesSort(s.name));
     _listen();
   }
 
@@ -137,11 +141,7 @@ class NotesView extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.sm + 2),
                       scrollDirection: Axis.horizontal,
                       children: [
-                        _FilterChip(
-                          label: 'all'.tr,
-                          selected: c.folderId.value == null && !c.favoritesOnly.value,
-                          onTap: c.selectAll,
-                        ),
+                        _FilterChip(label: 'all'.tr, selected: !c.filtered, onTap: c.selectAll),
                         _FilterChip(
                           label: 'favorites'.tr,
                           icon: Icons.star_rounded,
@@ -191,16 +191,27 @@ class NotesView extends StatelessWidget {
                     hasScrollBody: false,
                     child: Padding(
                       padding: EdgeInsets.only(bottom: HomeShell.bottomInset(context)),
-                      child: EmptyState(
-                        illustration: Illustration.notes,
-                        title: 'notes_empty_title'.tr,
-                        body: 'notes_empty_body'.tr,
-                        action: FilledButton.icon(
-                          onPressed: () => Get.toNamed(Routes.note),
-                          icon: const Icon(Icons.edit_rounded),
-                          label: Text('new_note'.tr),
-                        ),
-                      ),
+                      child: c.filtered
+                          ? EmptyState(
+                              illustration: Illustration.notes,
+                              title: 'notes_filtered_title'.tr,
+                              body: 'notes_filtered_body'.tr,
+                              action: OutlinedButton.icon(
+                                onPressed: c.selectAll,
+                                icon: const Icon(Icons.filter_alt_off_outlined),
+                                label: Text('clear_filters'.tr),
+                              ),
+                            )
+                          : EmptyState(
+                              illustration: Illustration.notes,
+                              title: 'notes_empty_title'.tr,
+                              body: 'notes_empty_body'.tr,
+                              action: FilledButton.icon(
+                                onPressed: () => Get.toNamed(Routes.note),
+                                icon: const Icon(Icons.edit_rounded),
+                                label: Text('new_note'.tr),
+                              ),
+                            ),
                     ),
                   )
                 else ...[
@@ -220,7 +231,7 @@ class NotesView extends StatelessWidget {
     ).withFab(
       context,
       Obx(
-        () => c.loaded.value && c.notes.isEmpty
+        () => c.loaded.value && c.notes.isEmpty && !c.filtered
             ? const SizedBox.shrink()
             : Row(
                 mainAxisSize: MainAxisSize.min,

@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
@@ -16,6 +17,7 @@ import '../attachments/attachment_strip.dart';
 import '../notifications/notification_service.dart';
 import '../organization/pickers.dart';
 import '../shared/stores.dart';
+import 'task_actions.dart';
 import 'widgets/task_pickers.dart';
 import 'widgets/task_tile.dart';
 
@@ -231,8 +233,7 @@ class _TaskDetailViewState extends State<TaskDetailView> {
                             ? task.copyWith(clearReminder: true)
                             : task.copyWith(
                                 reminderMinutesBefore: r.$1,
-                                dueDate:
-                                    task.dueDate ?? (task.isRecurring || r.$1! < 0 ? null : LocalDate.today()),
+                                dueDate: task.dueDate ?? (task.isRecurring || r.$1! < 0 ? null : LocalDate.today()),
                               ),
                       );
                     },
@@ -329,7 +330,13 @@ class _TaskDetailViewState extends State<TaskDetailView> {
                   if (!task.isSubtask) ...[
                     const SizedBox(height: Gap.lg),
                     SectionHeader('subtasks'.tr, count: c.subtasks.length),
-                    for (final s in c.subtasks) TaskTile(task: s, dense: true),
+                    DragReorderList<TaskItem>(
+                      items: c.subtasks.toList(),
+                      idOf: (s) => s.id,
+                      itemBuilder: (_, s) => TaskTile(task: s, dense: true),
+                      onMenu: TaskActions.sheet,
+                      onMove: TaskActions.reorder,
+                    ),
                     TextField(
                       controller: c.newSubtask,
                       textInputAction: TextInputAction.done,

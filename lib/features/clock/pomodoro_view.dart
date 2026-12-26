@@ -90,7 +90,7 @@ class _PomodoroViewState extends State<PomodoroView> with TickerProviderStateMix
         for (final t in tasks.take(40)) Option(t.id, t.title, icon: Icons.check_circle_outline_rounded),
       ],
     );
-    if (picked != null) p.setTask(picked.isEmpty ? null : picked);
+    if (picked != null) p.setTask(picked.value.isEmpty ? null : picked.value);
   }
 
   Future<void> _settings() async {
@@ -173,9 +173,7 @@ class _PomodoroViewState extends State<PomodoroView> with TickerProviderStateMix
           children: [
             // Drifting soft blobs.
             Positioned.fill(
-              child: RepaintBoundary(
-                child: CustomPaint(painter: _Backdrop(_loop, pal.a, pal.b, pal.glow)),
-              ),
+              child: RepaintBoundary(child: CustomPaint(painter: _Backdrop(_loop, pal.a, pal.b, pal.glow))),
             ),
             SafeArea(
               child: ListView(
@@ -273,13 +271,27 @@ class _PomodoroViewState extends State<PomodoroView> with TickerProviderStateMix
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: pal.glow,
-                            boxShadow: [BoxShadow(color: pal.glow.withValues(alpha: 0.45), blurRadius: 24, offset: const Offset(0, 8))],
+                            boxShadow: [
+                              BoxShadow(
+                                color: pal.glow.withValues(alpha: 0.45),
+                                blurRadius: 24,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
                           ),
-                          child: Icon(running ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 44, color: Colors.white),
+                          child: Icon(
+                            running ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                            size: 44,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                       const SizedBox(width: Gap.xl),
-                      IconButton.outlined(tooltip: 'pomo_skip'.tr, onPressed: p.skip, icon: const Icon(Icons.skip_next_rounded)),
+                      IconButton.outlined(
+                        tooltip: 'pomo_skip'.tr,
+                        onPressed: p.skip,
+                        icon: const Icon(Icons.skip_next_rounded),
+                      ),
                     ],
                   ),
                   const SizedBox(height: Gap.lg),
@@ -288,7 +300,9 @@ class _PomodoroViewState extends State<PomodoroView> with TickerProviderStateMix
                       avatar: const Icon(Icons.link_rounded, size: 18),
                       label: Obx(() {
                         final id = p.taskId.value;
-                        final task = id == null ? null : Get.find<TaskStore>().tasks.firstWhereOrNull((x) => x.id == id);
+                        final task = id == null
+                            ? null
+                            : Get.find<TaskStore>().tasks.firstWhereOrNull((x) => x.id == id);
                         return Text(task?.title ?? 'pomo_link_task'.tr, overflow: TextOverflow.ellipsis);
                       }),
                       onPressed: _pickTask,
@@ -356,7 +370,12 @@ class _Backdrop extends CustomPainter {
     final rect = Offset.zero & size;
     canvas.drawRect(
       rect,
-      Paint()..shader = LinearGradient(colors: [a, b], begin: Alignment.topLeft, end: Alignment.bottomRight).createShader(rect),
+      Paint()
+        ..shader = LinearGradient(
+          colors: [a, b],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(rect),
     );
     final v = loop.value * 2 * math.pi;
     final blob = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 60);
@@ -501,10 +520,17 @@ class _Inko extends CustomPainter {
         canvas.drawPath(p, _stroke(r * 0.06));
       } else {
         final eh = mood == _Mood.focused ? r * 0.26 : r * 0.32;
-        canvas.drawOval(Rect.fromCenter(center: c, width: r * 0.26, height: eh), Paint()..color = const Color(0xFF1B1530));
+        canvas.drawOval(
+          Rect.fromCenter(center: c, width: r * 0.26, height: eh),
+          Paint()..color = const Color(0xFF1B1530),
+        );
         // Anime sparkle highlights.
         canvas.drawCircle(c.translate(-r * 0.04, -eh * 0.22), r * 0.06, Paint()..color = Colors.white);
-        canvas.drawCircle(c.translate(r * 0.05, eh * 0.18), r * 0.03, Paint()..color = Colors.white.withValues(alpha: 0.9));
+        canvas.drawCircle(
+          c.translate(r * 0.05, eh * 0.18),
+          r * 0.03,
+          Paint()..color = Colors.white.withValues(alpha: 0.9),
+        );
         if (mood == _Mood.focused) {
           // Determined brows.
           canvas.drawLine(
@@ -702,7 +728,10 @@ class _Stats extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(value, style: context.text.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: color)),
+        Text(
+          value,
+          style: context.text.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: color),
+        ),
         Text(label, style: context.text.bodySmall),
       ],
     ),

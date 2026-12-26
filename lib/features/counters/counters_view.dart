@@ -273,7 +273,10 @@ class _CounterFocusViewState extends State<CounterFocusView> with SingleTickerPr
                   for (final (id, icon, label, danger) in CounterActions.items)
                     PopupMenuItem(
                       value: id,
-                      child: ListTile(leading: Icon(icon, color: danger ? t.danger : null), title: Text(label.tr)),
+                      child: ListTile(
+                        leading: Icon(icon, color: danger ? t.danger : null),
+                        title: Text(label.tr),
+                      ),
                     ),
                 ],
               ),

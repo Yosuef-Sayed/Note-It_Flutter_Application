@@ -93,7 +93,8 @@ class TaskRepositoryImpl implements TaskRepository {
       above: above,
       below: below,
       listOrder: 'sort_order ASC, due_date IS NULL, due_date ASC, priority DESC, created_at DESC',
-      listFilter: 'deleted_at IS NULL AND trashed_at IS NULL AND is_done = 0 AND $scope',
+      // Finished subtasks stay in their list; finished tasks leave theirs.
+      listFilter: 'deleted_at IS NULL AND trashed_at IS NULL AND ${parent == null ? 'is_done = 0 AND ' : ''}$scope',
       updates: {_t},
     );
     for (final x in touched) {

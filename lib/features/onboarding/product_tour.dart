@@ -45,7 +45,9 @@ abstract final class ProductTour {
         _Step(TourKeys.hub, 'tour_hub_title'.tr, 'tour_hub_body'.tr),
       ].where((s) => s.key.currentContext != null).toList();
       if (steps.isEmpty) return;
-      _entry = OverlayEntry(builder: (_) => _TourOverlay(steps: steps, onDone: _finish));
+      _entry = OverlayEntry(
+        builder: (_) => _TourOverlay(steps: steps, onDone: _finish),
+      );
       overlay.insert(_entry!);
     });
   }
@@ -148,7 +150,10 @@ class _SpotlightPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final bg = Path()..addRect(Offset.zero & size);
     final cut = Path()..addRRect(RRect.fromRectAndRadius(hole, const Radius.circular(Radii.xl)));
-    canvas.drawPath(Path.combine(PathOperation.difference, bg, cut), Paint()..color = Colors.black.withValues(alpha: 0.62));
+    canvas.drawPath(
+      Path.combine(PathOperation.difference, bg, cut),
+      Paint()..color = Colors.black.withValues(alpha: 0.62),
+    );
     canvas.drawRRect(
       RRect.fromRectAndRadius(hole, const Radius.circular(Radii.xl)),
       Paint()

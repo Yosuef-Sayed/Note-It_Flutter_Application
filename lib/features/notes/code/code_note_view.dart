@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:path/path.dart' as p;
 import 'package:re_editor/re_editor.dart';
 import 'package:re_highlight/styles/atom-one-dark.dart';
 import 'package:re_highlight/styles/atom-one-light.dart';
@@ -197,9 +196,11 @@ class CodeNoteController extends GetxController {
 
   @override
   void onClose() {
-    // A code note opened and left empty is not kept.
+    // A code note opened and left empty is not kept; one that used to have
+    // code goes to Trash, where its history can still be recovered.
     if (title.text.trim().isEmpty && code.text.trim().isEmpty) {
-      _repo.deleteForever(initial.id);
+      final id = initial.id;
+      _repo.revisions(id).then((r) => r.isEmpty ? _repo.deleteForever(id) : _repo.trash(id));
     } else {
       save();
     }
@@ -315,7 +316,7 @@ class CodeNoteView extends StatelessWidget {
                         selected: c.language.value,
                         options: [for (final l in codeLanguages) Option(l.id, l.label, subtitle: '.${l.extension}')],
                       );
-                      if (v != null) c.setLanguage(v);
+                      if (v != null) c.setLanguage(v.value);
                     },
                   ),
                   const Spacer(),

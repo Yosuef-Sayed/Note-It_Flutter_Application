@@ -43,6 +43,44 @@ class SliverDragReorder<T extends Object> extends StatefulWidget {
   State<SliverDragReorder<T>> createState() => _SliverDragReorderState<T>();
 }
 
+/// [SliverDragReorder] for a short list inside an ordinary column or card.
+class DragReorderList<T extends Object> extends StatelessWidget {
+  const DragReorderList({
+    super.key,
+    required this.items,
+    required this.idOf,
+    required this.itemBuilder,
+    this.onMove,
+    this.onMenu,
+    this.spacing = 0,
+  });
+
+  final List<T> items;
+  final String Function(T) idOf;
+  final Widget Function(BuildContext, T) itemBuilder;
+  final void Function(T item, T? above, T? below)? onMove;
+  final void Function(T item)? onMenu;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) => CustomScrollView(
+    shrinkWrap: true,
+    primary: false,
+    clipBehavior: Clip.none,
+    physics: const NeverScrollableScrollPhysics(),
+    slivers: [
+      SliverDragReorder<T>(
+        items: items,
+        idOf: idOf,
+        itemBuilder: itemBuilder,
+        onMove: onMove,
+        onMenu: onMenu,
+        spacing: spacing,
+      ),
+    ],
+  );
+}
+
 class _SliverDragReorderState<T extends Object> extends State<SliverDragReorder<T>> {
   late List<T> _items = widget.items;
   String? _dragging;
@@ -191,6 +229,17 @@ class _CellState<T extends Object> extends State<_Cell<T>> with AutomaticKeepAli
   Size _size = Size.zero;
   EdgeDraggingAutoScroller? _scroller;
 
+  /// The list that actually scrolls: a [DragReorderList] sits still inside it.
+  ScrollableState _page() {
+    var s = Scrollable.of(context);
+    while (s.widget.physics is NeverScrollableScrollPhysics) {
+      final outer = Scrollable.maybeOf(s.context);
+      if (outer == null) break;
+      s = outer;
+    }
+    return s;
+  }
+
   // A dragged item must survive scrolling out of view, or its drag is lost.
   @override
   bool get wantKeepAlive => _active;
@@ -234,7 +283,7 @@ class _CellState<T extends Object> extends State<_Cell<T>> with AutomaticKeepAli
           _travel = 0;
           _active = true;
           updateKeepAlive();
-          _scroller = EdgeDraggingAutoScroller(Scrollable.of(this.context), velocityScalar: 24);
+          _scroller = EdgeDraggingAutoScroller(_page(), velocityScalar: 24);
           Haptics.medium();
           o._start(widget.id);
         },

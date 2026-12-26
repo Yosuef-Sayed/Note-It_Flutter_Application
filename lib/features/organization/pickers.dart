@@ -19,7 +19,9 @@ abstract final class FolderPicker {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.sm),
-            child: Row(children: [Builder(builder: (context) => Text('move_to_folder'.tr, style: context.text.titleLarge))]),
+            child: Row(
+              children: [Builder(builder: (context) => Text('move_to_folder'.tr, style: context.text.titleLarge))],
+            ),
           ),
           ListTile(
             leading: const Icon(Icons.inbox_outlined),
@@ -92,7 +94,9 @@ abstract final class FolderEditor {
               await org.repo.saveFolder(f);
               Get.back(result: f);
             } else {
-              Get.back(result: await org.repo.createFolder(name, color.value, icon: icon.value, kind: kind));
+              Get.back(
+                result: await org.repo.createFolder(name, color.value, icon: icon.value, kind: kind),
+              );
             }
           }
 
@@ -231,11 +235,7 @@ abstract final class TagPicker {
                       counterText: '',
                       errorText: field.error.value,
                       prefixIcon: const Icon(Icons.tag_rounded),
-                      suffixIcon: IconButton(
-                        tooltip: 'add'.tr,
-                        icon: const Icon(Icons.add_rounded),
-                        onPressed: add,
-                      ),
+                      suffixIcon: IconButton(tooltip: 'add'.tr, icon: const Icon(Icons.add_rounded), onPressed: add),
                     ),
                   ),
                 ),
@@ -263,10 +263,7 @@ abstract final class TagPicker {
                 const SizedBox(height: Gap.xl),
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton(
-                    onPressed: done,
-                    child: Text('done'.tr),
-                  ),
+                  child: FilledButton(onPressed: done, child: Text('done'.tr)),
                 ),
               ],
             ),

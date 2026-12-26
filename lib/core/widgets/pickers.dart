@@ -15,80 +15,85 @@ class Option<T> {
 }
 
 /// Consistent, roomy replacement for dropdown menus: a titled sheet with a
-/// clear selected state. Returns null when dismissed.
+/// clear selected state. Returns the option itself, so choosing one whose
+/// value is null ("System", "None") differs from dismissing the sheet.
 abstract final class OptionSheet {
-  static Future<T?> pick<T>({required String title, required List<Option<T>> options, T? selected, String? help}) =>
-      Dialogs.sheet<T>(
-        Builder(
-          builder: (context) {
-            final t = context.tokens;
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.xl),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Gap.sm),
-                    child: Text(title, style: context.text.titleLarge),
-                  ),
-                  if (help != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(Gap.sm, Gap.xs, Gap.sm, 0),
-                      child: Text(help, style: context.text.bodySmall),
-                    ),
-                  const SizedBox(height: Gap.md),
-                  for (final o in options)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: Gap.xs),
-                      child: Material(
-                        color: o.value == selected ? t.accentSoft : Colors.transparent,
-                        borderRadius: BorderRadius.circular(Radii.md),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(Radii.md),
-                          onTap: () {
-                            Haptics.light();
-                            Get.back(result: o.value);
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: Gap.md),
-                            child: Row(
-                              children: [
-                                if (o.icon != null) ...[
-                                  Icon(o.icon, color: o.value == selected ? t.accent : t.inkSoft),
-                                  const SizedBox(width: Gap.md),
-                                ],
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        o.label,
-                                        style: context.text.bodyLarge?.copyWith(
-                                          fontWeight: o.value == selected ? FontWeight.w600 : null,
-                                        ),
-                                      ),
-                                      if (o.subtitle != null) Text(o.subtitle!, style: context.text.bodySmall),
-                                    ],
+  static Future<Option<T>?> pick<T>({
+    required String title,
+    required List<Option<T>> options,
+    T? selected,
+    String? help,
+  }) => Dialogs.sheet<Option<T>>(
+    Builder(
+      builder: (context) {
+        final t = context.tokens;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.xl),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Gap.sm),
+                child: Text(title, style: context.text.titleLarge),
+              ),
+              if (help != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Gap.sm, Gap.xs, Gap.sm, 0),
+                  child: Text(help, style: context.text.bodySmall),
+                ),
+              const SizedBox(height: Gap.md),
+              for (final o in options)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Gap.xs),
+                  child: Material(
+                    color: o.value == selected ? t.accentSoft : Colors.transparent,
+                    borderRadius: BorderRadius.circular(Radii.md),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(Radii.md),
+                      onTap: () {
+                        Haptics.light();
+                        Get.back(result: o);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: Gap.md),
+                        child: Row(
+                          children: [
+                            if (o.icon != null) ...[
+                              Icon(o.icon, color: o.value == selected ? t.accent : t.inkSoft),
+                              const SizedBox(width: Gap.md),
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    o.label,
+                                    style: context.text.bodyLarge?.copyWith(
+                                      fontWeight: o.value == selected ? FontWeight.w600 : null,
+                                    ),
                                   ),
-                                ),
-                                AnimatedOpacity(
-                                  duration: Motion.fast,
-                                  opacity: o.value == selected ? 1 : 0,
-                                  child: Icon(Icons.check_circle_rounded, color: t.accent),
-                                ),
-                              ],
+                                  if (o.subtitle != null) Text(o.subtitle!, style: context.text.bodySmall),
+                                ],
+                              ),
                             ),
-                          ),
+                            AnimatedOpacity(
+                              duration: Motion.fast,
+                              opacity: o.value == selected ? 1 : 0,
+                              child: Icon(Icons.check_circle_rounded, color: t.accent),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                ],
-              ),
-            );
-          },
-        ),
-      );
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
 }
 
 /// Settings row whose title always wraps (never clipped by a trailing
@@ -119,8 +124,8 @@ class ChoiceTile<T> extends StatelessWidget {
       subtitle: Text(current?.label ?? '—', style: context.text.bodySmall?.copyWith(color: context.tokens.accent)),
       trailing: const Icon(Icons.unfold_more_rounded),
       onTap: () async {
-        final v = await OptionSheet.pick<T>(title: title, options: options, selected: value, help: help);
-        if (v != null) onChanged(v);
+        final o = await OptionSheet.pick<T>(title: title, options: options, selected: value, help: help);
+        if (o != null) onChanged(o.value);
       },
     );
   }

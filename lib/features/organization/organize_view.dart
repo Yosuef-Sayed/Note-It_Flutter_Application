@@ -166,11 +166,7 @@ class _OrganizeViewState extends State<OrganizeView> {
             danger: true,
             onTap: () async {
               Get.back();
-              if (await Dialogs.confirm(
-                title: 'delete'.tr,
-                message: 'delete_folder_confirm'.tr,
-                destructive: true,
-              )) {
+              if (await Dialogs.confirm(title: 'delete'.tr, message: 'delete_folder_confirm'.tr, destructive: true)) {
                 await org.repo.deleteFolder(f.id);
               }
             },
@@ -370,12 +366,7 @@ class _TagRow extends StatelessWidget {
           const SizedBox(height: Gap.sm),
           ClipRRect(
             borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: total / max,
-              minHeight: 5,
-              color: color,
-              backgroundColor: t.sunken,
-            ),
+            child: LinearProgressIndicator(value: total / max, minHeight: 5, color: color, backgroundColor: t.sunken),
           ),
         ],
       ),

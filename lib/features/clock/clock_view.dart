@@ -1014,7 +1014,10 @@ class _StopwatchTab extends StatelessWidget {
       return Column(
         children: [
           const SizedBox(height: Gap.xxl),
-          _Live(active: running, builder: (context) => _StopwatchFace(elapsed: s.elapsed, running: running)),
+          _Live(
+            active: running,
+            builder: (context) => _StopwatchFace(elapsed: s.elapsed, running: running),
+          ),
           const SizedBox(height: Gap.xl),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1063,7 +1066,9 @@ class _StopwatchTab extends StatelessWidget {
                       const SizedBox(width: Gap.lg),
                       Text(
                         ClockMath.stopwatch(laps[i]),
-                        style: context.text.bodySmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()]),
+                        style: context.text.bodySmall?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures(), FontFeature.liningFigures()],
+                        ),
                       ),
                     ],
                   ),

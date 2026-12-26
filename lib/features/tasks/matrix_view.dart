@@ -59,9 +59,7 @@ class MatrixView extends StatelessWidget {
       body: DotGrid(
         child: Obx(() {
           final today = store.today.value;
-          final open = store.tasks
-              .where((x) => !x.isDone && !x.isTrashed && !x.isSubtask && !x.isRecurring)
-              .toList();
+          final open = store.tasks.where((x) => !x.isDone && !x.isTrashed && !x.isSubtask && !x.isRecurring).toList();
           final byQ = {for (final q in Quadrant.values) q: <TaskItem>[]};
           for (final x in open) {
             byQ[Eisenhower.of(x, today)]!.add(x);
@@ -77,13 +75,8 @@ class MatrixView extends StatelessWidget {
           }
           return LayoutBuilder(
             builder: (context, box) {
-              Widget cell(Quadrant q) => _QuadrantCard(
-                quadrant: q,
-                tasks: byQ[q]!,
-                icon: _meta[q]!.$1,
-                color: _meta[q]!.$2,
-                today: today,
-              );
+              Widget cell(Quadrant q) =>
+                  _QuadrantCard(quadrant: q, tasks: byQ[q]!, icon: _meta[q]!.$1, color: _meta[q]!.$2, today: today);
               return Padding(
                 padding: EdgeInsets.fromLTRB(Gap.md, Gap.sm, Gap.md, Gap.md + MediaQuery.paddingOf(context).bottom),
                 child: Column(
@@ -127,7 +120,11 @@ class MatrixView extends StatelessWidget {
 
   Widget _axis(BuildContext context, String label, NoteItTokens t) => Padding(
     padding: const EdgeInsets.only(bottom: Gap.xs),
-    child: Text(label, textAlign: TextAlign.center, style: context.text.labelSmall?.copyWith(color: t.inkSoft)),
+    child: Text(
+      label,
+      textAlign: TextAlign.center,
+      style: context.text.labelSmall?.copyWith(color: t.inkSoft),
+    ),
   );
 
   Widget _sideAxis(BuildContext context, String label, NoteItTokens t) => SizedBox(
@@ -176,7 +173,10 @@ class _QuadrantCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: cand.isNotEmpty ? color.withValues(alpha: 0.18) : t.raised,
           borderRadius: BorderRadius.circular(Radii.lg),
-          border: Border.all(color: cand.isNotEmpty ? color : color.withValues(alpha: 0.35), width: cand.isNotEmpty ? 2 : 1),
+          border: Border.all(
+            color: cand.isNotEmpty ? color : color.withValues(alpha: 0.35),
+            width: cand.isNotEmpty ? 2 : 1,
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -280,10 +280,16 @@ class _MatrixTask extends StatelessWidget {
       hapticFeedbackOnStart: true,
       feedback: Material(
         color: Colors.transparent,
-        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 180), child: Opacity(opacity: 0.9, child: chip)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 180),
+          child: Opacity(opacity: 0.9, child: chip),
+        ),
       ),
       childWhenDragging: Opacity(opacity: 0.3, child: chip),
-      child: GestureDetector(onTap: () => Get.toNamed(Routes.task, arguments: task.id), child: chip),
+      child: GestureDetector(
+        onTap: () => Get.toNamed(Routes.task, arguments: task.id),
+        child: chip,
+      ),
     );
   }
 }

@@ -176,9 +176,8 @@ class TimerService extends GetxService with _Persisted {
     TimerState.idle => total.value,
   };
 
-  double get progress => total.value.inMilliseconds == 0
-      ? 0
-      : (1 - remaining.inMilliseconds / total.value.inMilliseconds).clamp(0.0, 1.0);
+  double get progress =>
+      total.value.inMilliseconds == 0 ? 0 : (1 - remaining.inMilliseconds / total.value.inMilliseconds).clamp(0.0, 1.0);
 
   /// Restores state from the startup key-value snapshot.
   Future<TimerService> restore(Map<String, String> kv) async {
@@ -367,8 +366,9 @@ class PomodoroService extends GetxService with _Persisted {
 
   Duration get planned => durationOf(phase.value);
   bool get started => running.value || _remainingAtStart != Duration.zero;
-  Duration get remaining =>
-      running.value ? _remainingAtStart - _sw.elapsed : (_remainingAtStart == Duration.zero ? planned : _remainingAtStart);
+  Duration get remaining => running.value
+      ? _remainingAtStart - _sw.elapsed
+      : (_remainingAtStart == Duration.zero ? planned : _remainingAtStart);
   double get progress => (1 - remaining.inMilliseconds / planned.inMilliseconds).clamp(0.0, 1.0);
 
   /// Restores state from the startup key-value snapshot.
@@ -570,7 +570,10 @@ class PomodoroService extends GetxService with _Persisted {
             mins[i] += r.actualSeconds ~/ 60;
             if (r.completed) count[i]++;
           }
-          return [for (var i = 0; i < days; i++) PomodoroDay(DateTime(from.year, from.month, from.day + i), mins[i], count[i])];
+          return [
+            for (var i = 0; i < days; i++)
+              PomodoroDay(DateTime(from.year, from.month, from.day + i), mins[i], count[i]),
+          ];
         });
   }
 

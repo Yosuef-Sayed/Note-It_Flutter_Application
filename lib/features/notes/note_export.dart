@@ -147,7 +147,10 @@ abstract final class NoteExporter {
   /// ones kept below the text.
   static List<ExportFile> _below(List<DocLine> lines, List<ExportFile> files) {
     final placed = {for (final l in lines) ?l.attachmentId};
-    return [for (final f in files) if (!placed.contains(f.attachment.id)) f];
+    return [
+      for (final f in files)
+        if (!placed.contains(f.attachment.id)) f,
+    ];
   }
 
   static ExportFile? _file(DocLine l, List<ExportFile> files) =>
@@ -333,11 +336,7 @@ abstract final class NoteExporter {
       final id = media.length;
       // English Metric Units: 9525 per pixel, capped to the text width.
       const maxWidth = 6120000, maxHeight = 7200000;
-      final fit = [
-        1.0,
-        maxWidth / (image.width * 9525),
-        maxHeight / (image.height * 9525),
-      ].reduce(math.min);
+      final fit = [1.0, maxWidth / (image.width * 9525), maxHeight / (image.height * 9525)].reduce(math.min);
       final cx = (image.width * 9525 * fit).round(), cy = (image.height * 9525 * fit).round();
       final name = _xml(f.name);
       body.write(
@@ -455,7 +454,12 @@ abstract final class NoteExporter {
   /// Writes the export to the app's exports folder and returns the file. A
   /// note with attachments becomes a zip: the document, the original files
   /// under `attachments/`, and what Note It! needs to import it back.
-  static Future<File> write(Note note, NoteExportFormat f, FileStorage storage, {List<ExportFile> files = const []}) async {
+  static Future<File> write(
+    Note note,
+    NoteExportFormat f,
+    FileStorage storage, {
+    List<ExportFile> files = const [],
+  }) async {
     final dir = await storage.exportsDir();
     final stem = fileStem(note);
     final bytes = await encode(note, f, files);

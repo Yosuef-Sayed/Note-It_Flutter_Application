@@ -64,7 +64,9 @@ class _AttachmentBoardState extends State<AttachmentBoard> {
   ], AttachmentBoard.cols);
 
   Future<void> _commit(Map<String, GridRect> layout) async {
-    await repo.setLayouts({for (final e in layout.entries) e.key: (x: e.value.x, y: e.value.y, w: e.value.w, h: e.value.h)});
+    await repo.setLayouts({
+      for (final e in layout.entries) e.key: (x: e.value.x, y: e.value.y, w: e.value.w, h: e.value.h),
+    });
   }
 
   @override
@@ -188,7 +190,14 @@ class _AttachmentBoardState extends State<AttachmentBoard> {
                             final h = (s.h + (delta.dy / (rowH + gap)).round()).clamp(1, GridLayout.maxH);
                             if (w != r.w || h != r.h) {
                               Haptics.tick();
-                              setState(() => _preview = GridLayout.move(saved, e.key, GridRect(s.x, s.y, w, h), AttachmentBoard.cols));
+                              setState(
+                                () => _preview = GridLayout.move(
+                                  saved,
+                                  e.key,
+                                  GridRect(s.x, s.y, w, h),
+                                  AttachmentBoard.cols,
+                                ),
+                              );
                             }
                           },
                           onResizeEnd: () async {
@@ -275,7 +284,10 @@ class _BoardTileState extends State<_BoardTile> {
               decoration: BoxDecoration(
                 color: t.sunken,
                 borderRadius: BorderRadius.circular(Radii.md),
-                border: Border.all(color: widget.lifted || _resizing ? t.accent : t.line, width: widget.lifted ? 1.5 : 1),
+                border: Border.all(
+                  color: widget.lifted || _resizing ? t.accent : t.line,
+                  width: widget.lifted ? 1.5 : 1,
+                ),
                 boxShadow: widget.lifted ? t.softShadow : null,
               ),
               clipBehavior: Clip.antiAlias,
@@ -348,9 +360,10 @@ class _TileFace extends StatelessWidget {
     final lang = languageForExtension(p.extension(a.fileName));
     if (lang != null && lang.id != 'plaintext' && a.sizeBytes < 512 * 1024) {
       return FutureBuilder<String>(
-        future: repo.absolutePath(a).then((path) => File(path).openRead(0, 1200).fold<List<int>>([], (x, y) => x..addAll(y))).then(
-          (b) => String.fromCharCodes(b.where((c) => c == 10 || (c >= 32 && c < 127))),
-        ),
+        future: repo
+            .absolutePath(a)
+            .then((path) => File(path).openRead(0, 1200).fold<List<int>>([], (x, y) => x..addAll(y)))
+            .then((b) => String.fromCharCodes(b.where((c) => c == 10 || (c >= 32 && c < 127)))),
         builder: (context, s) => Stack(
           children: [
             Padding(

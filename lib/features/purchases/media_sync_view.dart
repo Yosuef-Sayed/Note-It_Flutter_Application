@@ -133,10 +133,11 @@ class MediaSyncView extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text('media_sync'.tr)),
       body: Obx(() {
+        final email = sync.userEmail.value;
         Widget body;
         if (!e.productConfigured) {
           body = Text('media_sync_not_configured'.tr, textAlign: TextAlign.center);
-        } else if (sync.userEmail.value == null) {
+        } else if (email == null) {
           body = Text('media_sync_needs_account'.tr, textAlign: TextAlign.center);
         } else if (e.owned.value) {
           body = MarginCard(

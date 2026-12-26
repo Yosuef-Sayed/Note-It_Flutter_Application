@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import '../onboarding/product_tour.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -12,6 +14,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
@@ -22,6 +25,7 @@ import '../../routes/app_routes.dart';
 import '../notes/widgets/note_card.dart';
 import '../shared/stores.dart';
 import '../shell/home_shell.dart';
+import '../tasks/task_actions.dart';
 import '../tasks/widgets/task_tile.dart';
 
 class TodayController extends GetxController {
@@ -121,12 +125,10 @@ class TodayView extends StatelessWidget {
                 const SliverToBoxAdapter(child: SizedBox(height: 300, child: SkeletonList(count: 3)))
               else ...[
                 if (b.overdue.isNotEmpty)
-                  ..._section(context, 'overdue'.tr, b.overdue.length, [
-                    for (final x in b.overdue) TaskTile(task: x),
-                  ], color: t.danger),
+                  ..._section(context, 'overdue'.tr, b.overdue.length, [_taskList(b.overdue)], color: t.danger),
                 if (b.today.isNotEmpty || b.doneToday.isNotEmpty)
                   ..._section(context, 'today_focus'.tr, b.today.length, [
-                    for (final x in b.today) TaskTile(task: x),
+                    _taskList(b.today),
                     for (final x in b.doneToday) TaskTile(task: x, swipe: false),
                   ]),
                 if (b.routinesToday.isNotEmpty) ...[
@@ -152,7 +154,7 @@ class TodayView extends StatelessWidget {
                     context,
                     'upcoming'.tr,
                     b.upcoming.length,
-                    [for (final x in b.upcoming.take(4)) TaskTile(task: x)],
+                    [_taskList(b.upcoming.take(4).toList())],
                     trailing: TextButton(onPressed: () => Get.find<ShellController>().go(2), child: Text('see_all'.tr)),
                   ),
                 if (c.recentNotes.isNotEmpty) ...[
@@ -200,6 +202,14 @@ class TodayView extends StatelessWidget {
       ),
     );
   }
+
+  Widget _taskList(List<TaskItem> items) => DragReorderList<TaskItem>(
+    items: items,
+    idOf: (x) => x.id,
+    itemBuilder: (_, x) => TaskTile(task: x),
+    onMenu: TaskActions.sheet,
+    onMove: TaskActions.reorder,
+  );
 
   Widget _sectionHeader(BuildContext context, String title, int? count, {Widget? trailing, Color? color}) =>
       SliverPadding(

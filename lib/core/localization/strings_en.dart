@@ -65,14 +65,6 @@ const Map<String, String> enStrings = {
   'nav_capture': 'Capture',
 
   // Onboarding
-  'onb_1_title': 'Your thoughts,\nkept close.',
-  'onb_1_body': 'Notes, tasks and reminders live on your phone. No account needed, no internet required.',
-  'onb_2_title': 'Speak once.\nWe sort it out.',
-  'onb_2_body': 'Record a messy thought. On-device AI turns it into separate tasks and notes, with dates.',
-  'onb_3_title': 'Private by design.',
-  'onb_3_body': 'Nothing leaves your device unless you turn on sync. Your recordings never do.',
-  'onb_language': 'Language',
-  'onb_get_started': 'Get started',
 
   // Today / dashboard
   'today_focus': "Today's focus",
@@ -416,7 +408,8 @@ const Map<String, String> enStrings = {
   'backup_title': 'Backup & restore',
   'backup_subtitle': 'Your data is yours. Keep a copy anywhere.',
   'backup_create': 'Create full backup',
-  'backup_create_desc': 'Everything in one .noteit file: notes, tasks, flashcards, counters, recordings and attachments',
+  'backup_create_desc':
+      'Everything in one .noteit file: notes, tasks, flashcards, counters, recordings and attachments',
   'backup_restore_action': 'Restore from backup',
   'backup_restore_desc': 'Merges a .noteit backup into this device',
   'backup_restore_confirm': 'Restore this backup? Items from the backup will be added or updated; nothing is deleted.',
@@ -854,7 +847,8 @@ const Map<String, String> enStrings = {
   'access_fullscreen': 'Full-screen alarm',
   'access_fullscreen_why': 'Opens the alarm over the lock screen instead of a small banner.',
   'access_battery': 'Unrestricted battery',
-  'access_battery_why': 'Some phones stop alarms to save power. In the page that opens, choose Battery, then Unrestricted.',
+  'access_battery_why':
+      'Some phones stop alarms to save power. In the page that opens, choose Battery, then Unrestricted.',
   'access_optional': 'Recommended',
   'not_now': 'Not now',
   'alarm_saved_off': 'Alarm saved but switched off until permissions are allowed',
@@ -899,4 +893,9 @@ const Map<String, String> enStrings = {
   'reminder_auto': 'Automatic',
   'backup_newer': 'This backup was made by a newer version of Note It!. Update the app, then try again.',
   'import_nothing': 'Nothing to import: these files aren\'t notes',
+  'notes_filtered_title': 'Nothing here yet',
+  'notes_filtered_body': 'No notes match these filters.',
+  'onb_have_account': 'Already have an account?',
+  'onb_lang_device': 'Same as my phone',
+  'onb_account_or': 'or',
 };

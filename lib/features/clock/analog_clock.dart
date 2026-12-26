@@ -97,14 +97,28 @@ class _ClockPainter extends CustomPainter {
     final time = now.value.add(offset);
 
     // Face with a soft drop shadow and an inner rim.
-    canvas.drawCircle(c.translate(0, r * 0.04), r * 0.97, Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
+    canvas.drawCircle(
+      c.translate(0, r * 0.04),
+      r * 0.97,
+      Paint()
+        ..color = shadow
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+    );
     canvas.drawCircle(c, r * 0.97, Paint()..color = face);
-    canvas.drawCircle(c, r * 0.97, Paint()..style = PaintingStyle.stroke..strokeWidth = r * 0.02..color = rim);
+    canvas.drawCircle(
+      c,
+      r * 0.97,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.02
+        ..color = rim,
+    );
     canvas.drawCircle(
       c,
       r * 0.86,
       Paint()
-        ..shader = RadialGradient(colors: [accent.withValues(alpha: 0.0), accent.withValues(alpha: 0.07)]).createShader(Rect.fromCircle(center: c, radius: r * 0.86)),
+        ..shader = RadialGradient(colors: [accent.withValues(alpha: 0.0), accent.withValues(alpha: 0.07)])
+            .createShader(Rect.fromCircle(center: c, radius: r * 0.86)),
     );
 
     // Minute ticks, heavier every 5.
@@ -113,14 +127,24 @@ class _ClockPainter extends CustomPainter {
       final major = i % 5 == 0;
       final p1 = c + Offset(math.sin(a), -math.cos(a)) * r * (major ? 0.78 : 0.82);
       final p2 = c + Offset(math.sin(a), -math.cos(a)) * r * 0.88;
-      canvas.drawLine(p1, p2, Paint()..color = major ? ink : faint..strokeWidth = major ? r * 0.022 : r * 0.009..strokeCap = StrokeCap.round);
+      canvas.drawLine(
+        p1,
+        p2,
+        Paint()
+          ..color = major ? ink : faint
+          ..strokeWidth = major ? r * 0.022 : r * 0.009
+          ..strokeCap = StrokeCap.round,
+      );
     }
 
     if (numbers) {
       for (var h = 1; h <= 12; h++) {
         final a = h * math.pi / 6;
         final tp = TextPainter(
-          text: TextSpan(text: '$h', style: textStyle.copyWith(fontSize: r * 0.12)),
+          text: TextSpan(
+            text: '$h',
+            style: textStyle.copyWith(fontSize: r * 0.12),
+          ),
           textDirection: TextDirection.ltr,
         )..layout();
         final pos = c + Offset(math.sin(a), -math.cos(a)) * r * 0.64;

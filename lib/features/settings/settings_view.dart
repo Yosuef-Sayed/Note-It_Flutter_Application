@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../bootstrap.dart' show refreshShortcuts;
 import '../../core/localization/app_translations.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/theme/app_colors.dart';
@@ -88,7 +89,9 @@ class SettingsView extends StatelessWidget {
                                       width: 3,
                                     ),
                                   ),
-                                  child: s.accent.value == a ? const Icon(Icons.check_rounded, color: Colors.white) : null,
+                                  child: s.accent.value == a
+                                      ? const Icon(Icons.check_rounded, color: Colors.white)
+                                      : null,
                                 ),
                               ),
                             ),
@@ -158,7 +161,11 @@ class SettingsView extends StatelessWidget {
                   icon: Icons.language_rounded,
                   title: 'language'.tr,
                   value: s.localeCode.value,
-                  onChanged: s.setLocale,
+                  onChanged: (v) async {
+                    await s.setLocale(v);
+                    refreshShortcuts();
+                    ns.scheduleRefresh();
+                  },
                   options: [
                     Option(null, 'language_system'.tr),
                     const Option('en', 'English'),
@@ -287,11 +294,7 @@ class SettingsView extends StatelessWidget {
                   title: 'capture_language'.tr,
                   value: s.captureLanguage.value,
                   onChanged: s.setCaptureLanguage,
-                  options: [
-                    Option('auto', 'lang_auto'.tr),
-                    Option('ar', 'lang_ar'.tr),
-                    Option('en', 'lang_en'.tr),
-                  ],
+                  options: [Option('auto', 'lang_auto'.tr), Option('ar', 'lang_ar'.tr), Option('en', 'lang_en'.tr)],
                 ),
                 SwitchListTile(
                   secondary: const Icon(Icons.auto_awesome_rounded),
@@ -512,7 +515,10 @@ class _Group extends StatelessWidget {
         // paint their own ink splashes and selection backgrounds.
         Material(
           color: t.raised,
-          shape: RoundedRectangleBorder(borderRadius: Radii.card, side: BorderSide(color: t.line)),
+          shape: RoundedRectangleBorder(
+            borderRadius: Radii.card,
+            side: BorderSide(color: t.line),
+          ),
           clipBehavior: Clip.antiAlias,
           child: Column(children: children),
         ),

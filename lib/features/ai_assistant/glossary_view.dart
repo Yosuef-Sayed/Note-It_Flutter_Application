@@ -50,7 +50,11 @@ class _GlossaryViewState extends State<GlossaryView> {
                 maxLength: 80,
                 decoration: InputDecoration(labelText: 'glossary_english'.tr),
               ),
-              TextField(controller: note, maxLength: 120, decoration: InputDecoration(labelText: 'glossary_note'.tr)),
+              TextField(
+                controller: note,
+                maxLength: 120,
+                decoration: InputDecoration(labelText: 'glossary_note'.tr),
+              ),
               const SizedBox(height: Gap.md),
               Row(
                 children: [
@@ -131,7 +135,10 @@ class _GlossaryViewState extends State<GlossaryView> {
               const SizedBox(height: Gap.md),
               TextField(
                 onChanged: (v) => setState(() => _q = v),
-                decoration: InputDecoration(hintText: 'glossary_search'.tr, prefixIcon: const Icon(Icons.search_rounded)),
+                decoration: InputDecoration(
+                  hintText: 'glossary_search'.tr,
+                  prefixIcon: const Icon(Icons.search_rounded),
+                ),
               ),
               const SizedBox(height: Gap.lg),
               SectionHeader('glossary_personal'.tr, count: rows.length),

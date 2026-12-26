@@ -192,46 +192,51 @@ abstract final class AttachmentActions {
   /// Options for an attachment (long-press anywhere it appears). [extra]
   /// adds context actions such as "place in text"; [onDelete] replaces the
   /// plain delete when the host has to update itself too.
-  static Future<void> sheet(Attachment a, {List<Widget> extra = const [], Future<void> Function()? onDelete}) => Dialogs.sheet(
-    Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ListTile(
-          leading: Icon(iconForMime(a.mimeType)),
-          title: Text(a.fileName, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text('${Fmt.bytes(a.sizeBytes)} · ${a.mimeType}'),
+  static Future<void> sheet(Attachment a, {List<Widget> extra = const [], Future<void> Function()? onDelete}) =>
+      Dialogs.sheet(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(iconForMime(a.mimeType)),
+              title: Text(a.fileName, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${Fmt.bytes(a.sizeBytes)} · ${a.mimeType}'),
+            ),
+            const Divider(),
+            ...extra,
+            SheetAction(
+              icon: Icons.open_in_new_rounded,
+              label: 'file_open_external'.tr,
+              onTap: () {
+                Get.back();
+                openExternal(a);
+              },
+            ),
+            SheetAction(
+              icon: Icons.ios_share_rounded,
+              label: 'share'.tr,
+              onTap: () {
+                Get.back();
+                share(a);
+              },
+            ),
+            SheetAction(
+              icon: Icons.delete_outline_rounded,
+              label: 'delete'.tr,
+              danger: true,
+              onTap: () async {
+                Get.back();
+                if (await Dialogs.confirm(
+                  title: 'delete'.tr,
+                  message: 'delete_forever_confirm'.tr,
+                  destructive: true,
+                )) {
+                  onDelete != null ? await onDelete() : await sl<AttachmentRepository>().delete(a.id);
+                }
+              },
+            ),
+            const SizedBox(height: Gap.md),
+          ],
         ),
-        const Divider(),
-        ...extra,
-        SheetAction(
-          icon: Icons.open_in_new_rounded,
-          label: 'file_open_external'.tr,
-          onTap: () {
-            Get.back();
-            openExternal(a);
-          },
-        ),
-        SheetAction(
-          icon: Icons.ios_share_rounded,
-          label: 'share'.tr,
-          onTap: () {
-            Get.back();
-            share(a);
-          },
-        ),
-        SheetAction(
-          icon: Icons.delete_outline_rounded,
-          label: 'delete'.tr,
-          danger: true,
-          onTap: () async {
-            Get.back();
-            if (await Dialogs.confirm(title: 'delete'.tr, message: 'delete_forever_confirm'.tr, destructive: true)) {
-              onDelete != null ? await onDelete() : await sl<AttachmentRepository>().delete(a.id);
-            }
-          },
-        ),
-        const SizedBox(height: Gap.md),
-      ],
-    ),
-  );
+      );
 }

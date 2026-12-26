@@ -62,7 +62,9 @@ class _EditorAiPanelState extends State<EditorAiPanel> {
     }
     final c = widget.controller;
     final selected = _selected;
-    final input = selected.isNotEmpty ? selected : [c.title.text, c.plainText].where((s) => s.trim().isNotEmpty).join('\n');
+    final input = selected.isNotEmpty
+        ? selected
+        : [c.title.text, c.plainText].where((s) => s.trim().isNotEmpty).join('\n');
     if (input.trim().isEmpty) {
       Toast.show('ai_nothing'.tr);
       return;

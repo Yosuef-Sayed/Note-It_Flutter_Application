@@ -174,8 +174,16 @@ class SearchView extends StatelessWidget {
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            FormattedText(h.card!.front, textAlign: TextAlign.start, style: context.text.titleSmall),
-                                            FormattedText(h.card!.back, textAlign: TextAlign.start, style: context.text.bodySmall),
+                                            FormattedText(
+                                              h.card!.front,
+                                              textAlign: TextAlign.start,
+                                              style: context.text.titleSmall,
+                                            ),
+                                            FormattedText(
+                                              h.card!.back,
+                                              textAlign: TextAlign.start,
+                                              style: context.text.bodySmall,
+                                            ),
                                           ],
                                         ),
                                       ),

@@ -94,8 +94,7 @@ abstract final class TaskPlanner {
     int manualFirst(TaskItem a, TaskItem b) =>
         a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : byTimeThenPriority(a, b);
     // Lists that span several days always stay in date order.
-    int dateThenManual(TaskItem a, TaskItem b) =>
-        a.dueDate != b.dueDate ? byTimeThenPriority(a, b) : manualFirst(a, b);
+    int dateThenManual(TaskItem a, TaskItem b) => a.dueDate != b.dueDate ? byTimeThenPriority(a, b) : manualFirst(a, b);
 
     overdue.sort(manualFirst);
     todayList.sort(manualFirst);

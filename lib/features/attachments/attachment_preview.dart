@@ -245,11 +245,14 @@ class _VideoViewState extends State<_VideoView> {
   @override
   void initState() {
     super.initState();
-    _c.initialize().then((_) {
-      if (mounted) setState(() {});
-    }, onError: (_) {
-      if (mounted) setState(() => _failed = true);
-    });
+    _c.initialize().then(
+      (_) {
+        if (mounted) setState(() {});
+      },
+      onError: (_) {
+        if (mounted) setState(() => _failed = true);
+      },
+    );
     _c.addListener(_tick);
   }
 
@@ -316,7 +319,11 @@ class _VideoViewState extends State<_VideoView> {
                     child: VideoProgressIndicator(
                       _c,
                       allowScrubbing: true,
-                      colors: VideoProgressColors(playedColor: t.accent, bufferedColor: t.line, backgroundColor: t.sunken),
+                      colors: VideoProgressColors(
+                        playedColor: t.accent,
+                        bufferedColor: t.line,
+                        backgroundColor: t.sunken,
+                      ),
                     ),
                   ),
                 ),
@@ -366,7 +373,10 @@ class _PdfViewState extends State<_PdfView> {
             end: Gap.lg,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: Gap.xs),
-              decoration: BoxDecoration(color: t.ink.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(Radii.pill)),
+              decoration: BoxDecoration(
+                color: t.ink.withValues(alpha: 0.8),
+                borderRadius: BorderRadius.circular(Radii.pill),
+              ),
               child: Text('$_page / $_pages', style: context.text.labelMedium?.copyWith(color: t.paper)),
             ),
           ),

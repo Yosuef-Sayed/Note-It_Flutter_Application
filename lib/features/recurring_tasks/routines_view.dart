@@ -6,18 +6,29 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/services/task_planner.dart';
 import '../../routes/app_routes.dart';
 import '../shared/stores.dart';
+import '../tasks/task_actions.dart';
 import '../tasks/tasks_view.dart' show QuickAddTask;
 
 /// Routines dashboard: each recurring task with its week strip, streak and
 /// completion rate. Checking a day affects only that occurrence.
 class RoutinesBodySliver extends StatelessWidget {
   const RoutinesBodySliver({super.key});
+
+  Widget _list(List<TaskItem> items) => DragReorderList<TaskItem>(
+    items: items,
+    idOf: (r) => r.id,
+    spacing: Gap.md,
+    itemBuilder: (_, r) => RoutineCard(task: r),
+    onMenu: TaskActions.sheet,
+    onMove: TaskActions.reorder,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -46,22 +57,8 @@ class RoutinesBodySliver extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 0),
         sliver: SliverList.list(
           children: [
-            if (dueToday.isNotEmpty) ...[
-              SectionHeader('due_today'.tr, count: dueToday.length),
-              for (final r in dueToday)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Gap.md),
-                  child: RoutineCard(task: r),
-                ),
-            ],
-            if (other.isNotEmpty) ...[
-              SectionHeader('not_today'.tr, count: other.length),
-              for (final r in other)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: Gap.md),
-                  child: RoutineCard(task: r),
-                ),
-            ],
+            if (dueToday.isNotEmpty) ...[SectionHeader('due_today'.tr, count: dueToday.length), _list(dueToday)],
+            if (other.isNotEmpty) ...[SectionHeader('not_today'.tr, count: other.length), _list(other)],
           ],
         ),
       );

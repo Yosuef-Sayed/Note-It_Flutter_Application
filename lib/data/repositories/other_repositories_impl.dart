@@ -146,7 +146,9 @@ class OrganizationRepositoryImpl implements OrganizationRepository {
       _db
           .customSelect(sql, readsFrom: {table, _db.notes, _db.tasks})
           .watch()
-          .map((rows) => {for (final r in rows) r.read<String>('id'): (notes: r.read<int>('n'), tasks: r.read<int>('t'))});
+          .map(
+            (rows) => {for (final r in rows) r.read<String>('id'): (notes: r.read<int>('n'), tasks: r.read<int>('t'))},
+          );
 
   @override
   Stream<Map<String, ({int notes, int tasks})>> watchFolderUsage() => _usage(

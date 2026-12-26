@@ -137,7 +137,7 @@ class _AuthFormState extends State<_AuthForm> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  bool _signUp = false;
+  late bool _signUp = Get.arguments == 'signup';
   bool _busy = false;
   bool _obscure = true;
 

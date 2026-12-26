@@ -33,12 +33,12 @@ class _OnboardingViewState extends State<OnboardingView> {
     super.dispose();
   }
 
-  Future<void> _finish({bool tour = true, String? thenRoute}) async {
+  Future<void> _finish({bool tour = true, String? thenRoute, Object? arguments}) async {
     await _s.completeOnboarding();
     // Not awaited: a route's future completes only when it is popped.
     unawaited(Get.offAllNamed(Routes.home));
     if (thenRoute != null) {
-      unawaited(Get.toNamed(thenRoute));
+      unawaited(Get.toNamed(thenRoute, arguments: arguments));
     } else if (tour && !_s.tourDone.value) {
       ProductTour.start();
     }
@@ -75,7 +75,7 @@ class _OnboardingViewState extends State<OnboardingView> {
                   controller: _pager,
                   onPageChanged: (i) => setState(() => _page = i),
                   children: [
-                    _LanguagePage(onPicked: _next),
+                    _LanguagePage(onPicked: _next, onFinish: _finish),
                     const _AppearancePage(),
                     _AccountPage(onFinish: _finish),
                   ],
@@ -109,6 +109,8 @@ class _OnboardingViewState extends State<OnboardingView> {
     );
   }
 }
+
+typedef _Finish = Future<void> Function({bool tour, String? thenRoute, Object? arguments});
 
 class _Page extends StatelessWidget {
   const _Page({required this.title, required this.body, required this.child});
@@ -155,8 +157,9 @@ class _BigChoice extends StatelessWidget {
 }
 
 class _LanguagePage extends StatelessWidget {
-  const _LanguagePage({required this.onPicked});
+  const _LanguagePage({required this.onPicked, required this.onFinish});
   final VoidCallback onPicked;
+  final _Finish onFinish;
   @override
   Widget build(BuildContext context) {
     final s = Get.find<SettingsService>();
@@ -164,11 +167,11 @@ class _LanguagePage extends StatelessWidget {
       title: 'onb_lang_title'.tr,
       body: 'onb_lang_body'.tr,
       child: Obx(() {
-        final code = s.effectiveLocale.languageCode;
-        Widget card(String c, String label, String sample) => Padding(
+        final chosen = s.localeCode.value;
+        Widget card(String? c, String label, String sample) => Padding(
           padding: const EdgeInsets.only(bottom: Gap.md),
           child: _BigChoice(
-            selected: code == c && s.localeCode.value != null,
+            selected: chosen == c,
             onTap: () async {
               await s.setLocale(c);
               onPicked();
@@ -178,7 +181,9 @@ class _LanguagePage extends StatelessWidget {
                 CircleAvatar(
                   radius: 22,
                   backgroundColor: context.tokens.sunken,
-                  child: Text(c == 'ar' ? 'ع' : 'Aa', style: context.text.titleMedium),
+                  child: c == null
+                      ? Icon(Icons.smartphone_rounded, color: context.tokens.ink)
+                      : Text(c == 'ar' ? 'ع' : 'Aa', style: context.text.titleMedium),
                 ),
                 const SizedBox(width: Gap.lg),
                 Expanded(
@@ -198,6 +203,19 @@ class _LanguagePage extends StatelessWidget {
           children: [
             card('en', 'English', 'Left-to-right layout'),
             card('ar', 'العربية', 'واجهة من اليمين إلى اليسار'),
+            card(null, 'onb_lang_device'.tr, 'language_system'.tr),
+            if (Get.find<SyncService>().configured)
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('onb_have_account'.tr, style: context.text.bodyMedium),
+                  TextButton(
+                    onPressed: () => onFinish(tour: false, thenRoute: Routes.account),
+                    child: Text('sign_in'.tr),
+                  ),
+                ],
+              ),
           ],
         );
       }),
@@ -230,7 +248,9 @@ class _AppearancePage extends StatelessWidget {
                     children: [
                       Icon(icon, size: 16),
                       const SizedBox(width: 4),
-                      Flexible(child: Text(label, style: context.text.labelLarge, overflow: TextOverflow.ellipsis)),
+                      Flexible(
+                        child: Text(label, style: context.text.labelLarge, overflow: TextOverflow.ellipsis),
+                      ),
                     ],
                   ),
                 ],
@@ -313,7 +333,11 @@ class _MiniPhone extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(width: 34, height: 6, decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(3))),
+          Container(
+            width: 34,
+            height: 6,
+            decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(3)),
+          ),
           const SizedBox(height: 3),
           Container(width: 26, height: 4, color: a.withValues(alpha: 0.4)),
           const SizedBox(height: 6),
@@ -325,7 +349,11 @@ class _MiniPhone extends StatelessWidget {
             ),
           const Spacer(),
           Center(
-            child: Container(width: 16, height: 16, decoration: BoxDecoration(color: a, shape: BoxShape.circle)),
+            child: Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(color: a, shape: BoxShape.circle),
+            ),
           ),
         ],
       ),
@@ -335,7 +363,7 @@ class _MiniPhone extends StatelessWidget {
 
 class _AccountPage extends StatelessWidget {
   const _AccountPage({required this.onFinish});
-  final Future<void> Function({bool tour, String? thenRoute}) onFinish;
+  final _Finish onFinish;
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -358,23 +386,35 @@ class _AccountPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Gap.xl),
-          FilledButton.icon(
-            onPressed: () => onFinish(),
-            icon: const Icon(Icons.arrow_forward_rounded),
-            label: Text('onb_continue_local'.tr),
-          ),
-          const SizedBox(height: Gap.md),
           if (sync.configured) ...[
+            FilledButton(
+              onPressed: () => onFinish(tour: false, thenRoute: Routes.account, arguments: 'signup'),
+              child: Text('sign_up'.tr),
+            ),
+            const SizedBox(height: Gap.sm),
             OutlinedButton(
               onPressed: () => onFinish(tour: false, thenRoute: Routes.account),
               child: Text('sign_in'.tr),
             ),
-            const SizedBox(height: Gap.sm),
-            TextButton(
-              onPressed: () => onFinish(tour: false, thenRoute: Routes.account),
-              child: Text('sign_up'.tr),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Gap.md),
+              child: Row(
+                children: [
+                  Expanded(child: Divider(color: t.line)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Gap.md),
+                    child: Text('onb_account_or'.tr, style: context.text.bodySmall),
+                  ),
+                  Expanded(child: Divider(color: t.line)),
+                ],
+              ),
             ),
           ],
+          FilledButton.tonalIcon(
+            onPressed: () => onFinish(),
+            icon: const Icon(Icons.arrow_forward_rounded),
+            label: Text('onb_continue_local'.tr),
+          ),
           const SizedBox(height: Gap.sm),
           Text('onb_account_later'.tr, style: context.text.bodySmall, textAlign: TextAlign.center),
         ],

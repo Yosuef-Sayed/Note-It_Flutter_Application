@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:get/get.dart';
 
 import '../../core/di/injector.dart';
@@ -59,7 +60,10 @@ class TaskStore extends GetxController {
 
   TaskBuckets get buckets => TaskPlanner.bucket(tasks, completionKeys, today: today.value);
 
-  List<TaskItem> get routines => tasks.where((t) => t.isRecurring && !t.isTrashed).toList();
+  /// In the order the user dragged them into; untouched ones keep the
+  /// database's order.
+  List<TaskItem> get routines =>
+      tasks.where((t) => t.isRecurring && !t.isTrashed).toList().sortedBy<num>((t) => t.sortOrder);
 
   bool isOccurrenceDone(String taskId, LocalDate d) => completionKeys.contains(TaskPlanner.key(taskId, d));
 

@@ -19,6 +19,9 @@ class SettingsService extends GetxService {
   final localeCode = RxnString();
   final onboardingDone = false.obs;
   final notesGrid = true.obs;
+
+  /// How notes are ordered; dragging a note switches to 'custom'.
+  final notesSort = 'updated'.obs;
   final haptics = true.obs;
 
   /// ISO weekday the calendar week starts on (6 = Saturday, 7 = Sunday, 1 = Monday).
@@ -65,6 +68,7 @@ class SettingsService extends GetxService {
     locale: 'pref.locale',
     onboarding: 'pref.onboarding',
     grid: 'pref.grid',
+    sort: 'pref.notesSort',
     haptics: 'pref.haptics',
     weekStart: 'pref.weekStart',
     reminder: 'pref.defaultReminder',
@@ -97,6 +101,7 @@ class SettingsService extends GetxService {
     localeCode.value = m[_k.locale];
     onboardingDone.value = m[_k.onboarding] == 'true';
     notesGrid.value = m[_k.grid] != 'false';
+    notesSort.value = m[_k.sort] ?? 'updated';
     haptics.value = m[_k.haptics] != 'false';
     weekStart.value = int.tryParse(m[_k.weekStart] ?? '') ?? _defaultWeekStart();
     defaultReminder.value = m.containsKey(_k.reminder) ? int.tryParse(m[_k.reminder]!) : 0;
@@ -136,10 +141,12 @@ class SettingsService extends GetxService {
     return 1;
   }
 
-  Locale get effectiveLocale {
-    final code = localeCode.value ?? PlatformDispatcher.instance.locale.languageCode;
-    return Locale(code == 'ar' ? 'ar' : 'en');
-  }
+  Locale get effectiveLocale => Locale(localeCode.value ?? deviceLanguage(PlatformDispatcher.instance.locales));
+
+  /// The first of the device's languages the app speaks: someone whose phone
+  /// is in French, then Arabic, reads Arabic.
+  static String deviceLanguage(List<Locale> preferred) =>
+      preferred.map((l) => l.languageCode).firstWhere((c) => c == 'ar' || c == 'en', orElse: () => 'en');
 
   Future<void> _set(String key, String? value) => value == null ? _db.deleteKv(key) : _db.setKv(key, value);
 
@@ -168,6 +175,11 @@ class SettingsService extends GetxService {
   Future<void> setNotesGrid(bool v) async {
     notesGrid.value = v;
     await _set(_k.grid, '$v');
+  }
+
+  Future<void> setNotesSort(String v) async {
+    notesSort.value = v;
+    await _set(_k.sort, v);
   }
 
   Future<void> setHaptics(bool v) async {

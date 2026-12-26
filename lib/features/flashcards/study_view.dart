@@ -15,6 +15,7 @@ import '../../core/widgets/paper.dart';
 import '../../data/repositories/flashcard_repository.dart';
 import '../../domain/entities/flashcards.dart';
 import '../attachments/attachment_strip.dart';
+import '../notifications/notification_service.dart';
 import 'deck_view.dart';
 import '../../domain/entities/entities.dart' show AttachmentOwner;
 
@@ -66,6 +67,8 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
 
   @override
   void dispose() {
+    // Reviewed cards moved to later days, so their reminders move too.
+    if (_i > 0 && Get.isRegistered<NotificationService>()) Get.find<NotificationService>().scheduleRefresh();
     _flip.dispose();
     super.dispose();
   }
@@ -163,7 +166,11 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
             children: [
               Icon(Icons.celebration_rounded, size: 72, color: t.accent),
               const SizedBox(height: Gap.lg),
-              Text(total == 0 ? 'review_all_done'.tr : 'session_done'.tr, style: context.text.headlineMedium, textAlign: TextAlign.center),
+              Text(
+                total == 0 ? 'review_all_done'.tr : 'session_done'.tr,
+                style: context.text.headlineMedium,
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: Gap.sm),
               if (total > 0)
                 Text(
@@ -280,9 +287,7 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
                                     children: [
                                       Text(label, style: context.text.labelLarge?.copyWith(color: color)),
                                       const SizedBox(height: 2),
-                                      FittedBox(
-                                        child: Text(_interval(previews![r]!), style: context.text.labelSmall),
-                                      ),
+                                      FittedBox(child: Text(_interval(previews![r]!), style: context.text.labelSmall)),
                                     ],
                                   ),
                                 ),
@@ -331,10 +336,7 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
               const SizedBox(height: Gap.xl),
               AttachmentStrip(owner: AttachmentOwner.card, ownerId: c.id),
             ],
-            if (!_shown) ...[
-              const SizedBox(height: Gap.xxl),
-              Text('tap_to_flip'.tr, style: context.text.bodySmall),
-            ],
+            if (!_shown) ...[const SizedBox(height: Gap.xxl), Text('tap_to_flip'.tr, style: context.text.bodySmall)],
           ],
         ),
       ),

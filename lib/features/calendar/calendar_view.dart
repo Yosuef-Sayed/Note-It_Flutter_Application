@@ -196,45 +196,45 @@ class _Header extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-          IconButton(
-            tooltip: 'back'.tr,
-            onPressed: () => c.shift(-1),
-            icon: Icon(context.isRtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded),
-          ),
-          IconButton(
-            tooltip: 'next'.tr,
-            onPressed: () => c.shift(1),
-            icon: Icon(context.isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded),
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'more'.tr,
-            icon: Badge(isLabelVisible: c.filtered, smallSize: 8, child: const Icon(Icons.more_vert_rounded)),
-            onSelected: (v) async {
-              switch (v) {
-                case 'today':
-                  c.goToday();
-                case 'search':
-                  c.searching.toggle();
-                  if (!c.searching.value) c.query.value = '';
-                case 'filter':
-                  await _FilterSheet.show(c);
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'today',
-                child: ListTile(leading: const Icon(Icons.today_rounded), title: Text('today'.tr)),
-              ),
-              PopupMenuItem(
-                value: 'search',
-                child: ListTile(leading: const Icon(Icons.search_rounded), title: Text('cal_search'.tr)),
-              ),
-              PopupMenuItem(
-                value: 'filter',
-                child: ListTile(leading: const Icon(Icons.filter_list_rounded), title: Text('filter'.tr)),
-              ),
-            ],
-          ),
+            IconButton(
+              tooltip: 'back'.tr,
+              onPressed: () => c.shift(-1),
+              icon: Icon(context.isRtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded),
+            ),
+            IconButton(
+              tooltip: 'next'.tr,
+              onPressed: () => c.shift(1),
+              icon: Icon(context.isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'more'.tr,
+              icon: Badge(isLabelVisible: c.filtered, smallSize: 8, child: const Icon(Icons.more_vert_rounded)),
+              onSelected: (v) async {
+                switch (v) {
+                  case 'today':
+                    c.goToday();
+                  case 'search':
+                    c.searching.toggle();
+                    if (!c.searching.value) c.query.value = '';
+                  case 'filter':
+                    await _FilterSheet.show(c);
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'today',
+                  child: ListTile(leading: const Icon(Icons.today_rounded), title: Text('today'.tr)),
+                ),
+                PopupMenuItem(
+                  value: 'search',
+                  child: ListTile(leading: const Icon(Icons.search_rounded), title: Text('cal_search'.tr)),
+                ),
+                PopupMenuItem(
+                  value: 'filter',
+                  child: ListTile(leading: const Icon(Icons.filter_list_rounded), title: Text('filter'.tr)),
+                ),
+              ],
+            ),
           ],
         ),
       ],
@@ -307,9 +307,7 @@ class _DraggableTask extends StatelessWidget {
             children: [
               Icon(Icons.drag_indicator_rounded, size: 18, color: t.accent),
               const SizedBox(width: Gap.sm),
-              Flexible(
-                child: AutoDirText(task.title, maxLines: 1, style: context.text.titleSmall),
-              ),
+              Flexible(child: AutoDirText(task.title, maxLines: 1, style: context.text.titleSmall)),
             ],
           ),
         ),
@@ -396,9 +394,7 @@ class _DaySection extends StatelessWidget {
                     children: [
                       Text(Fmt.headerDate(day.toDateTime()), style: context.text.titleMedium),
                       Text(
-                        items.isEmpty
-                            ? 'calendar_empty_day'.tr
-                            : daySummary(items.length, done, routines),
+                        items.isEmpty ? 'calendar_empty_day'.tr : daySummary(items.length, done, routines),
                         style: context.text.bodySmall,
                       ),
                     ],
@@ -894,9 +890,7 @@ class _DayModeState extends State<_DayMode> {
                               Expanded(
                                 child: Padding(
                                   padding: const EdgeInsetsDirectional.only(end: Gap.md),
-                                  child: Column(
-                                    children: [for (final o in its) _DraggableTask(item: o, dense: true)],
-                                  ),
+                                  child: Column(children: [for (final o in its) _DraggableTask(item: o, dense: true)]),
                                 ),
                               ),
                             ],
@@ -966,7 +960,9 @@ class _AgendaMode extends StatelessWidget {
       // Search dated tasks on any date; routines are listed once below
       // instead of on every day they repeat.
       final dated =
-          tasks.where((x) => !x.isTrashed && !x.isSubtask && !x.isRecurring && x.dueDate != null && c.passes(x)).toList()
+          tasks
+              .where((x) => !x.isTrashed && !x.isSubtask && !x.isRecurring && x.dueDate != null && c.passes(x))
+              .toList()
             ..sort((a, b) => a.dueDate!.compareTo(b.dueDate!));
       final byDay = <LocalDate, List<Object>>{};
       for (final x in dated) {

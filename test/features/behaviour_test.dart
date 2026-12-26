@@ -1,0 +1,132 @@
+import 'package:drift/drift.dart' show Variable;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:note_it/core/di/injector.dart';
+import 'package:note_it/core/services/settings_service.dart';
+import 'package:note_it/data/database/app_database.dart';
+import 'package:note_it/data/repositories/empty_items.dart';
+import 'package:note_it/data/repositories/flashcard_repository.dart';
+import 'package:note_it/domain/entities/entities.dart';
+import 'package:note_it/domain/repositories/repositories.dart';
+import 'package:note_it/features/flashcards/deck_view.dart';
+import 'package:note_it/features/flashcards/study_view.dart';
+import 'package:note_it/features/notes/notes_view.dart';
+import 'package:note_it/features/settings/settings_view.dart';
+import 'package:note_it/features/tasks/task_actions.dart';
+import 'package:note_it/routes/app_routes.dart';
+
+import '../support/harness.dart';
+
+void main() {
+  group('language', () {
+    test('System picks the first phone language the app speaks', () {
+      expect(SettingsService.deviceLanguage(const [Locale('en', 'EG')]), 'en');
+      expect(SettingsService.deviceLanguage(const [Locale('fr'), Locale('ar', 'EG'), Locale('en')]), 'ar');
+      expect(SettingsService.deviceLanguage(const [Locale('fr')]), 'en');
+    });
+
+    appTest('choosing System in Settings really clears the fixed language', (tester) async {
+      final s = Get.find<SettingsService>();
+      s.localeCode.value = 'en';
+      await Harness.pump(tester, const SettingsView());
+      await tester.ensureVisible(find.byIcon(Icons.language_rounded));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.language_rounded));
+      await Harness.settle(tester);
+      await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('language_system'.tr)).first);
+      await Harness.settle(tester);
+      expect(s.localeCode.value, isNull);
+    });
+  });
+
+  appTest('switching between grid and list keeps the notes, filter and sorting', (tester) async {
+    await tester.runAsync(() async {
+      final org = sl<OrganizationRepository>();
+      final tag = await org.createTag('work', 0xFF5B4BE0);
+      await sl<NoteRepository>().create(title: 'Budget', plainText: 'x', tagIds: [tag.id]);
+      await sl<NoteRepository>().create(title: 'Recipes', plainText: 'y');
+    });
+    await Harness.pump(tester, const Scaffold(body: NotesView()));
+    await Harness.settle(tester);
+    expect(find.text('Budget'), findsOneWidget);
+    expect(find.text('Recipes'), findsOneWidget);
+
+    final c = Get.find<NotesController>();
+    final settings = Get.find<SettingsService>();
+    final grid = settings.notesGrid.value;
+    final sort = c.sort.value;
+    final tag = await tester.runAsync(() => sl<OrganizationRepository>().watchTags().first);
+    c.toggleTag(tag!.single.id);
+    await Harness.settle(tester);
+    expect(find.text('Recipes'), findsNothing);
+
+    for (var i = 0; i < 2; i++) {
+      await tester.runAsync(() => settings.setNotesGrid(!settings.notesGrid.value));
+      await Harness.settle(tester);
+      expect(find.text('Budget'), findsOneWidget, reason: 'the filtered note stays visible');
+      expect(find.text('Recipes'), findsNothing, reason: 'the filter stays on');
+      expect(c.sort.value, sort);
+    }
+    expect(settings.notesGrid.value, grid);
+  });
+
+  appTest('reviewing an empty deck says the deck is empty', (tester) async {
+    final deck = await tester.runAsync(() => sl<FlashcardRepository>().createDeck(name: 'New', color: 0xFF5B4BE0));
+    await Harness.pump(tester, const Scaffold());
+    Get.toNamed<void>(Routes.study, arguments: StudyArgs.review(deckId: deck!.id));
+    await Harness.settle(tester);
+    expect(find.text('deck_empty_title'.tr), findsOneWidget);
+    expect(find.text('all_caught_up'.tr), findsNothing);
+  });
+
+  appTest('saving a blank flashcard explains what is missing', (tester) async {
+    final deck = await tester.runAsync(() => sl<FlashcardRepository>().createDeck(name: 'New', color: 0xFF5B4BE0));
+    await Harness.pump(tester, const Scaffold());
+    CardEditor.show(deckId: deck!.id);
+    await Harness.settle(tester);
+    await tester.tap(find.text('save'.tr));
+    await Harness.settle(tester);
+    expect(find.text('field_required'.tr), findsOneWidget);
+    final n = await tester.runAsync(() => sl<FlashcardRepository>().countCards(deckId: deck.id));
+    expect(n, 0);
+  });
+
+  appTest('blank leftovers are removed; drafts, files and history are not', (tester) async {
+    await tester.runAsync(() async {
+      final notes = sl<NoteRepository>();
+      final db = sl<AppDatabase>();
+      final blank = await notes.create(title: '', plainText: '');
+      final titled = await notes.create(title: 'Idea', plainText: '');
+      final fresh = await notes.create(title: '', plainText: '');
+      final old = DateTime.now().toUtc().subtract(const Duration(days: 1));
+      for (final id in [blank.id, titled.id]) {
+        await db.customUpdate(
+          'UPDATE notes SET updated_at = ? WHERE id = ?',
+          variables: [Variable<DateTime>(old), Variable<String>(id)],
+        );
+      }
+      final removed = await EmptyItems(db, notes, sl(), sl()).sweep();
+      expect(removed, 1);
+      expect(await notes.getNote(blank.id), isNull);
+      expect(await notes.getNote(titled.id), isNotNull);
+      expect(await notes.getNote(fresh.id), isNotNull, reason: 'someone may still be writing in it');
+    });
+  });
+
+  appTest('subtasks keep the order they are dragged into', (tester) async {
+    await tester.runAsync(() async {
+      final tasks = sl<TaskRepository>();
+      final parent = await tasks.create(title: 'Trip');
+      final a = await tasks.create(title: 'a', parentId: parent.id);
+      final b = await tasks.create(title: 'b', parentId: parent.id);
+      final c = await tasks.create(title: 'c', parentId: parent.id);
+      await tasks.setDone(b.id, true);
+      await TaskActions.reorder(c, null, a);
+      Future<String> order() async => (await tasks.watchSubtasks(parent.id).first).map((TaskItem t) => t.title).join();
+      expect(await order(), 'cab');
+      await TaskActions.reorder(b, c, a);
+      expect(await order(), 'cba');
+    });
+  });
+}

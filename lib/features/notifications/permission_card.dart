@@ -41,10 +41,7 @@ class PermissionCard extends StatelessWidget {
                 Icon(notifOff ? Icons.notifications_off_outlined : Icons.alarm_off_rounded, color: t.warning),
                 const SizedBox(width: Gap.sm),
                 Expanded(
-                  child: Text(
-                    notifOff ? 'perm_notif_title'.tr : 'perm_exact_title'.tr,
-                    style: context.text.titleSmall,
-                  ),
+                  child: Text(notifOff ? 'perm_notif_title'.tr : 'perm_exact_title'.tr, style: context.text.titleSmall),
                 ),
               ],
             ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:flutter_test/flutter_test.dart';
@@ -13,21 +14,56 @@ import 'package:note_it/core/localization/app_translations.dart';
 import 'package:note_it/core/theme/app_colors.dart';
 import 'package:note_it/core/theme/app_theme.dart';
 import 'package:note_it/data/database/app_database.dart';
+import 'package:note_it/features/ai_assistant/ai_engines.dart';
 import 'package:note_it/features/clock/alarm_service.dart';
 import 'package:note_it/features/clock/time_services.dart';
+import 'package:note_it/features/model_management/model_manager.dart';
 import 'package:note_it/features/notifications/notification_service.dart';
+import 'package:note_it/features/purchases/media_sync_view.dart';
 import 'package:note_it/features/shared/stores.dart';
+import 'package:note_it/features/synchronization/sync_service.dart';
+import 'package:note_it/features/voice_recording/capture_pipeline.dart';
+import 'package:note_it/features/voice_recording/recorder_service.dart';
 import 'package:note_it/routes/app_pages.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 /// Real repositories on an in-memory database, real screens and strings; no
 /// platform plugins. Widget tests exercise the same wiring as the app.
 class Harness {
   static Future<Map<String, String>> setUp() async {
     Get.testMode = true;
+    // Plugins that start listening on their own answer with silence.
+    for (final c in [
+      'dev.fluttercommunity.plus/connectivity_status',
+      'dev.fluttercommunity.plus/connectivity',
+      'plugins.flutter.io/quick_actions',
+    ]) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        MethodChannel(c),
+        (_) async => null,
+      );
+    }
+    PackageInfo.setMockInitialValues(
+      appName: 'Note It!',
+      packageName: 'com.codejoint.noteit',
+      version: '2.0.0',
+      buildNumber: '1',
+      buildSignature: '',
+    );
     await initializeDateFormatting();
-    final kv = await configureDependencies(database: AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true)));
+    final kv = await configureDependencies(
+      database: AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true)),
+    );
     Get.put(TaskStore(), permanent: true);
     Get.put(OrganizationStore(), permanent: true);
+    final models = Get.put(ModelManager(), permanent: true);
+    Get.put(
+      CapturePipeline(transcriber: WhisperTranscriber(models), organizer: LlamaOrganizer(models)),
+      permanent: true,
+    );
+    Get.put(RecorderService(), permanent: true);
+    Get.put(SyncService(), permanent: true);
+    Get.put(EntitlementService(), permanent: true);
     Get.put(NotificationService(), permanent: true).permissionGranted.value = true;
     await Get.put(StopwatchService(), permanent: true).restore(kv);
     await Get.put(TimerService(), permanent: true).restore(kv);
@@ -53,7 +89,10 @@ class Harness {
     Locale locale = const Locale('en'),
     Brightness brightness = Brightness.light,
     Size size = const Size(390, 844),
+    double textScale = 1,
   }) async {
+    // Each screen starts its own navigation stack.
+    Get.routing.args = null;
     tester.view
       ..physicalSize = size * 2
       ..devicePixelRatio = 2;
@@ -72,6 +111,10 @@ class Harness {
           FlutterQuillLocalizations.delegate,
         ],
         getPages: AppPages.pages,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: child,
       ),
     );
