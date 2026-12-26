@@ -15,7 +15,22 @@ import os
     UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     // Lets the alarm plugin re-check scheduled alarms from background fetch.
     SwiftAlarmPlugin.registerBackgroundTasks()
+    Self.keepModelsOutOfBackups()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// AI models can be downloaded again. Backing gigabytes of them up to iCloud
+  /// would fill people's storage, and Apple rejects apps that do.
+  private static func keepModelsOutOfBackups() {
+    let files = FileManager.default
+    guard let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
+    for name in ["models", "warm"] {
+      var dir = support.appendingPathComponent(name, isDirectory: true)
+      try? files.createDirectory(at: dir, withIntermediateDirectories: true)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try? dir.setResourceValues(values)
+    }
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {

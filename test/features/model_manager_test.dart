@@ -8,6 +8,8 @@ import 'package:get/get.dart';
 import 'package:note_it/core/services/file_storage.dart';
 import 'package:note_it/core/services/settings_service.dart';
 import 'package:note_it/data/database/app_database.dart';
+import 'package:note_it/domain/services/transcript_gate.dart';
+import 'package:note_it/features/ai_assistant/ai_engines.dart';
 import 'package:note_it/features/model_management/device_profile.dart';
 import 'package:note_it/features/model_management/model_catalog.dart';
 import 'package:note_it/features/model_management/model_manager.dart';
@@ -131,6 +133,34 @@ void main() {
       expect(optionIdFromStored('whisper-large-v3-turbo-q5_0', ModelKind.speech), 'speech-mid');
       expect(optionIdFromStored('qwen2.5-1.5b-q4_k_m', ModelKind.organizer), isNull);
       expect(optionIdFromStored('organizer-high', ModelKind.speech), isNull);
+    });
+  });
+
+  group('The organizer', () {
+    test('every option reads Arabic, with files nobody has to pick', () {
+      for (final o in organizerOptions) {
+        expect(o.parts.map((p) => p.role), [PartRole.main, PartRole.arabic], reason: o.id);
+      }
+    });
+
+    test('each language goes to the half that is better at it', () {
+      ModelPart of(ModelTier tier, SpokenLanguage l, {bool sorting = true}) =>
+          LlamaOrganizer.partFor(organizerOptions.firstWhere((o) => o.tier == tier), l, sorting: sorting);
+      for (final tier in ModelTier.values) {
+        for (final l in [SpokenLanguage.arabic, SpokenLanguage.mixed, SpokenLanguage.arabizi]) {
+          expect(of(tier, l).role, PartRole.arabic);
+          expect(of(tier, l, sorting: false).role, PartRole.arabic);
+        }
+        expect(of(tier, SpokenLanguage.english, sorting: false).role, PartRole.main);
+      }
+      expect(of(ModelTier.low, SpokenLanguage.english).role, PartRole.arabic);
+      expect(of(ModelTier.high, SpokenLanguage.english).role, PartRole.main);
+    });
+
+    test('only one half counts towards the memory', () {
+      for (final o in organizerOptions) {
+        expect(o.peakRamMb, o.parts.map((p) => p.peakRamMb).reduce((a, b) => a > b ? a : b));
+      }
     });
   });
 

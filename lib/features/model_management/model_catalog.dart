@@ -42,6 +42,7 @@ class ModelPart {
     required this.sha256,
     required this.peakRamMb,
     required this.license,
+    this.terms,
   });
 
   final String id;
@@ -63,15 +64,30 @@ class ModelPart {
   final int peakRamMb;
   final String license;
 
+  /// Conditions the person accepts by using the model, where its licence asks
+  /// for them to be shown.
+  final String? terms;
+
   Uri get url => Uri.parse('https://huggingface.co/$repo/resolve/$revision/$remotePath');
 }
 
 class ModelOption {
-  const ModelOption({required this.id, required this.kind, required this.tier, required this.parts});
+  const ModelOption({
+    required this.id,
+    required this.kind,
+    required this.tier,
+    required this.parts,
+    this.arabicSortsAll = false,
+  });
   final String id;
   final ModelKind kind;
   final ModelTier tier;
   final List<ModelPart> parts;
+
+  /// The Arabic half also sorts English recordings, because it does that
+  /// better than the English half (measured, see docs/AI_MODELS.md). The
+  /// English half still does the English writing tools.
+  final bool arabicSortsAll;
 
   int get sizeBytes => parts.fold(0, (a, p) => a + p.sizeBytes);
 
@@ -237,10 +253,58 @@ const _jaisSmall = ModelPart(
   license: 'Apache-2.0',
 );
 
+/// Same purpose as [_jaisSmall], for phones with 8 GB and more.
+///
+/// The engine rearranges the weights for ARM as it loads them: 1.7 GB of its
+/// own memory. The file behind it is mapped, so the system takes those pages
+/// back when it needs them (3.0 GB resident at the peak, 1.7 GB while
+/// answering, at the same speed).
+const _gemmaMid = ModelPart(
+  id: 'gemma-4-e2b-q4_0',
+  role: PartRole.arabic,
+  label: 'Gemma 4 E2B',
+  repo: 'ggml-org/gemma-4-E2B-it-GGUF',
+  revision: '2a8538c2e2d4687953a86c422c7c623cfd022880',
+  remotePath: 'gemma-4-E2B-it-Q4_0.gguf',
+  fileName: 'gemma-4-E2B-it-Q4_0.gguf',
+  sizeBytes: 2841481184,
+  sha256: '8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52',
+  peakRamMb: 2600,
+  license: 'Apache-2.0',
+);
+
+/// Trained on Egyptian Arabic, in Arabic and Latin letters.
+const _nileLarge = ModelPart(
+  id: 'nile-chat-4b-q4_k_m',
+  role: PartRole.arabic,
+  label: 'Nile-Chat 4B',
+  repo: 'mradermacher/Nile-Chat-4B-GGUF',
+  revision: '3e4cf41e8a0cd6292831f09afef27644125c26fa',
+  remotePath: 'Nile-Chat-4B.Q4_K_M.gguf',
+  fileName: 'Nile-Chat-4B.Q4_K_M.gguf',
+  sizeBytes: 2489894752,
+  sha256: '9ab2de4f11195f5cb0e106403cf20a39785728aa12d9418b7a939b6df27e61d2',
+  peakRamMb: 3350,
+  license: 'Gemma Terms of Use',
+  terms: 'https://ai.google.dev/gemma/terms',
+);
+
 const organizerOptions = <ModelOption>[
-  ModelOption(id: 'organizer-low', kind: ModelKind.organizer, tier: ModelTier.low, parts: [_qwenSmall, _jaisSmall]),
-  ModelOption(id: 'organizer-mid', kind: ModelKind.organizer, tier: ModelTier.mid, parts: [_qwenMid]),
-  ModelOption(id: 'organizer-high', kind: ModelKind.organizer, tier: ModelTier.high, parts: [_qwenLarge]),
+  ModelOption(
+    id: 'organizer-low',
+    kind: ModelKind.organizer,
+    tier: ModelTier.low,
+    parts: [_qwenSmall, _jaisSmall],
+    arabicSortsAll: true,
+  ),
+  ModelOption(
+    id: 'organizer-mid',
+    kind: ModelKind.organizer,
+    tier: ModelTier.mid,
+    parts: [_qwenMid, _gemmaMid],
+    arabicSortsAll: true,
+  ),
+  ModelOption(id: 'organizer-high', kind: ModelKind.organizer, tier: ModelTier.high, parts: [_qwenLarge, _nileLarge]),
 ];
 
 // ----------------------------------------------------------------- scanner

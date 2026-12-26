@@ -5,6 +5,8 @@ import 'package:get/get.dart';
 import 'package:llamadart/llamadart.dart';
 import 'package:whisper_ggml/whisper_ggml.dart';
 
+import '../../core/di/injector.dart';
+import '../../core/services/file_storage.dart';
 import '../../domain/services/organizer_contract.dart';
 import '../../domain/services/transcript_gate.dart';
 import '../model_management/device_profile.dart';
@@ -12,6 +14,7 @@ import '../model_management/model_catalog.dart';
 import '../model_management/model_manager.dart';
 import 'ai_gate.dart';
 import 'organizer_prompt.dart';
+import 'prompt_memory.dart';
 
 enum AiUnavailableReason { noSpeechModel, noOrganizerModel, noScannerModel, insufficientMemory }
 
@@ -109,42 +112,71 @@ class WhisperTranscriber implements Transcriber {
 
 /// llama.cpp via llamadart, in its worker isolate.
 class LlamaOrganizer implements Organizer {
-  LlamaOrganizer(this._models);
+  LlamaOrganizer(this._models, {PromptMemory? memory}) : _memory = memory ?? PromptMemory(sl<FileStorage>());
   final ModelManager _models;
+  final PromptMemory _memory;
 
   static const _context = 4096;
   static final _arabicLetters = RegExp(r'[\u0621-\u064A]');
 
-  /// Loads the half of the organizer that reads [language], runs [job] and
-  /// frees the memory again.
-  Future<T> _with<T>(SpokenLanguage language, Future<T> Function(LlamaEngine) job) => AiGate.instance.run(() async {
-    final option = _models.active(ModelKind.organizer);
+  /// The half of [option] that does the job for [language].
+  static ModelPart partFor(ModelOption option, SpokenLanguage language, {required bool sorting}) {
     final arabic = switch (language) {
       SpokenLanguage.arabic || SpokenLanguage.mixed || SpokenLanguage.arabizi => true,
-      _ => false,
+      _ => sorting && option.arabicSortsAll,
     };
-    final part = (arabic ? option?.part(PartRole.arabic) : null) ?? option?.main;
-    final (path, live) = await readyToLoad(_models, part, AiUnavailableReason.noOrganizerModel);
-    final engine = await LlamaEngine.load(
-      LlamaModel(ModelSource.path(path)),
-      params: ModelParams(
-        contextSize: _context,
-        numberOfThreads: aiThreads(live),
-        numberOfThreadsBatch: aiThreads(live),
-        gpuLayers: 0,
-        preferredBackend: GpuBackend.cpu,
-      ),
-    );
-    try {
-      return await job(engine);
-    } finally {
-      await engine.dispose();
-    }
-  });
+    return (arabic ? option.part(PartRole.arabic) : null) ?? option.main;
+  }
+
+  /// Loads the half of the organizer for [language], runs [job] and frees the
+  /// memory again.
+  Future<T> _with<T>(SpokenLanguage language, Future<T> Function(LlamaEngine, ModelPart) job, {bool sorting = false}) =>
+      AiGate.instance.run(() async {
+        final option = _models.active(ModelKind.organizer);
+        final part = option == null ? null : partFor(option, language, sorting: sorting);
+        final (path, live) = await readyToLoad(_models, part, AiUnavailableReason.noOrganizerModel);
+        final engine = await LlamaEngine.load(
+          LlamaModel(ModelSource.path(path)),
+          params: ModelParams(
+            contextSize: _context,
+            numberOfThreads: aiThreads(live),
+            numberOfThreadsBatch: aiThreads(live),
+            gpuLayers: 0,
+            preferredBackend: GpuBackend.cpu,
+          ),
+        );
+        try {
+          return await job(engine, part!);
+        } finally {
+          await engine.dispose();
+        }
+      });
 
   @override
   Future<OrganizerResult> organize(TranscriptCheck check, OrganizerContext context) =>
-      _with(check.language, (engine) => organizeWith(engine, check, context));
+      _with(check.language, (engine, part) async {
+        await _prepare(engine, part, check.language);
+        return organizeWith(engine, check, context);
+      }, sorting: true);
+
+  /// Has the chosen model read its instructions, so that the first recording
+  /// doesn't wait for it. Does nothing when that was done before.
+  Future<void> warmUp() async {
+    try {
+      for (final language in [SpokenLanguage.arabic, SpokenLanguage.english]) {
+        await _with(language, (engine, part) => _prepare(engine, part, language), sorting: true);
+      }
+    } on Exception {
+      // No model, or no memory for it now. The first recording does it then.
+    }
+  }
+
+  Future<void> _prepare(LlamaEngine engine, ModelPart part, SpokenLanguage language) async => _memory.prepare(
+    engine,
+    model: part.id,
+    use: arabicExamples(language) ? 'ar' : 'en',
+    prefix: await organizerPrefix(engine, language),
+  );
 
   static String _instruction(AssistAction a) => switch (a) {
     AssistAction.summarize => 'Summarize the text in a few short sentences.',
@@ -160,7 +192,7 @@ class LlamaOrganizer implements Organizer {
     // are worked through in pieces, which used to fail with "something went
     // wrong" once a note was longer than about a page.
     final parts = OrganizerValidator.chunk(text, maxChars: action == AssistAction.expand ? 1200 : 2200);
-    return _with(TranscriptGate.detect(text), (engine) async {
+    return _with(TranscriptGate.detect(text), (engine, _) async {
       final done = <String>[];
       for (final part in parts) {
         final out = await _write(engine, action, part, (s) => onText?.call([...done, s].join('\n\n')));

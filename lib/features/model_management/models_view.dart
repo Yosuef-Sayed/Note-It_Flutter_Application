@@ -2,6 +2,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
@@ -99,6 +100,13 @@ class _ModelsViewState extends State<ModelsView> {
               ),
             ),
             Text('model_import_hint'.tr, style: context.text.bodySmall, textAlign: TextAlign.center),
+            Center(
+              child: TextButton.icon(
+                onPressed: () => Dialogs.sheet<void>(const _Credits()),
+                icon: const Icon(Icons.info_outline_rounded),
+                label: Text('model_credits'.tr),
+              ),
+            ),
             const SizedBox(height: Gap.lg),
             FutureBuilder<int>(
               future: m.installedBytes(),
@@ -113,6 +121,36 @@ class _ModelsViewState extends State<ModelsView> {
       }),
     );
   }
+}
+
+/// Whose models these are, for the people who want to know.
+class _Credits extends StatelessWidget {
+  const _Credits();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text('model_credits'.tr, style: context.text.titleLarge),
+      const SizedBox(height: Gap.xs),
+      Text('model_credits_hint'.tr, style: context.text.bodySmall),
+      const SizedBox(height: Gap.md),
+      for (final p in allParts)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(p.label, textDirection: TextDirection.ltr, textAlign: TextAlign.start),
+          subtitle: Text(
+            '${p.repo.split('/').first} · ${p.license}',
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.start,
+          ),
+          trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+          onTap: () =>
+              launchUrl(Uri.parse(p.terms ?? 'https://huggingface.co/${p.repo}'), mode: LaunchMode.externalApplication),
+        ),
+    ],
+  );
 }
 
 class _Section extends StatelessWidget {
@@ -222,6 +260,20 @@ class _OptionCard extends StatelessWidget {
                   ],
                 ),
               ],
+              for (final p in option.parts)
+                if (p.terms case final terms? when !m.partInstalled(p)) ...[
+                  const SizedBox(height: Gap.sm),
+                  InkWell(
+                    onTap: () => launchUrl(Uri.parse(terms), mode: LaunchMode.externalApplication),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: Gap.sm),
+                      child: Text(
+                        'model_terms'.trWith({'model': '\u2066${p.label}\u2069'}),
+                        style: context.text.bodySmall?.copyWith(decoration: TextDecoration.underline),
+                      ),
+                    ),
+                  ),
+                ],
               if (state.phase != ModelPhase.installed && (state.phase != ModelPhase.notInstalled || state.partial)) ...[
                 const SizedBox(height: Gap.md),
                 ClipRRect(

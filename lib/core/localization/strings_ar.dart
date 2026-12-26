@@ -1069,4 +1069,7 @@ const Map<String, String> arStrings = {
   'private_backup_code': 'في هذه النسخة ملاحظات خاصة من هاتف آخر. أدخل رمز استردادها لإضافتها، أو ألغِ لتركها.',
   'private_not_exported': 'لا تشمل الملاحظات المقفلة',
   'appearance_locked': 'مقفلة',
+  'model_terms': 'يستخدم @model. تنزيله يعني موافقتك على شروط استخدام Gemma.',
+  'model_credits': 'أسماء النماذج وتراخيصها',
+  'model_credits_hint': 'النماذج من عمل جهات أخرى ومتاحة للجميع، وتعمل على هذا الجهاز فقط.',
 };

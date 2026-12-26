@@ -1075,4 +1075,7 @@ const Map<String, String> enStrings = {
   'private_backup_code': 'This backup has private notes from another phone. Enter their recovery code to add them, or cancel to leave them out.',
   'private_not_exported': 'Locked notes aren\'t included',
   'appearance_locked': 'Locked',
+  'model_terms': 'Uses @model. Downloading it means you agree to the Gemma Terms of Use.',
+  'model_credits': 'Model names and licences',
+  'model_credits_hint': 'The models are made by others and shared openly. They run on this device only.',
 };

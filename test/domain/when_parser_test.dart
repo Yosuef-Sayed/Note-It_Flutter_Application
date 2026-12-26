@@ -17,6 +17,21 @@ int? _minute(String s) => _one(s).minute;
 int _hm(int h, [int m = 0]) => h * 60 + m;
 
 void main() {
+  test('named days of a month', () {
+    const cases = {
+      'pay the rent before the first of January': '2027-01-01',
+      'the fifth of March': '2027-03-05',
+      'the end of January': '2027-01-31',
+      'قبل أول يناير': '2027-01-01',
+      'آخر شهر فبراير': '2027-02-28',
+      'آخر ديسمبر': '2026-12-31',
+      'نص مارس': '2027-03-15',
+      'أول الشهر': '2027-01-01',
+    };
+    cases.forEach((s, want) => expect(_date(s), want, reason: s));
+    expect(_p.findAll('the first of many'), isEmpty);
+  });
+
   test('Egyptian Arabic days', () {
     const cases = {
       'النهارده هخلص التقرير': '2026-12-19',

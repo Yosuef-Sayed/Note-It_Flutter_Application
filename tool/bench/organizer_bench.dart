@@ -3,16 +3,20 @@
 //
 //   MODELS=/dir/a.gguf,/dir/b.gguf flutter test tool/bench/organizer_bench.dart
 //
+// HELDOUT=1 uses the sentences nothing was tuned on.
 // SHOW=1 prints every entry. CPU=1 measures CPU speed instead of the GPU.
 import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:llamadart/llamadart.dart';
+import 'package:note_it/core/services/file_storage.dart';
 import 'package:note_it/domain/services/organizer_contract.dart';
 import 'package:note_it/domain/services/transcript_gate.dart';
 import 'package:note_it/features/ai_assistant/organizer_prompt.dart';
+import 'package:note_it/features/ai_assistant/prompt_memory.dart';
 
+import 'heldout_cases.dart';
 import 'organizer_cases.dart';
 
 /// `flutter test` doesn't bundle the engine, so it is loaded by hand from the
@@ -38,6 +42,7 @@ void main() {
   loadEngine();
   final models = (Platform.environment['MODELS'] ?? '').split(',').where((m) => m.isNotEmpty);
   final show = Platform.environment['SHOW'] == '1', cpu = Platform.environment['CPU'] == '1';
+  final cases = Platform.environment['HELDOUT'] == '1' ? heldoutCases : organizerCases;
   final only = Platform.environment['LANG_ONLY']?.split(',');
   final at = DateTime(2026, 12, 19, 14, 30);
 
@@ -51,15 +56,23 @@ void main() {
           preferredBackend: cpu ? GpuBackend.cpu : GpuBackend.auto,
         ),
       );
+      // As in the app: the instructions are read once and then restored.
+      final memory = PromptMemory(FileStorage(root: Directory.systemTemp.createTempSync('orgbench')));
       final score = <String, List<int>>{}; // found, wanted, extra, typed, dated, datedWanted, rejected
       final clock = Stopwatch()..start();
       var failed = 0, n = 0;
-      for (final c in organizerCases) {
+      for (final c in cases) {
         if (only != null && !only.contains(c.lang)) continue;
         n++;
         final check = TranscriptGate.check(c.said);
         OrganizerResult r;
         try {
+          await memory.prepare(
+            engine,
+            model: 'bench',
+            use: arabicExamples(check.language) ? 'ar' : 'en',
+            prefix: await organizerPrefix(engine, check.language),
+          );
           r = await organizeWith(engine, check, OrganizerContext(recordedAt: at));
         } catch (e) {
           r = OrganizerResult(check: check);

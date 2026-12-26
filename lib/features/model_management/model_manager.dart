@@ -14,6 +14,7 @@ import '../../core/di/injector.dart';
 import '../../core/services/file_storage.dart';
 import '../../core/services/settings_service.dart';
 import '../../data/database/app_database.dart';
+import '../ai_assistant/prompt_memory.dart';
 import 'device_profile.dart';
 import 'model_catalog.dart';
 import 'part_downloader.dart';
@@ -362,6 +363,7 @@ class ModelManager extends GetxService {
       for (final f in [File(path), File('$path.part')]) {
         if (await f.exists()) await f.delete();
       }
+      await PromptMemory(_files).forget(part.id);
       await (_db.delete(_db.modelInstalls)..where((r) => r.modelId.equals(part.id))).go();
     }
     if (chosen(o.kind)?.id == o.id) {

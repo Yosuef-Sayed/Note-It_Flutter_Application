@@ -1,24 +1,49 @@
+"""Checks every file in the model catalog against the Hugging Face API: that it
+exists at the pinned commit, with the size and SHA-256 written in the catalog,
+and that it can be downloaded without an account.
+
+    python3 tool/verify_model_catalog.py
+"""
 import json, re, sys, urllib.request
-cat = open(sys.argv[1]).read()
-entries = re.findall(r"fileName: '([^']+)',\s*sizeBytes: (\d+),\s*sha256: '([0-9a-f]+)'", cat)
-repos = {"ggml-": "ggerganov/whisper.cpp"}
-def repo_for(fn):
-    if fn.startswith("ggml-"): return "ggerganov/whisper.cpp"
-    m = {"Qwen3-0.6B":"Qwen/Qwen3-0.6B-GGUF","Qwen3-1.7B":"Qwen/Qwen3-1.7B-GGUF","Qwen3-4B":"Qwen/Qwen3-4B-GGUF","qwen2.5-1.5b":"Qwen/Qwen2.5-1.5B-Instruct-GGUF"}
-    for k,v in m.items():
-        if fn.startswith(k): return v
-cache = {}
-fixes = {}
-for fn, size, sha in entries:
-    r = repo_for(fn)
-    if r not in cache:
-        cache[r] = {f["path"]: f for f in json.load(urllib.request.urlopen(f"https://huggingface.co/api/models/{r}/tree/main"))}
-    f = cache[r][fn]
-    real_size, real_sha = f["size"], f["lfs"]["oid"]
-    ok = (int(size) == real_size, sha == real_sha)
-    print(f"{fn:36s} size {'OK ' if ok[0] else 'BAD'} ({size} vs {real_size})  sha {'OK' if ok[1] else 'BAD'}")
-    if not ok[0]: fixes[f"fileName: '{fn}',\n    sizeBytes: {size},"] = f"fileName: '{fn}',\n    sizeBytes: {real_size},"
-    if not ok[1]: print("  SHA MISMATCH", fn)
-if "--fix" in sys.argv:
-    for a,b in fixes.items(): cat = cat.replace(a,b)
-    open(sys.argv[1],"w").write(cat); print("fixed", len(fixes))
+from concurrent.futures import ThreadPoolExecutor
+
+CATALOG = "lib/features/model_management/model_catalog.dart"
+HEADERS = {"User-Agent": "curl/8"}
+
+
+def get(url, **headers):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={**HEADERS, **headers}), timeout=30)
+
+
+def check(part):
+    folder = part["remotePath"].rpartition("/")[0]
+    tree = json.load(get(f"https://huggingface.co/api/models/{part['repo']}/tree/{part['revision']}/{folder}"))
+    entry = next((f for f in tree if f["path"] == part["remotePath"]), None)
+    if entry is None:
+        return part, ["not in the repository at this commit"]
+    wrong = []
+    if entry["size"] != int(part["sizeBytes"]):
+        wrong.append(f"size is {entry['size']}")
+    if entry["lfs"]["oid"] != part["sha256"]:
+        wrong.append(f"sha256 is {entry['lfs']['oid']}")
+    url = f"https://huggingface.co/{part['repo']}/resolve/{part['revision']}/{part['remotePath']}"
+    with get(url, Range="bytes=0-15") as r:
+        if r.status != 206:
+            wrong.append(f"no resuming: HTTP {r.status}")
+    return part, wrong
+
+
+text = open(CATALOG).read()
+consts = dict(re.findall(r"const (_\w+) = '([^']+)';", text))
+parts = []
+for block in re.findall(r"ModelPart\(\s*id:.*?\n\s*\)[;,]", text, re.S):
+    part = {k: v or consts.get(c, c) for k, v, c in re.findall(r"(\w+): (?:'([^']*)'|([\w.]+)),", block)}
+    parts.append(part)
+
+bad = 0
+with ThreadPoolExecutor(6) as pool:
+    for part, wrong in pool.map(check, parts):
+        bad += bool(wrong)
+        print("BAD" if wrong else "OK ", part["fileName"], "; ".join(wrong))
+print(f"{len(parts)} files, {bad} wrong")
+sys.exit(bool(bad) or not parts)

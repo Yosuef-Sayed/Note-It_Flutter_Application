@@ -647,6 +647,29 @@ class WhenParser {
         return d == null ? null : at(d);
       },
     );
+    // "the first of January", «أول يناير», «نص مارس», «آخر مارس»
+    yield* _find(
+      f,
+      '$_b(?:on )?(?:the )?(${_any(_ordinals.keys)}|beginning|start|middle|end) of ($month)(?:,? (\\d{4}))?$_e'
+      '|$_pre(?:يوم )?(اول|بدايه|نص|منتصف|اخر|نهايه)(?: شهر)? ($month)(?: (\\d{4}))?$_e',
+      (m, at) {
+        final word = m[1] ?? m[4]!, mon = _months[m[2] ?? m[5]!]!, year = m[3] ?? m[6];
+        final middle = const {'middle', 'نص', 'منتصف'}.contains(word);
+        final end = const {'end', 'اخر', 'نهايه'}.contains(word);
+        var y = year == null ? today.year : int.parse(year);
+        LocalDate on(int y) => LocalDate(
+          y,
+          mon,
+          end
+              ? LocalDate.daysInMonth(y, mon)
+              : middle
+              ? 15
+              : _ordinals[word] ?? 1,
+        );
+        if (year == null && on(y).isBefore(today)) y++;
+        return middle ? _with(at(on(y)), vague: true) : at(on(y));
+      },
+    );
     // "on the 15th", «يوم 15»
     yield* _find(
       f,
@@ -665,6 +688,11 @@ class WhenParser {
   }
 
   // ---------------------------------------------------------------- times
+
+  static const _ordinals = <String, int>{
+    'first': 1, 'second': 2, 'third': 3, 'fourth': 4, 'fifth': 5, 'sixth': 6, 'seventh': 7, 'eighth': 8, //
+    'ninth': 9, 'tenth': 10, 'eleventh': 11, 'twelfth': 12, 'fifteenth': 15, 'twentieth': 20,
+  };
 
   static const _partsAr = <String, DayPart>{
     'الصبح': DayPart.morning, 'صباحا': DayPart.morning, 'الصباح': DayPart.morning, 'ص': DayPart.morning, //

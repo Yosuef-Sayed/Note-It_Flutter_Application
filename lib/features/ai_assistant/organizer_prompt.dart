@@ -33,26 +33,35 @@ Future<OrganizerResult> organizeWith(LlamaEngine engine, TranscriptCheck check, 
   return result;
 }
 
+bool arabicExamples(SpokenLanguage l) => l == SpokenLanguage.arabic || l == SpokenLanguage.mixed;
+
+List<LlamaChatMessage> _messages(String text, SpokenLanguage language) => [
+  LlamaChatMessage.fromText(role: LlamaChatRole.system, text: organizerSystemPrompt),
+  for (final (said, answer) in arabicExamples(language) ? organizerExamplesArabic : organizerExamplesEnglish) ...[
+    LlamaChatMessage.fromText(role: LlamaChatRole.user, text: said),
+    LlamaChatMessage.fromText(role: LlamaChatRole.assistant, text: answer),
+  ],
+  LlamaChatMessage.fromText(role: LlamaChatRole.user, text: text),
+];
+
+/// The part of the prompt that is the same for every recording, as the model
+/// sees it.
+Future<String> organizerPrefix(LlamaEngine engine, SpokenLanguage language) async {
+  const mark = '\u2402';
+  final all = await engine.chatTemplate(_messages(mark, language), enableThinking: false);
+  final at = all.prompt.lastIndexOf(mark);
+  return at < 0 ? '' : all.prompt.substring(0, at);
+}
+
 /// Asks a loaded model to split [text] into entries and returns its raw
 /// answer. Shared by the app and the benchmark in `tool/bench`, so the
 /// numbers there describe what the app really does.
 ///
 /// Decoding is greedy: the same recording gives the same result.
 Future<String> askOrganizer(LlamaEngine engine, String text, SpokenLanguage language) async {
-  final examples = switch (language) {
-    SpokenLanguage.arabic || SpokenLanguage.mixed => organizerExamplesArabic,
-    _ => organizerExamplesEnglish,
-  };
   final out = StringBuffer();
   final stream = engine.create(
-    [
-      LlamaChatMessage.fromText(role: LlamaChatRole.system, text: organizerSystemPrompt),
-      for (final (said, answer) in examples) ...[
-        LlamaChatMessage.fromText(role: LlamaChatRole.user, text: said),
-        LlamaChatMessage.fromText(role: LlamaChatRole.assistant, text: answer),
-      ],
-      LlamaChatMessage.fromText(role: LlamaChatRole.user, text: text),
-    ],
+    _messages(text, language),
     // The answer repeats the text once, plus a title and a little JSON for
     // each entry. Arabic takes more tokens per letter.
     params: GenerationParams(maxTokens: (200 + text.length * 2).clamp(300, 2200), temp: 0),

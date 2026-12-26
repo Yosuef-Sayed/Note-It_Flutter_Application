@@ -14,6 +14,7 @@ import 'features/ai_assistant/ai_engines.dart';
 import 'features/clock/alarm_service.dart';
 import 'features/clock/clock_actions.dart';
 import 'features/clock/time_services.dart';
+import 'features/model_management/model_catalog.dart';
 import 'features/model_management/model_manager.dart';
 import 'features/notifications/notification_service.dart';
 import 'features/plans/plan_service.dart';
@@ -48,7 +49,8 @@ Future<void> bootstrap() async {
   Get.put(OrganizationStore(), permanent: true);
 
   final models = Get.put(ModelManager(), permanent: true);
-  Get.put(CapturePipeline(transcriber: WhisperTranscriber(models), organizer: LlamaOrganizer(models)), permanent: true);
+  final organizer = Get.put(LlamaOrganizer(models), permanent: true);
+  Get.put(CapturePipeline(transcriber: WhisperTranscriber(models), organizer: organizer), permanent: true);
   Get.put(RecorderService(), permanent: true);
   Get.put(SyncService(), permanent: true);
   Get.put(PlanService(), permanent: true);
@@ -97,7 +99,11 @@ Future<void> bootstrapDeferred() async {
 Future<void> _bootstrapIdle() async {
   final models = Get.find<ModelManager>();
   final pipeline = Get.find<CapturePipeline>();
-  models.onInstalled = (_) => pipeline.resumeWaiting();
+  models.onInstalled = (option) async {
+    // Recordings that waited for it go first.
+    await pipeline.resumeWaiting();
+    if (option.kind == ModelKind.organizer) await Get.find<LlamaOrganizer>().warmUp();
+  };
   await _guard(models.init);
   await _guard(Get.find<RecorderService>().init);
   await _guard(() => EmptyItems(sl(), sl(), sl(), sl()).sweep());
