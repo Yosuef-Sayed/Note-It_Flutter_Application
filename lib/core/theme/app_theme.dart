@@ -114,7 +114,14 @@ abstract final class AppTheme {
   /// [compact] is used on narrow screens (< 420 logical px, typical Android
   /// phones): display/headline type and control density are reduced
   /// slightly so proportions match larger screens; body text is unchanged.
-  static ThemeData build({required Brightness brightness, required AccentOption accent, bool compact = false}) {
+  static ThemeData build({required Brightness brightness, required AccentOption accent, bool compact = false}) =>
+      _cache[(brightness, accent, compact)] ??= _build(brightness: brightness, accent: accent, compact: compact);
+
+  /// Building a theme runs Material's HCT color solver; the app asks for the
+  /// same few themes on every rebuild, so each is built once.
+  static final _cache = <(Brightness, AccentOption, bool), ThemeData>{};
+
+  static ThemeData _build({required Brightness brightness, required AccentOption accent, required bool compact}) {
     final dark = brightness == Brightness.dark;
     final accentColor = dark ? accent.dark : accent.light;
     final tokens = NoteItTokens(
@@ -296,13 +303,17 @@ abstract final class AppTheme {
         // AM/PM follows the theme + accent (was the default lavender).
         dayPeriodShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
         dayPeriodBorderSide: BorderSide(color: tokens.line),
-        dayPeriodColor: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? accentColor : tokens.raised),
+        dayPeriodColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? accentColor : tokens.raised,
+        ),
         dayPeriodTextColor: WidgetStateColor.resolveWith(
           (s) => s.contains(WidgetState.selected) ? scheme.onPrimary : tokens.inkSoft,
         ),
         dialBackgroundColor: tokens.sunken,
         dialHandColor: accentColor,
-        dialTextColor: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.onPrimary : tokens.ink),
+        dialTextColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? scheme.onPrimary : tokens.ink,
+        ),
         entryModeIconColor: tokens.inkSoft,
         helpTextStyle: textTheme.labelMedium,
         confirmButtonStyle: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
@@ -321,7 +332,10 @@ abstract final class AppTheme {
           backgroundColor: WidgetStatePropertyAll(tokens.raised),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md), side: BorderSide(color: tokens.line)),
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Radii.md),
+              side: BorderSide(color: tokens.line),
+            ),
           ),
         ),
       ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -18,7 +19,7 @@ class InkOrbPainter extends CustomPainter {
     final base = size.width * (idle ? 0.26 : 0.28);
     for (var layer = 3; layer >= 0; layer--) {
       final path = Path();
-      const n = 64;
+      const n = 40; // smooth at every size the orb is drawn
       for (var i = 0; i <= n; i++) {
         final a = i / n * math.pi * 2;
         final wobble =
@@ -47,7 +48,6 @@ class InkOrbPainter extends CustomPainter {
   bool shouldRepaint(InkOrbPainter o) => o.phase != phase || o.level != level || o.color != color;
 }
 
-
 /// Small animated orb for buttons. Breathes when idle; reacts to [level]
 /// (0..1) while recording. Stops animating when motion is reduced.
 class LiveOrb extends StatefulWidget {
@@ -64,40 +64,80 @@ class LiveOrb extends StatefulWidget {
   State<LiveOrb> createState() => _LiveOrbState();
 }
 
-class _LiveOrbState extends State<LiveOrb> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 6));
-  double _level = 0;
+class _LiveOrbState extends State<LiveOrb> with WidgetsBindingObserver {
+  /// A gentle idle wave looks identical at 30 fps, while a per-vsync ticker
+  /// kept the whole screen redrawing at up to 120 fps with nothing going on.
+  static const _idleFrame = Duration(milliseconds: 33);
+  static const _liveFrame = Duration(milliseconds: 16);
+  static const _periodMs = 6000;
+
+  final _tick = ValueNotifier(0.0);
+  final _clock = Stopwatch()..start();
+  Timer? _timer;
+  bool _visible = true, _foreground = true, _still = false;
+  double _level = 0.12;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _c.stop();
-    } else if (!_c.isAnimating) {
-      _c.repeat();
-    }
+    _visible = TickerMode.valuesOf(context).enabled;
+    _still = MediaQuery.disableAnimationsOf(context);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(LiveOrb old) {
+    super.didUpdateWidget(old);
+    if (old.recording != widget.recording) _sync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    _sync();
+  }
+
+  void _sync() {
+    _timer?.cancel();
+    _timer = null;
+    if (!_visible || !_foreground || _still) return;
+    _timer = Timer.periodic(widget.recording ? _liveFrame : _idleFrame, (_) => _advance());
+  }
+
+  void _advance() {
+    final phase = (_clock.elapsedMilliseconds % _periodMs) / _periodMs;
+    final target = widget.recording ? (widget.level?.call() ?? 0) : 0.12 + 0.08 * math.sin(phase * math.pi * 4);
+    _level += (target - _level) * (widget.recording ? 0.25 : 0.4);
+    _tick.value = phase;
   }
 
   @override
   void dispose() {
-    _c.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    _tick.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-    child: AnimatedBuilder(
-      animation: _c,
-      builder: (context, child) {
-        final target = widget.recording ? (widget.level?.call() ?? 0) : 0.12 + 0.08 * math.sin(_c.value * math.pi * 4);
-        _level += (target - _level) * 0.25;
-        return CustomPaint(
-          size: Size.square(widget.size),
-          painter: InkOrbPainter(phase: _c.value, level: _level, color: widget.color, idle: !widget.recording),
-          child: child,
-        );
-      },
-      child: SizedBox.square(dimension: widget.size, child: Center(child: widget.child)),
+    child: ValueListenableBuilder(
+      valueListenable: _tick,
+      builder: (context, phase, child) => CustomPaint(
+        size: Size.square(widget.size),
+        painter: InkOrbPainter(phase: phase, level: _level, color: widget.color, idle: !widget.recording),
+        child: child,
+      ),
+      child: SizedBox.square(
+        dimension: widget.size,
+        child: Center(child: widget.child),
+      ),
     ),
   );
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -37,63 +38,90 @@ class CodeNoteController extends GetxController {
   final suggestions = <String>[].obs;
   late final fontSize = (initial.fontSize ?? Get.find<SettingsService>().codeFontSize.value).obs;
   Timer? _debounce;
+  Timer? _analysis;
   late Note _note = initial;
+  CodeLines? _seen;
+
+  /// Identifiers found in the file, refreshed when typing pauses.
+  Set<String> _identifiers = const {};
+
+  /// Text scanned for language guesses and identifiers. Work per keystroke
+  /// must not grow with the file, or long files freeze the editor.
+  static const _scanLimit = 60000;
 
   @override
   void onInit() {
     super.onInit();
+    _seen = code.codeLines;
     code.addListener(_onCode);
     title.addListener(_schedule);
-    if (language.value == null) _detect();
+    _analyze();
   }
 
   void _onCode() {
     _updateSuggestions();
-    if (language.value == null || autoDetected.value) _detect();
+    // The controller also notifies for cursor moves; only edits matter here.
+    if (identical(code.codeLines, _seen)) return;
+    _seen = code.codeLines;
+    _analysis?.cancel();
+    _analysis = Timer(const Duration(milliseconds: 900), _analyze);
     _schedule();
   }
 
-  void _detect() {
-    final d = detectLanguage(code.text);
+  String _sample() {
+    final b = StringBuffer();
+    for (var i = 0; i < code.codeLines.length && b.length < _scanLimit; i++) {
+      b.writeln(code.codeLines[i].text);
+    }
+    final s = b.toString();
+    return s.length > _scanLimit ? s.substring(0, _scanLimit) : s;
+  }
+
+  void _analyze() {
+    final sample = _sample();
+    _identifiers = {for (final m in RegExp(r'[A-Za-z_]\w{2,40}').allMatches(sample)) m.group(0)!};
+    if (language.value != null && !autoDetected.value) return;
+    final d = detectLanguage(sample);
     if (d != null && d != language.value) {
       language.value = d;
       autoDetected.value = true;
     }
   }
 
-  /// Word prefix before the cursor → matching keywords and identifiers.
+  /// The word before the cursor → matching keywords and identifiers.
   void _updateSuggestions() {
-    final sel = code.selection;
-    if (!sel.isCollapsed || sel.baseIndex >= code.codeLines.length) {
-      suggestions.clear();
-      return;
-    }
-    final line = code.codeLines[sel.baseIndex].text;
-    final before = line.substring(0, sel.baseOffset.clamp(0, line.length));
-    final m = RegExp(r'[#\w.]+$').firstMatch(before);
-    final prefix = m?.group(0) ?? '';
+    final prefix = _prefix();
     if (prefix.length < 2) {
-      suggestions.clear();
+      if (suggestions.isNotEmpty) suggestions.clear();
       return;
     }
-    final lang = languageById(language.value);
-    final idents = RegExp(r'[A-Za-z_][\w]{2,}').allMatches(code.text).map((e) => e.group(0)!).toSet();
-    final pool = {...lang.keywords, ...idents};
-    suggestions.assignAll(
-      pool
-          .where((w) => w != prefix && w.toLowerCase().startsWith(prefix.toLowerCase()))
-          .take(8)
-          .toList()
-        ..sort((a, b) => a.length.compareTo(b.length)),
-    );
+    final p = prefix.toLowerCase();
+    final found = <String>{};
+    for (final w in languageById(language.value).keywords.followedBy(_identifiers)) {
+      if (w.length > prefix.length && w.toLowerCase().startsWith(p)) found.add(w);
+      if (found.length == 8) break;
+    }
+    final next = found.toList()..sort((a, b) => a.length.compareTo(b.length));
+    if (!listEquals(next, suggestions)) suggestions.assignAll(next);
   }
 
-  void complete(String word) {
+  String _prefix() {
     final sel = code.selection;
+    if (!sel.isCollapsed || sel.baseIndex >= code.codeLines.length) return '';
     final line = code.codeLines[sel.baseIndex].text;
-    final before = line.substring(0, sel.baseOffset.clamp(0, line.length));
-    final prefix = RegExp(r'[#\w.]+$').firstMatch(before)?.group(0) ?? '';
-    code.replaceSelection(word.substring(prefix.length.clamp(0, word.length)));
+    var i = sel.baseOffset.clamp(0, line.length);
+    final end = i;
+    while (i > 0 && end - i < 48 && _wordChar(line.codeUnitAt(i - 1))) {
+      i--;
+    }
+    return line.substring(i, end);
+  }
+
+  static bool _wordChar(int c) =>
+      (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || c == 0x5F || c == 0x23;
+
+  void complete(String word) {
+    code.replaceSelection(word.substring(_prefix().length.clamp(0, word.length)));
     suggestions.clear();
   }
 
@@ -102,6 +130,16 @@ class CodeNoteController extends GetxController {
     const pairs = {'()': 1, '[]': 1, '{}': 1, '""': 1, "''": 1, '<>': 1};
     code.replaceSelection(text);
     if (pairs.containsKey(text)) code.moveCursor(AxisDirection.left);
+  }
+
+  /// Theme with only the active language: given several, the highlighter
+  /// tries each of them on the whole file after every keystroke.
+  CodeHighlightTheme highlight({required bool dark}) {
+    final lang = languageById(language.value);
+    return CodeHighlightTheme(
+      languages: {lang.id: CodeHighlightThemeMode(mode: lang.mode, maxSize: 300 * 1024, maxLineLength: 8000)},
+      theme: dark ? atomOneDarkTheme : atomOneLightTheme,
+    );
   }
 
   void setLanguage(String id) {
@@ -125,7 +163,10 @@ class CodeNoteController extends GetxController {
       codeLanguage: language.value,
       fontSize: fontSize.value,
     );
-    if (n.title == _note.title && n.plainText == _note.plainText && n.codeLanguage == _note.codeLanguage && n.fontSize == _note.fontSize) {
+    if (n.title == _note.title &&
+        n.plainText == _note.plainText &&
+        n.codeLanguage == _note.codeLanguage &&
+        n.fontSize == _note.fontSize) {
       return;
     }
     _note = n;
@@ -166,6 +207,8 @@ class CodeNoteController extends GetxController {
     } else {
       save();
     }
+    _analysis?.cancel();
+    _debounce?.cancel();
     code.removeListener(_onCode);
     find.dispose();
     code.dispose();
@@ -232,11 +275,26 @@ class CodeNoteView extends StatelessWidget {
               }
             },
             itemBuilder: (_) => [
-              PopupMenuItem(value: 'format', child: ListTile(leading: const Icon(Icons.auto_fix_high_rounded), title: Text('code_format'.tr))),
-              PopupMenuItem(value: 'replace', child: ListTile(leading: const Icon(Icons.find_replace_rounded), title: Text('find_replace'.tr))),
-              PopupMenuItem(value: 'copy', child: ListTile(leading: const Icon(Icons.copy_all_rounded), title: Text('copy_code'.tr))),
-              PopupMenuItem(value: 'export', child: ListTile(leading: const Icon(Icons.ios_share_rounded), title: Text('export_code'.tr))),
-              PopupMenuItem(value: 'more', child: ListTile(leading: const Icon(Icons.more_horiz_rounded), title: Text('more'.tr))),
+              PopupMenuItem(
+                value: 'format',
+                child: ListTile(leading: const Icon(Icons.auto_fix_high_rounded), title: Text('code_format'.tr)),
+              ),
+              PopupMenuItem(
+                value: 'replace',
+                child: ListTile(leading: const Icon(Icons.find_replace_rounded), title: Text('find_replace'.tr)),
+              ),
+              PopupMenuItem(
+                value: 'copy',
+                child: ListTile(leading: const Icon(Icons.copy_all_rounded), title: Text('copy_code'.tr)),
+              ),
+              PopupMenuItem(
+                value: 'export',
+                child: ListTile(leading: const Icon(Icons.ios_share_rounded), title: Text('export_code'.tr)),
+              ),
+              PopupMenuItem(
+                value: 'more',
+                child: ListTile(leading: const Icon(Icons.more_horiz_rounded), title: Text('more'.tr)),
+              ),
             ],
           ),
         ],
@@ -305,9 +363,7 @@ class CodeNoteView extends StatelessWidget {
                     selectionColor: t.accent.withValues(alpha: 0.25),
                     cursorLineColor: t.ink.withValues(alpha: 0.04),
                     codeTheme: CodeHighlightTheme(
-                      languages: {
-                        for (final l in codeLanguages) l.id: CodeHighlightThemeMode(mode: l.mode),
-                      },
+                      languages: {for (final l in codeLanguages) l.id: CodeHighlightThemeMode(mode: l.mode)},
                       theme: dark ? atomOneDarkTheme : atomOneLightTheme,
                     ),
                   ),
@@ -317,14 +373,16 @@ class CodeNoteView extends StatelessWidget {
                         controller: editing,
                         notifier: notifier,
                         textStyle: TextStyle(color: t.inkFaint, fontSize: c.fontSize.value * 0.8, fontFamily: mono),
-                        focusedTextStyle: TextStyle(color: t.accent, fontSize: c.fontSize.value * 0.8, fontFamily: mono),
+                        focusedTextStyle: TextStyle(
+                          color: t.accent,
+                          fontSize: c.fontSize.value * 0.8,
+                          fontFamily: mono,
+                        ),
                       ),
                       DefaultCodeChunkIndicator(width: 18, controller: chunk, notifier: notifier),
                     ],
                   ),
                   findBuilder: (context, controller, readOnly) => _FindPanel(controller: controller),
-                  // Highlight only the chosen language (keys must match ids).
-                  key: ValueKey(c.language.value),
                 ),
               ),
             ),
@@ -379,7 +437,11 @@ class _FindPanel extends StatelessWidget implements PreferredSizeWidget {
           controller: ctrl,
           focusNode: focus,
           style: context.text.bodyMedium,
-          decoration: InputDecoration(hintText: hint, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 12)),
+          decoration: InputDecoration(
+            hintText: hint,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
         ),
       ),
     );
@@ -423,70 +485,111 @@ class _CodeToolbar extends StatelessWidget {
   const _CodeToolbar({required this.controller});
   final CodeNoteController controller;
 
-  static const _keys = ['⇥', '()', '{}', '[]', '""', "''", ';', ':', '=', '<>', '/', '\\', '_', '-', '+', '*', '&', '|', '!', '#', r'$', '%'];
+  static const _keys = [
+    '⇥',
+    '()',
+    '{}',
+    '[]',
+    '""',
+    "''",
+    ';',
+    ':',
+    '=',
+    '<>',
+    '/',
+    '\\',
+    '_',
+    '-',
+    '+',
+    '*',
+    '&',
+    '|',
+    '!',
+    '#',
+    r'$',
+    '%',
+  ];
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final c = controller;
-    return Container(
-      decoration: BoxDecoration(color: t.raised, border: Border(top: BorderSide(color: t.line))),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Obx(
-              () => c.suggestions.isEmpty
-                  ? const SizedBox.shrink()
-                  : SizedBox(
-                      height: 40,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 4),
-                        children: [
-                          for (final s in c.suggestions)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ActionChip(
-                                visualDensity: VisualDensity.compact,
-                                label: Text(s, style: const TextStyle(fontFamily: 'monospace')),
-                                onPressed: () => c.complete(s),
+    // Part of the editor's tap region: using the bar must not close the
+    // system keyboard.
+    return CodeEditorTapRegion(
+      child: Container(
+        decoration: BoxDecoration(
+          color: t.raised,
+          border: Border(top: BorderSide(color: t.line)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Obx(
+                () => c.suggestions.isEmpty
+                    ? const SizedBox.shrink()
+                    : SizedBox(
+                        height: 40,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 4),
+                          children: [
+                            for (final s in c.suggestions)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ActionChip(
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text(s, style: const TextStyle(fontFamily: 'monospace')),
+                                  onPressed: () => c.complete(s),
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ),
-            ),
-            SizedBox(
-              height: 46,
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
-                  children: [
-                    IconButton(icon: const Icon(Icons.undo_rounded, size: 20), onPressed: c.code.undo, tooltip: 'undo'.tr),
-                    IconButton(icon: const Icon(Icons.redo_rounded, size: 20), onPressed: c.code.redo, tooltip: 'redo'.tr),
-                    for (final k in _keys)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(Radii.sm),
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          k == '⇥' ? c.code.applyIndent() : c.insert(k);
-                        },
-                        child: Container(
-                          constraints: const BoxConstraints(minWidth: 40),
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text(k, style: TextStyle(fontFamily: 'monospace', fontSize: 16, color: t.ink)),
+                          ],
                         ),
                       ),
-                  ],
+              ),
+              SizedBox(
+                height: 46,
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.undo_rounded, size: 20),
+                        onPressed: c.code.undo,
+                        tooltip: 'undo'.tr,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.redo_rounded, size: 20),
+                        onPressed: c.code.redo,
+                        tooltip: 'redo'.tr,
+                      ),
+                      for (final k in _keys)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(Radii.sm),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            k == '⇥' ? c.code.applyIndent() : c.insert(k);
+                          },
+                          child: Container(
+                            constraints: const BoxConstraints(minWidth: 40),
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              k,
+                              style: TextStyle(fontFamily: 'monospace', fontSize: 16, color: t.ink),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

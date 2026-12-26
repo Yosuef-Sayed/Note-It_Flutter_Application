@@ -14,6 +14,7 @@ import '../database/app_database.dart';
 import 'change_tracker.dart';
 import 'flashcard_repository.dart';
 import 'mappers.dart';
+import 'row_order.dart';
 
 const _uuid = Uuid();
 
@@ -34,7 +35,7 @@ class OrganizationRepositoryImpl implements OrganizationRepository {
   Stream<List<Tag>> watchTags() =>
       (_db.select(_db.tags)
             ..where((t) => t.deletedAt.isNull())
-            ..orderBy([(t) => OrderingTerm.asc(t.name.collate(Collate.noCase))]))
+            ..orderBy([(t) => OrderingTerm.asc(t.sortOrder), (t) => OrderingTerm.asc(t.name.collate(Collate.noCase))]))
           .watch()
           .map((r) => r.map((e) => e.toEntity()).toList());
 
@@ -138,6 +139,38 @@ class OrganizationRepositoryImpl implements OrganizationRepository {
   }
 
   /// Finds a tag by normalized name or creates it (used by the AI organizer).
+  @override
+  Future<void> moveFolder(String id, {String? above, String? below}) =>
+      _move('folders', SyncEntity.folders, id, above, below, 'sort_order ASC, created_at ASC', _db.folders);
+
+  @override
+  Future<void> moveTag(String id, {String? above, String? below}) =>
+      _move('tags', SyncEntity.tags, id, above, below, 'sort_order ASC, name COLLATE NOCASE ASC', _db.tags);
+
+  Future<void> _move(
+    String table,
+    String entity,
+    String id,
+    String? above,
+    String? below,
+    String order,
+    ResultSetImplementation<dynamic, dynamic> t,
+  ) async {
+    final touched = await moveRowBetween(
+      _db,
+      table: table,
+      id: id,
+      above: above,
+      below: below,
+      listOrder: order,
+      listFilter: 'deleted_at IS NULL',
+      updates: {t},
+    );
+    for (final x in touched) {
+      await _tracker.track(entity, x);
+    }
+  }
+
   @override
   Future<Tag> ensureTag(String name) async {
     final clean = _cleanTag(name);

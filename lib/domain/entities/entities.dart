@@ -43,11 +43,16 @@ class Note {
     this.fontSize,
     this.sortOrder = 0,
     this.sourceCaptureId,
+    this.isPreview = false,
   });
 
   final String id;
   final String title;
   final NoteKind kind;
+
+  /// True for list rows: [body] is empty and [plainText] is only an excerpt.
+  /// Repositories never write those two fields back from a preview.
+  final bool isPreview;
 
   /// Language id for code notes (e.g. 'python'); null = auto/plain.
   final String? codeLanguage;
@@ -108,6 +113,7 @@ class Note {
     fontSize: clearFontSize ? null : (fontSize ?? this.fontSize),
     sortOrder: sortOrder ?? this.sortOrder,
     sourceCaptureId: sourceCaptureId,
+    isPreview: isPreview,
     title: title ?? this.title,
     body: body ?? this.body,
     plainText: plainText ?? this.plainText,

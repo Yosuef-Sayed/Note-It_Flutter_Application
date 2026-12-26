@@ -37,7 +37,8 @@ abstract final class NoteImport {
     if (picked.isEmpty) return 0;
     final ok = extensions.toSet();
     final files = picked.where((f) => ok.contains(p.extension(f.name).replaceFirst('.', '').toLowerCase())).toList();
-    if (files.length < picked.length) Toast.show('import_skipped_types'.trWith({'count': picked.length - files.length}));
+    if (files.length < picked.length)
+      Toast.show('import_skipped_types'.trWith({'count': picked.length - files.length}));
     if (files.isEmpty) return 0;
     final tmp = await sl<FileStorage>().tempDir();
     final local = <File>[];
@@ -52,10 +53,11 @@ abstract final class NoteImport {
       local.add(File(path));
       names.add(f.name);
     }
-    final n = await BackupService(sl<AppDatabase>(), sl<FileStorage>(), sl<ChangeTracker>()).importTextFiles(
-      local,
-      names: names,
-    );
+    final n = await BackupService(
+      sl<AppDatabase>(),
+      sl<FileStorage>(),
+      sl<ChangeTracker>(),
+    ).importTextFiles(local, names: names);
     Toast.success('import_done'.trWith({'count': n}));
     return n;
   }

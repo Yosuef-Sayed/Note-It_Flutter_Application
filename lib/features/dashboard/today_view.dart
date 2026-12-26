@@ -39,7 +39,7 @@ class TodayController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _n = _notes.watchNotes(const NoteQuery()).listen((v) => recentNotes.assignAll(v.take(8)));
+    _n = _notes.watchNotes(const NoteQuery(limit: 8)).listen(recentNotes.assignAll);
     _c = _captures.watchRecent(limit: 3).listen(recentCaptures.assignAll);
   }
 

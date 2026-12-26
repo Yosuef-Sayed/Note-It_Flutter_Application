@@ -36,9 +36,9 @@ class ChangeTracker {
   Stream<void> get changes => _changes.stream;
   bool get enabled => _enabled;
 
-  Future<void> load() async {
-    _enabled = (await _db.getKv(_kSyncEnabled)) == 'true';
-  }
+  Future<void> load() async => apply({_kSyncEnabled: await _db.getKv(_kSyncEnabled) ?? ''});
+
+  void apply(Map<String, String> kv) => _enabled = kv[_kSyncEnabled] == 'true';
 
   Future<void> setEnabled(bool value) async {
     _enabled = value;

@@ -11,7 +11,11 @@ class NoteQuery {
     this.trashed = false,
     this.favoritesOnly = false,
     this.sort = NoteSort.updated,
+    this.limit,
   });
+
+  /// Page size (null = all). Lists grow it as the user scrolls.
+  final int? limit;
   final String? folderId;
 
   /// Notes must carry *all* of these tags.
@@ -23,6 +27,8 @@ class NoteQuery {
 }
 
 abstract interface class NoteRepository {
+  /// Live list of note *previews* (see [Note.isPreview]): cheap to load and
+  /// keep in memory even with thousands of long notes.
   Stream<List<Note>> watchNotes(NoteQuery query);
   Stream<Note?> watchNote(String id);
   Future<Note?> getNote(String id);
@@ -39,8 +45,11 @@ abstract interface class NoteRepository {
   });
   Future<void> save(Note note);
 
-  /// Persists a manual drag order (ids in display order).
-  Future<void> reorder(List<String> orderedIds);
+  /// Moves one note between two neighbours of the custom order (null = the
+  /// edge of the list). Touches a single row in the common case. [from] is
+  /// the sort the user was looking at: anything but custom is first frozen as
+  /// the starting custom order, so only the dragged note changes place.
+  Future<void> moveBetween(String id, {String? above, String? below, NoteSort from = NoteSort.custom});
   Stream<List<Note>> watchByIds(List<String> ids);
   Future<List<Note>> byCapture(String captureId);
   Future<void> setPinned(String id, bool value);
@@ -111,7 +120,8 @@ abstract interface class TaskRepository {
   Future<List<TaskItem>> byCapture(String captureId);
 
   /// Persists a manual drag order for top-level tasks.
-  Future<void> reorder(List<String> orderedIds);
+  /// Manual order within a list (top-level tasks) or a parent (subtasks).
+  Future<void> moveBetween(String id, {String? above, String? below});
 }
 
 abstract interface class OrganizationRepository {
@@ -122,6 +132,8 @@ abstract interface class OrganizationRepository {
   Future<Folder> createFolder(String name, int color, {String icon = 'folder', FolderKind kind = FolderKind.both});
   Future<void> saveFolder(Folder folder);
   Future<void> deleteFolder(String id);
+  Future<void> moveFolder(String id, {String? above, String? below});
+  Future<void> moveTag(String id, {String? above, String? below});
   Future<Tag> createTag(String name, int color);
   Future<Tag> ensureTag(String name);
   Future<void> renameTag(String id, String name, int color);

@@ -17,12 +17,14 @@ import '../services/settings_service.dart';
 /// keeps them testable: tests register fakes in [sl].
 final GetIt sl = GetIt.instance;
 
-Future<void> configureDependencies({AppDatabase? database}) async {
+/// Registers the data layer and returns the stored key-value snapshot, so
+/// startup needs a single query for settings, sync state and clock tools.
+Future<Map<String, String>> configureDependencies({AppDatabase? database}) async {
   final db = database ?? AppDatabase.open();
   sl.registerSingleton<AppDatabase>(db, dispose: (d) => d.close());
 
-  final tracker = ChangeTracker(db);
-  await tracker.load();
+  final kv = await db.allKv();
+  final tracker = ChangeTracker(db)..apply(kv);
   sl.registerSingleton<ChangeTracker>(tracker);
   sl.registerLazySingleton<FileStorage>(FileStorage.new);
 
@@ -39,6 +41,6 @@ Future<void> configureDependencies({AppDatabase? database}) async {
   sl.registerLazySingleton<CounterRepository>(() => CounterRepository(db, tracker));
 
   // App-wide reactive services live in GetX so views can Obx() them.
-  final settings = await SettingsService(db).load();
-  Get.put<SettingsService>(settings, permanent: true);
+  Get.put<SettingsService>(SettingsService(db).apply(kv), permanent: true);
+  return kv;
 }

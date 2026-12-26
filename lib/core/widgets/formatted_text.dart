@@ -20,7 +20,12 @@ class FormattedText extends StatelessWidget {
       if (m.start > last) spans.add(TextSpan(text: line.substring(last, m.start)));
       final t = m.group(0)!;
       if (t.startsWith('**')) {
-        spans.add(TextSpan(text: t.substring(2, t.length - 2), style: const TextStyle(fontWeight: FontWeight.w700)));
+        spans.add(
+          TextSpan(
+            text: t.substring(2, t.length - 2),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        );
       } else if (t.startsWith('`')) {
         spans.add(
           TextSpan(
@@ -29,7 +34,12 @@ class FormattedText extends StatelessWidget {
           ),
         );
       } else {
-        spans.add(TextSpan(text: t.substring(1, t.length - 1), style: const TextStyle(fontStyle: FontStyle.italic)));
+        spans.add(
+          TextSpan(
+            text: t.substring(1, t.length - 1),
+            style: const TextStyle(fontStyle: FontStyle.italic),
+          ),
+        );
       }
       last = m.end;
     }

@@ -26,22 +26,21 @@ class AttachmentStrip extends StatelessWidget {
 
   /// Picks one or more files with the system picker and copies them into
   /// private storage. Files are never uploaded by this flow.
-  static Future<int> pickAndAttach(AttachmentOwner owner, String? ownerId) async {
+  static Future<List<Attachment>> pickAndAttach(AttachmentOwner owner, String? ownerId) async {
     final files = await FilePicker.pickFiles(dialogTitle: 'attach_file'.tr);
-    if (files.isEmpty) return 0;
+    if (files.isEmpty) return const [];
     final repo = sl<AttachmentRepository>();
-    var count = 0;
+    final added = <Attachment>[];
     for (final f in files) {
       try {
         final path = await _localPath(f);
-        await repo.importFile(path, fileName: f.name, owner: owner, ownerId: ownerId);
-        count++;
+        added.add(await repo.importFile(path, fileName: f.name, owner: owner, ownerId: ownerId));
       } on FileSystemException catch (e) {
         Toast.show(e.message.contains('large') ? 'file_too_large'.tr : 'something_wrong'.tr);
       }
     }
-    if (count > 1) Toast.show('files_imported'.trWith({'count': count}));
-    return count;
+    if (added.length > 1) Toast.show('files_imported'.trWith({'count': added.length}));
+    return added;
   }
 
   /// Some pickers hand back content URIs; stream those into a temp file.
@@ -190,7 +189,10 @@ abstract final class AttachmentActions {
     );
   }
 
-  static Future<void> sheet(Attachment a) => Dialogs.sheet(
+  /// Options for an attachment (long-press anywhere it appears). [extra]
+  /// adds context actions such as "place in text"; [onDelete] replaces the
+  /// plain delete when the host has to update itself too.
+  static Future<void> sheet(Attachment a, {List<Widget> extra = const [], Future<void> Function()? onDelete}) => Dialogs.sheet(
     Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -200,6 +202,7 @@ abstract final class AttachmentActions {
           subtitle: Text('${Fmt.bytes(a.sizeBytes)} · ${a.mimeType}'),
         ),
         const Divider(),
+        ...extra,
         SheetAction(
           icon: Icons.open_in_new_rounded,
           label: 'file_open_external'.tr,
@@ -223,7 +226,7 @@ abstract final class AttachmentActions {
           onTap: () async {
             Get.back();
             if (await Dialogs.confirm(title: 'delete'.tr, message: 'delete_forever_confirm'.tr, destructive: true)) {
-              await sl<AttachmentRepository>().delete(a.id);
+              onDelete != null ? await onDelete() : await sl<AttachmentRepository>().delete(a.id);
             }
           },
         ),

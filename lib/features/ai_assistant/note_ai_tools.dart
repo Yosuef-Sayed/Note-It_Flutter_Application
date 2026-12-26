@@ -8,214 +8,196 @@ import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
-import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
-import '../../domain/services/organizer_contract.dart';
 import '../../routes/app_routes.dart';
 import '../model_management/model_manager.dart';
+import '../notes/note_editor_controller.dart';
 import '../voice_recording/capture_pipeline.dart';
 import 'ai_engines.dart';
 
-enum _Kind { assist, translateToEn, translateToAr, extractTasks }
+/// Offline AI actions for the note being edited, shown above the keyboard.
+/// Works on the selected text, or the whole note when nothing is selected.
+/// Results are previewed; the person chooses to replace, insert or copy — a
+/// history version is saved before any replacement.
+class EditorAiPanel extends StatefulWidget {
+  const EditorAiPanel({super.key, required this.controller});
+  final NoteEditorController controller;
+  @override
+  State<EditorAiPanel> createState() => _EditorAiPanelState();
+}
 
-/// Offline AI actions for a note. Works on the selected text, or the whole
-/// note when nothing is selected. Results are previewed first; the person
-/// chooses to replace, insert or copy — the original is never overwritten
-/// silently (a history snapshot is saved before any replacement).
-abstract final class NoteAiTools {
-  static Future<void> sheet(Note note, {q.QuillController? quill}) {
-    final sel = quill?.selection;
-    final selectedText = (quill != null && sel != null && !sel.isCollapsed)
-        ? quill.document.getPlainText(sel.start, sel.end - sel.start).trim()
-        : '';
-    final scope = selectedText.isNotEmpty ? 'ai_scope_selection'.tr : 'ai_scope_note'.tr;
-    final actions = <(IconData, String, _Kind, AssistAction?)>[
-      (Icons.short_text_rounded, 'summarize'.tr, _Kind.assist, AssistAction.summarize),
-      (Icons.edit_note_rounded, 'ai_rewrite'.tr, _Kind.assist, AssistAction.rewrite),
-      (Icons.unfold_more_rounded, 'ai_expand'.tr, _Kind.assist, AssistAction.expand),
-      (Icons.spellcheck_rounded, 'ai_fix_grammar'.tr, _Kind.assist, AssistAction.fixGrammar),
-      (Icons.lightbulb_outline_rounded, 'ai_clarify'.tr, _Kind.assist, AssistAction.clarify),
-      (Icons.translate_rounded, 'ai_translate_en'.tr, _Kind.translateToEn, null),
-      (Icons.translate_rounded, 'ai_translate_ar'.tr, _Kind.translateToAr, null),
-      (Icons.checklist_rtl_rounded, 'note_to_tasks'.tr, _Kind.extractTasks, null),
-    ];
-    return Dialogs.sheet(
-      Builder(
-        builder: (context) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text('ai_tools'.tr, style: context.text.titleLarge),
-              subtitle: Text('$scope · ${'ai_offline'.tr}', style: context.text.bodySmall),
-            ),
-            for (final (icon, label, kind, action) in actions)
-              SheetAction(
-                icon: icon,
-                label: label,
-                onTap: () {
-                  Get.back();
-                  _run(note, quill, selectedText, kind, action);
-                },
-              ),
-            const SizedBox(height: Gap.md),
-          ],
-        ),
-      ),
-    );
+class _EditorAiPanelState extends State<EditorAiPanel> {
+  bool _busy = false;
+  String? _result;
+
+  /// Selection the result belongs to; captured before the job runs.
+  TextSelection? _range;
+
+  static const _actions = <(IconData, String, AssistAction?)>[
+    (Icons.short_text_rounded, 'summarize', AssistAction.summarize),
+    (Icons.edit_note_rounded, 'ai_rewrite', AssistAction.rewrite),
+    (Icons.unfold_more_rounded, 'ai_expand', AssistAction.expand),
+    (Icons.spellcheck_rounded, 'ai_fix_grammar', AssistAction.fixGrammar),
+    (Icons.lightbulb_outline_rounded, 'ai_clarify', AssistAction.clarify),
+    (Icons.checklist_rtl_rounded, 'note_to_tasks', null),
+  ];
+
+  q.QuillController get _quill => widget.controller.quill;
+
+  String get _selected {
+    final s = _quill.selection;
+    return s.isValid && !s.isCollapsed ? _quill.document.getPlainText(s.start, s.end - s.start).trim() : '';
   }
 
-  static bool _ensure({bool translator = false}) {
-    final m = Get.find<ModelManager>();
-    final missing = translator ? m.activeTranslator == null : m.activeOrganizer == null;
-    if (!missing) return true;
-    Dialogs.confirm(
-      title: translator ? 'ai_need_translator'.tr : 'capture_need_llm'.tr,
-      message: translator ? 'ai_need_translator_body'.tr : 'models_organizer_desc'.tr,
-      confirmLabel: 'go_to_models'.tr,
-    ).then((ok) {
-      if (ok) Get.toNamed(Routes.models);
-    });
-    return false;
-  }
-
-  static Future<T?> _withProgress<T>(Future<T> Function() job) async {
-    Get.dialog(
-      PopScope(
-        canPop: false,
-        child: Center(
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(Gap.xxl),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [const CircularProgressIndicator(), const SizedBox(height: Gap.lg), Text('step_understanding'.tr)],
-              ),
-            ),
-          ),
-        ),
-      ),
-      barrierDismissible: false,
-    );
-    try {
-      return await job();
-    } on AiUnavailable catch (e) {
-      Toast.error(e.reason == AiUnavailableReason.insufficientMemory ? 'ai_low_memory'.tr : 'capture_need_llm'.tr);
-      return null;
-    } catch (_) {
-      Toast.error('something_wrong'.tr);
-      return null;
-    } finally {
-      if (Get.isDialogOpen ?? false) Get.back();
+  Future<void> _run(AssistAction? action) async {
+    if (_busy) return;
+    if (Get.find<ModelManager>().activeOrganizer == null) {
+      final go = await Dialogs.confirm(
+        title: 'capture_need_llm'.tr,
+        message: 'models_organizer_desc'.tr,
+        confirmLabel: 'go_to_models'.tr,
+      );
+      if (go) await Get.toNamed(Routes.models);
+      return;
     }
-  }
-
-  static Future<void> _run(Note note, q.QuillController? quill, String selected, _Kind kind, AssistAction? action) async {
-    final input = selected.isNotEmpty
-        ? selected
-        : [note.title, note.plainText].where((s) => s.trim().isNotEmpty).join('\n');
+    final c = widget.controller;
+    final selected = _selected;
+    final input = selected.isNotEmpty ? selected : [c.title.text, c.plainText].where((s) => s.trim().isNotEmpty).join('\n');
     if (input.trim().isEmpty) {
       Toast.show('ai_nothing'.tr);
       return;
     }
+    _range = selected.isNotEmpty ? _quill.selection : null;
+    setState(() {
+      _busy = true;
+      _result = null;
+    });
     final pipeline = Get.find<CapturePipeline>();
-    switch (kind) {
-      case _Kind.extractTasks:
-        if (!_ensure()) return;
-        final items = await _withProgress(() => pipeline.organizeText(input));
-        if (items == null) return;
-        final tasks = items.where((i) => i.kind == OrganizedKind.task).toList();
-        if (tasks.isEmpty) {
-          Toast.show('no_tasks_found'.tr);
-          return;
+    try {
+      if (action == null) {
+        final n = await c.ensureNote();
+        final created = await pipeline.tasksFromText('note:${n.id}', input);
+        created == 0
+            ? Toast.show('no_tasks_found'.tr)
+            : Toast.success('tasks_extracted'.trWith({'count': created}), icon: Icons.auto_awesome_rounded);
+      } else {
+        final out = (await pipeline.assist(action, input)).trim();
+        if (!mounted) return;
+        if (out.isEmpty) {
+          Toast.show('ai_no_result'.tr);
+        } else {
+          setState(() => _result = out);
         }
-        final created = await pipeline.createEntries('note:${note.id}', tasks, replacePrevious: false);
-        Toast.success('tasks_extracted'.trWith({'count': created.length}), icon: Icons.auto_awesome_rounded);
-      case _Kind.translateToEn || _Kind.translateToAr:
-        if (!_ensure(translator: true)) return;
-        final to = kind == _Kind.translateToEn ? 'en' : 'ar';
-        final out = await _withProgress(
-          () => pipeline.translator.translateAll([input], from: to == 'en' ? 'ar' : 'en', to: to),
-        );
-        if (out != null && out.first.trim().isNotEmpty) await _preview(note, quill, selected.isNotEmpty, out.first);
-      case _Kind.assist:
-        if (!_ensure()) return;
-        final out = await _withProgress(() => pipeline.organizer.assist(action!, input));
-        if (out != null && out.trim().isNotEmpty) await _preview(note, quill, selected.isNotEmpty, out);
+      }
+    } on AiUnavailable catch (e) {
+      Toast.error(e.message);
+    } catch (e) {
+      Toast.error('ai_failed'.tr);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  static Future<void> _preview(Note note, q.QuillController? quill, bool hasSelection, String result) => Dialogs.sheet(
-    Builder(
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.xl),
+  Future<void> _apply({required bool replace}) async {
+    final text = _result!;
+    final n = await widget.controller.ensureNote();
+    final r = _range;
+    if (replace) {
+      await sl<NoteRepository>().snapshot(n.id);
+      final start = r?.start ?? 0;
+      final len = r == null ? _quill.document.length - 1 : r.end - r.start;
+      _quill.replaceText(start, len, text, TextSelection.collapsed(offset: start + text.length));
+      Toast.show('ai_replaced'.tr, actionLabel: 'undo'.tr, onAction: _quill.undo);
+    } else {
+      final end = (r?.end ?? _quill.document.length - 1).clamp(0, _quill.document.length - 1);
+      final insert = '\n$text\n';
+      _quill.replaceText(end, 0, insert, TextSelection.collapsed(offset: end + insert.length));
+    }
+    widget.controller.panel.value = EditorPanel.none;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    if (_busy) {
+      return Padding(
+        padding: const EdgeInsets.all(Gap.lg),
+        child: Row(
+          children: [
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4)),
+            const SizedBox(width: Gap.md),
+            Expanded(child: Text('ai_working'.tr, style: context.text.bodyMedium)),
+          ],
+        ),
+      );
+    }
+    final result = _result;
+    if (result != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, Gap.xs),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Icon(Icons.auto_awesome_rounded, color: context.tokens.accent),
-                const SizedBox(width: Gap.sm),
-                Text('ai_result'.tr, style: context.text.titleLarge),
-              ],
-            ),
-            const SizedBox(height: Gap.md),
-            Container(
-              padding: const EdgeInsets.all(Gap.lg),
-              decoration: BoxDecoration(color: context.tokens.sunken, borderRadius: BorderRadius.circular(Radii.lg)),
-              child: AutoDirText(result, style: context.text.bodyLarge?.copyWith(height: 1.6)),
-            ),
-            const SizedBox(height: Gap.lg),
-            if (quill != null) ...[
-              FilledButton.icon(
-                onPressed: () async {
-                  Get.back();
-                  await sl<NoteRepository>().snapshot(note.id);
-                  _replace(quill, hasSelection, result);
-                  Toast.show('ai_replaced'.tr, actionLabel: 'undo'.tr, onAction: quill.undo);
-                },
-                icon: const Icon(Icons.find_replace_rounded),
-                label: Text(hasSelection ? 'ai_replace_selection'.tr : 'ai_replace_note'.tr),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.24),
+              child: Container(
+                padding: const EdgeInsets.all(Gap.md),
+                decoration: BoxDecoration(color: t.sunken, borderRadius: BorderRadius.circular(Radii.md)),
+                child: SingleChildScrollView(child: AutoDirText(result, style: context.text.bodyMedium)),
               ),
-              const SizedBox(height: Gap.sm),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Get.back();
-                  _insertBelow(quill, result);
-                },
-                icon: const Icon(Icons.playlist_add_rounded),
-                label: Text('ai_insert_below'.tr),
+            ),
+            SizedBox(
+              height: 48,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _apply(replace: true),
+                    icon: const Icon(Icons.find_replace_rounded, size: 18),
+                    label: Text(_range != null ? 'ai_replace_selection'.tr : 'ai_replace_note'.tr),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _apply(replace: false),
+                    icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                    label: Text('ai_insert_below'.tr),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: result));
+                      Toast.success('copied'.tr, icon: Icons.copy_rounded);
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: Text('copy'.tr),
+                  ),
+                  IconButton(
+                    tooltip: 'close'.tr,
+                    onPressed: () => setState(() => _result = null),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+                ],
               ),
-              const SizedBox(height: Gap.sm),
-            ],
-            TextButton.icon(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: result));
-                Toast.success('copied'.tr, icon: Icons.copy_rounded);
-              },
-              icon: const Icon(Icons.copy_rounded),
-              label: Text('copy'.tr),
             ),
           ],
         ),
-      ),
-    ),
-  );
-
-  static void _replace(q.QuillController quill, bool hasSelection, String text) {
-    final sel = quill.selection;
-    if (hasSelection && !sel.isCollapsed) {
-      quill.replaceText(sel.start, sel.end - sel.start, text, TextSelection.collapsed(offset: sel.start + text.length));
-    } else {
-      final len = quill.document.length - 1;
-      quill.replaceText(0, len, text, TextSelection.collapsed(offset: text.length));
+      );
     }
-  }
-
-  static void _insertBelow(q.QuillController quill, String text) {
-    final sel = quill.selection;
-    final end = (sel.isValid ? sel.end : quill.document.length - 1).clamp(0, quill.document.length - 1);
-    final insert = '\n$text\n';
-    quill.replaceText(end, 0, insert, TextSelection.collapsed(offset: end + insert.length));
+    return SizedBox(
+      height: 52,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: Gap.sm),
+        children: [
+          for (final (icon, label, action) in _actions)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: Gap.sm),
+              child: ActionChip(
+                avatar: Icon(icon, size: 16, color: t.accent),
+                label: Text(label.tr),
+                onPressed: () => _run(action),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:get/get.dart';
 import 'package:llamadart/llamadart.dart';
 import 'package:whisper_ggml/whisper_ggml.dart';
 
@@ -12,6 +13,13 @@ import '../model_management/model_manager.dart';
 class AiUnavailable implements Exception {
   const AiUnavailable(this.reason);
   final AiUnavailableReason reason;
+
+  /// What to tell the person: which model is missing, or that memory is low.
+  String get message => switch (reason) {
+    AiUnavailableReason.noSpeechModel => 'capture_need_whisper'.tr,
+    AiUnavailableReason.noOrganizerModel || AiUnavailableReason.noTranslatorModel => 'capture_need_llm'.tr,
+    AiUnavailableReason.insufficientMemory => 'ai_low_memory'.tr,
+  };
   @override
   String toString() => 'AiUnavailable($reason)';
 }

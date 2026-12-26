@@ -153,14 +153,21 @@ Future<void> exportNote(Note note) async {
       builder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ListTile(title: Text('export_note'.tr, style: context.text.titleLarge), subtitle: Text('export_note_desc'.tr)),
+          ListTile(
+            title: Text('export_note'.tr, style: context.text.titleLarge),
+            subtitle: Text('export_note_desc'.tr),
+          ),
           for (final (fmt, icon, label) in [
             (NoteExportFormat.pdf, Icons.picture_as_pdf_outlined, 'export_pdf'.tr),
             (NoteExportFormat.docx, Icons.description_outlined, 'export_docx'.tr),
             (NoteExportFormat.md, Icons.tag_rounded, 'export_md'.tr),
             (NoteExportFormat.txt, Icons.notes_rounded, 'export_txt'.tr),
           ])
-            SheetAction(icon: icon, label: label, onTap: () => Get.back(result: fmt)),
+            SheetAction(
+              icon: icon,
+              label: label,
+              onTap: () => Get.back(result: fmt),
+            ),
           const SizedBox(height: Gap.md),
         ],
       ),
@@ -168,7 +175,10 @@ Future<void> exportNote(Note note) async {
   );
   if (f == null) return;
   try {
-    final file = await NoteExporter.write(note, f, sl<FileStorage>());
+    // List cards hold only an excerpt; export the complete note.
+    final full = await sl<NoteRepository>().getNote(note.id);
+    if (full == null) return;
+    final file = await NoteExporter.write(full, f, sl<FileStorage>());
     await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], subject: note.title));
   } catch (_) {
     Toast.error('export_failed'.tr);

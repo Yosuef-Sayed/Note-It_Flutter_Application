@@ -296,6 +296,15 @@ class CapturePipeline extends GetxService {
     return created;
   }
 
+  Future<String> assist(AssistAction action, String text) => organizer.assist(action, text);
+
+  /// Creates tasks found in a piece of text; returns how many.
+  Future<int> tasksFromText(String sourceId, String text) async {
+    final tasks = (await organizeText(text)).where((i) => i.kind == OrganizedKind.task).toList();
+    if (tasks.isEmpty) return 0;
+    return (await createEntries(sourceId, tasks, replacePrevious: false)).length;
+  }
+
   /// "Save as note" without an organizer model.
   Future<void> saveTranscriptAsNote(String captureId) async {
     final c = await _captures.get(captureId);

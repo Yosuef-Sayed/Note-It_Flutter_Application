@@ -130,6 +130,9 @@ class AppDatabase extends _$AppDatabase {
     return [for (final r in rows) (r.read<String>('entity_type'), r.read<String>('entity_id'))];
   }
 
+  /// Every stored key/value in one query (startup reads this once).
+  Future<Map<String, String>> allKv() async => {for (final r in await select(keyValues).get()) r.key: r.value};
+
   Future<String?> getKv(String key) async =>
       (await (select(keyValues)..where((t) => t.key.equals(key))).getSingleOrNull())?.value;
 

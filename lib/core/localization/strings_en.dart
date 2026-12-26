@@ -540,7 +540,8 @@ const Map<String, String> enStrings = {
   'onb_look_title': 'Make it yours.',
   'onb_look_body': 'Choose light, dark or follow your phone — and an accent color.',
   'onb_account_title': 'Private by default.',
-  'onb_account_body': 'Everything works offline on this phone. An account is optional — only for syncing between devices.',
+  'onb_account_body':
+      'Everything works offline on this phone. An account is optional — only for syncing between devices.',
   'onb_account_privacy': 'Your notes, recordings and files stay on this device unless you turn on sync.',
   'onb_continue_local': 'Continue without an account',
   'onb_account_later': 'You can turn on sync later in Settings → Account & sync.',

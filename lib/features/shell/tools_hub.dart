@@ -30,35 +30,50 @@ class _HubBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final groups = <(String, List<_Tool>)>[
-      ('hub_focus'.tr, [
-        _Tool(Icons.style_rounded, 'flashcards'.tr, Routes.flashcards, color: const Color(0xFF6E5BF5)),
-        _Tool(Icons.timer_outlined, 'pomodoro'.tr, Routes.pomodoro, color: const Color(0xFFFF6B4A)),
-        _Tool(Icons.touch_app_rounded, 'counters'.tr, Routes.counters, color: const Color(0xFF14A896)),
-      ]),
-      ('hub_time'.tr, [
-        _Tool(Icons.schedule_rounded, 'clock'.tr, Routes.clock, args: 0, color: const Color(0xFF3B82F6)),
-        _Tool(Icons.alarm_rounded, 'alarms'.tr, Routes.clock, args: 1, color: const Color(0xFFF2A516)),
-        _Tool(Icons.hourglass_bottom_rounded, 'timer'.tr, Routes.clock, args: 2, color: const Color(0xFFEF4F8B)),
-        _Tool(Icons.av_timer_rounded, 'stopwatch'.tr, Routes.clock, args: 3, color: const Color(0xFF64748B)),
-      ]),
-      ('hub_plan'.tr, [
-        _Tool(Icons.grid_view_rounded, 'priority_matrix'.tr, Routes.matrix, color: const Color(0xFFE5484D)),
-        _Tool(Icons.repeat_rounded, 'routines'.tr, Routes.routines, color: const Color(0xFF14A896)),
-        _Tool(Icons.notifications_active_outlined, 'reminders'.tr, Routes.reminders, color: const Color(0xFFF2A516)),
-      ]),
-      ('hub_library'.tr, [
-        _Tool(Icons.archive_outlined, 'archive'.tr, Routes.archive),
-        _Tool(Icons.delete_outline_rounded, 'trash'.tr, Routes.trash),
-        _Tool(Icons.folder_outlined, 'organize'.tr, Routes.organize),
-        _Tool(Icons.attach_file_rounded, 'files'.tr, Routes.files),
-        _Tool(Icons.graphic_eq_rounded, 'captures'.tr, Routes.captures),
-      ]),
-      ('hub_system'.tr, [
-        _Tool(Icons.memory_rounded, 'models_title'.tr, Routes.models),
-        _Tool(Icons.translate_rounded, 'glossary'.tr, Routes.glossary),
-        _Tool(Icons.save_alt_rounded, 'backup_restore'.tr, Routes.backup),
-        _Tool(Icons.cloud_outlined, 'account_sync'.tr, Routes.account),
-      ]),
+      (
+        'hub_focus'.tr,
+        [
+          _Tool(Icons.style_rounded, 'flashcards'.tr, Routes.flashcards, color: const Color(0xFF6E5BF5)),
+          _Tool(Icons.timer_outlined, 'pomodoro'.tr, Routes.pomodoro, color: const Color(0xFFFF6B4A)),
+          _Tool(Icons.touch_app_rounded, 'counters'.tr, Routes.counters, color: const Color(0xFF14A896)),
+        ],
+      ),
+      (
+        'hub_time'.tr,
+        [
+          _Tool(Icons.schedule_rounded, 'clock'.tr, Routes.clock, args: 0, color: const Color(0xFF3B82F6)),
+          _Tool(Icons.alarm_rounded, 'alarms'.tr, Routes.clock, args: 1, color: const Color(0xFFF2A516)),
+          _Tool(Icons.hourglass_bottom_rounded, 'timer'.tr, Routes.clock, args: 2, color: const Color(0xFFEF4F8B)),
+          _Tool(Icons.av_timer_rounded, 'stopwatch'.tr, Routes.clock, args: 3, color: const Color(0xFF64748B)),
+        ],
+      ),
+      (
+        'hub_plan'.tr,
+        [
+          _Tool(Icons.grid_view_rounded, 'priority_matrix'.tr, Routes.matrix, color: const Color(0xFFE5484D)),
+          _Tool(Icons.repeat_rounded, 'routines'.tr, Routes.routines, color: const Color(0xFF14A896)),
+          _Tool(Icons.notifications_active_outlined, 'reminders'.tr, Routes.reminders, color: const Color(0xFFF2A516)),
+        ],
+      ),
+      (
+        'hub_library'.tr,
+        [
+          _Tool(Icons.archive_outlined, 'archive'.tr, Routes.archive),
+          _Tool(Icons.delete_outline_rounded, 'trash'.tr, Routes.trash),
+          _Tool(Icons.folder_outlined, 'organize'.tr, Routes.organize),
+          _Tool(Icons.attach_file_rounded, 'files'.tr, Routes.files),
+          _Tool(Icons.graphic_eq_rounded, 'captures'.tr, Routes.captures),
+        ],
+      ),
+      (
+        'hub_system'.tr,
+        [
+          _Tool(Icons.memory_rounded, 'models_title'.tr, Routes.models),
+          _Tool(Icons.translate_rounded, 'glossary'.tr, Routes.glossary),
+          _Tool(Icons.save_alt_rounded, 'backup_restore'.tr, Routes.backup),
+          _Tool(Icons.cloud_outlined, 'account_sync'.tr, Routes.account),
+        ],
+      ),
     ];
     var n = 0;
     return Padding(
@@ -82,7 +97,10 @@ class _HubBody extends StatelessWidget {
           ),
           for (final (title, tools) in groups) ...[
             const SizedBox(height: Gap.lg),
-            Text(title, style: context.text.labelMedium?.copyWith(color: t.inkSoft, fontWeight: FontWeight.w600)),
+            Text(
+              title,
+              style: context.text.labelMedium?.copyWith(color: t.inkSoft, fontWeight: FontWeight.w600),
+            ),
             const SizedBox(height: Gap.sm),
             LayoutBuilder(
               builder: (context, box) {
@@ -130,10 +148,7 @@ class _Tile extends StatelessWidget {
           },
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: Gap.md, horizontal: Gap.xs),
-            decoration: BoxDecoration(
-              color: t.sunken,
-              borderRadius: BorderRadius.circular(Radii.lg),
-            ),
+            decoration: BoxDecoration(color: t.sunken, borderRadius: BorderRadius.circular(Radii.lg)),
             child: Column(
               children: [
                 Container(
@@ -169,7 +184,11 @@ class _TileLabel extends StatelessWidget {
         final dir = Directionality.of(context);
         var longest = 0.0;
         for (final word in text.split(RegExp(r'\s+'))) {
-          final tp = TextPainter(text: TextSpan(text: word, style: style), textDirection: dir, textScaler: scaler)..layout();
+          final tp = TextPainter(
+            text: TextSpan(text: word, style: style),
+            textDirection: dir,
+            textScaler: scaler,
+          )..layout();
           if (tp.width > longest) longest = tp.width;
         }
         final lineH = scaler.scale(style.fontSize ?? 12) * (style.height ?? 1.2);

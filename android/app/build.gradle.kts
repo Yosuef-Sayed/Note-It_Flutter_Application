@@ -48,6 +48,10 @@ android {
     }
 
     buildTypes {
+        // Benchmarks install next to the real app and never touch its data.
+        getByName("profile") {
+            applicationIdSuffix = ".profile"
+        }
         release {
             // Without key.properties the release build is signed with the
             // debug key so it can be installed locally; such an APK must

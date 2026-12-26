@@ -24,7 +24,8 @@ enum RecordStartResult { started, permissionDenied, busy, failed }
 /// alive when the user leaves the app; on iOS the `audio` background mode
 /// does the same once recording started in the foreground.
 class RecorderService extends GetxService {
-  final _recorder = AudioRecorder();
+  /// Created on first use: constructing it opens a native session.
+  late final _recorder = AudioRecorder();
   final state = RecorderState.idle.obs;
   final elapsed = Duration.zero.obs;
 

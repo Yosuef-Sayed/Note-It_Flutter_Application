@@ -9,6 +9,7 @@ import '../../core/di/injector.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart';
 import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
@@ -21,9 +22,21 @@ import 'attachment_strip.dart';
 /// drag it anywhere (others move out of the way), drag the corner handle to
 /// resize, tap to open. Layout is saved atomically after every change.
 class AttachmentBoard extends StatefulWidget {
-  const AttachmentBoard({super.key, required this.owner, required this.ownerId});
+  const AttachmentBoard({
+    super.key,
+    required this.owner,
+    required this.ownerId,
+    this.hidden = const {},
+    this.onPlaceInText,
+    this.onDelete,
+  });
   final AttachmentOwner owner;
   final String ownerId;
+
+  /// Attachments shown elsewhere (placed between lines of the note).
+  final Set<String> hidden;
+  final void Function(Attachment)? onPlaceInText;
+  final Future<void> Function(Attachment)? onDelete;
 
   static const cols = 4;
 
@@ -60,7 +73,10 @@ class _AttachmentBoardState extends State<AttachmentBoard> {
     return StreamBuilder<List<Attachment>>(
       stream: repo.watchFor(widget.owner, widget.ownerId),
       builder: (context, snap) {
-        final list = snap.data ?? const <Attachment>[];
+        final list = [
+          for (final a in snap.data ?? const <Attachment>[])
+            if (!widget.hidden.contains(a.id)) a,
+        ];
         if (list.isEmpty) return const SizedBox.shrink();
         final byId = {for (final a in list) a.id: a};
         final saved = _layoutOf(list);
@@ -138,6 +154,21 @@ class _AttachmentBoardState extends State<AttachmentBoard> {
                               _preview = next;
                             });
                           },
+                          onMenu: () => AttachmentActions.sheet(
+                            byId[e.key]!,
+                            extra: [
+                              if (widget.onPlaceInText != null)
+                                SheetAction(
+                                  icon: Icons.vertical_align_center_rounded,
+                                  label: 'place_in_text'.tr,
+                                  onTap: () {
+                                    Get.back();
+                                    widget.onPlaceInText!(byId[e.key]!);
+                                  },
+                                ),
+                            ],
+                            onDelete: widget.onDelete == null ? null : () => widget.onDelete!(byId[e.key]!),
+                          ),
                           onLongPressEnd: () async {
                             final final_ = _preview;
                             setState(() {
@@ -187,6 +218,7 @@ class _BoardTile extends StatefulWidget {
     required this.onLongPressStart,
     required this.onLongPressMove,
     required this.onLongPressEnd,
+    required this.onMenu,
     required this.onResizeStart,
     required this.onResize,
     required this.onResizeEnd,
@@ -197,6 +229,9 @@ class _BoardTile extends StatefulWidget {
   final void Function(LongPressStartDetails) onLongPressStart;
   final void Function(LongPressMoveUpdateDetails) onLongPressMove;
   final VoidCallback onLongPressEnd;
+
+  /// Pressed and released without moving.
+  final VoidCallback onMenu;
   final void Function(Offset totalDelta) onResize;
   final VoidCallback onResizeEnd;
 
@@ -207,6 +242,7 @@ class _BoardTile extends StatefulWidget {
 class _BoardTileState extends State<_BoardTile> {
   Offset _resize = Offset.zero;
   bool _resizing = false;
+  double _travel = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -221,9 +257,19 @@ class _BoardTileState extends State<_BoardTile> {
         children: [
           GestureDetector(
             onTap: () => AttachmentPreview.open(a),
-            onLongPressStart: widget.onLongPressStart,
-            onLongPressMoveUpdate: widget.onLongPressMove,
-            onLongPressEnd: (_) => widget.onLongPressEnd(),
+            onLongPressStart: (d) {
+              _travel = 0;
+              widget.onLongPressStart(d);
+            },
+            onLongPressMoveUpdate: (d) {
+              _travel = math.max(_travel, d.localOffsetFromOrigin.distance);
+              // Small finger tremble isn't a drag.
+              if (_travel > 12) widget.onLongPressMove(d);
+            },
+            onLongPressEnd: (_) {
+              widget.onLongPressEnd();
+              if (_travel <= 12) widget.onMenu();
+            },
             onLongPressCancel: widget.onLongPressEnd,
             child: Container(
               decoration: BoxDecoration(

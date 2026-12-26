@@ -10,6 +10,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
+import '../../core/widgets/pickers.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/services/date_resolver.dart';
@@ -85,9 +86,9 @@ class TasksView extends StatelessWidget {
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.xl, 0),
                     sliver: SliverToBoxAdapter(
-                      child: _Segmented(
-                        index: c.segment.value,
-                        labels: ['tasks'.tr, 'routines'.tr],
+                      child: InkSegmented<int>(
+                        value: c.segment.value,
+                        options: [Option(0, 'tasks'.tr), Option(1, 'routines'.tr)],
                         onChanged: (i) => c.segment.value = i,
                       ),
                     ),
@@ -198,68 +199,6 @@ class TasksView extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Segmented extends StatelessWidget {
-  const _Segmented({required this.index, required this.labels, required this.onChanged});
-  final int index;
-  final List<String> labels;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: t.sunken, borderRadius: BorderRadius.circular(Radii.pill)),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final w = box.maxWidth / labels.length;
-          return Stack(
-            children: [
-              AnimatedPositionedDirectional(
-                duration: Motion.medium,
-                curve: Motion.stroke,
-                start: w * index,
-                top: 0,
-                bottom: 0,
-                width: w,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: t.raised,
-                    borderRadius: BorderRadius.circular(Radii.pill),
-                    boxShadow: t.softShadow,
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  for (var i = 0; i < labels.length; i++)
-                    Expanded(
-                      child: Semantics(
-                        selected: i == index,
-                        button: true,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(Radii.pill),
-                          onTap: () => onChanged(i),
-                          child: Center(
-                            child: Text(
-                              labels[i],
-                              style: context.text.labelLarge?.copyWith(color: i == index ? t.ink : t.inkSoft),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          );
-        },
       ),
     );
   }

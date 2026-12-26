@@ -12,7 +12,14 @@ import '../../domain/entities/entities.dart';
 
 /// One run of text with inline styles.
 class DocSpan {
-  const DocSpan(this.text, {this.bold = false, this.italic = false, this.underline = false, this.strike = false, this.code = false});
+  const DocSpan(
+    this.text, {
+    this.bold = false,
+    this.italic = false,
+    this.underline = false,
+    this.strike = false,
+    this.code = false,
+  });
   final String text;
   final bool bold, italic, underline, strike, code;
 }
@@ -44,7 +51,9 @@ List<DocLine> parseDelta(String body, String plainFallback) {
     if (d is List) ops = d;
   } catch (_) {}
   if (ops == null || ops.isEmpty) {
-    return [for (final l in plainFallback.split('\n')) DocLine([DocSpan(l)])];
+    return [
+      for (final l in plainFallback.split('\n')) DocLine([DocSpan(l)]),
+    ];
   }
   final lines = <DocLine>[];
   var spans = <DocSpan>[];
@@ -104,9 +113,10 @@ abstract final class NoteExporter {
 
   static String toText(Note note) {
     final b = StringBuffer();
-    if (note.title.trim().isNotEmpty) b
-      ..writeln(note.title.trim())
-      ..writeln();
+    if (note.title.trim().isNotEmpty)
+      b
+        ..writeln(note.title.trim())
+        ..writeln();
     var n = 0;
     for (final l in parseDelta(note.body, note.plainText)) {
       n = l.list == 'ordered' ? n + 1 : 0;
@@ -127,9 +137,10 @@ abstract final class NoteExporter {
     }
 
     final b = StringBuffer();
-    if (note.title.trim().isNotEmpty) b
-      ..writeln('# ${note.title.trim()}')
-      ..writeln();
+    if (note.title.trim().isNotEmpty)
+      b
+        ..writeln('# ${note.title.trim()}')
+        ..writeln();
     var n = 0;
     var inCode = false;
     for (final l in parseDelta(note.body, note.plainText)) {
@@ -219,7 +230,10 @@ abstract final class NoteExporter {
         build: (_) => widgets,
         footer: (c) => pw.Align(
           alignment: pw.Alignment.centerRight,
-          child: pw.Text('${c.pageNumber} / ${c.pagesCount}', style: base.copyWith(fontSize: 8, color: PdfColors.grey600)),
+          child: pw.Text(
+            '${c.pageNumber} / ${c.pagesCount}',
+            style: base.copyWith(fontSize: 8, color: PdfColors.grey600),
+          ),
         ),
       ),
     );

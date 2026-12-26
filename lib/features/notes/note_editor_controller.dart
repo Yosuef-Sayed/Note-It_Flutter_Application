@@ -1,0 +1,390 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart' as q;
+import 'package:get/get.dart';
+
+import '../../core/di/injector.dart';
+import '../../core/services/settings_service.dart';
+import '../../core/widgets/common.dart';
+import '../../domain/entities/entities.dart';
+import '../../domain/repositories/repositories.dart';
+
+/// Panels that open above the keyboard without taking focus from the text.
+enum EditorPanel { none, ai, size }
+
+/// The few note properties that affect the whole editor surface. Kept apart
+/// from the note itself so autosaves and typing don't rebuild the screen.
+typedef EditorLook = ({int tint, double fontSize, bool exists});
+
+class NoteEditorController extends GetxController {
+  NoteEditorController(this.initialId);
+
+  /// null = new note (created lazily on first content).
+  final String? initialId;
+
+  /// Embed type for an attachment placed between lines of text.
+  static const embedType = 'attachment';
+
+  final _repo = sl<NoteRepository>();
+  final _files = sl<AttachmentRepository>();
+  final _settings = Get.find<SettingsService>();
+
+  final note = Rxn<Note>();
+  final look = Rx<EditorLook>((tint: 0, fontSize: 16, exists: false));
+  final loading = true.obs;
+  final titleDir = Rxn<TextDirection>();
+  final words = 0.obs;
+  final panel = EditorPanel.none.obs;
+
+  /// Attachments by id, and which of them are placed inside the text.
+  final attachments = <String, Attachment>{}.obs;
+  final embedded = <String>{}.obs;
+
+  final title = TextEditingController();
+  late q.QuillController quill;
+  final focus = FocusNode();
+  final scroll = ScrollController();
+  final editorScroll = ScrollController();
+  final editorKey = GlobalKey<q.EditorState>();
+
+  Timer? _debounce;
+  Timer? _stats;
+  StreamSubscription<q.DocChange>? _docSub;
+  StreamSubscription<Note?>? _noteSub;
+  StreamSubscription<List<Attachment>>? _fileSub;
+  late final AppLifecycleListener _lifecycle;
+  bool _createdHere = false;
+  bool _dirty = false;
+
+  @override
+  void onInit() {
+    super.onInit();
+    quill = q.QuillController.basic();
+    // Nothing typed is lost if the app is closed within the autosave delay.
+    _lifecycle = AppLifecycleListener(onInactive: save, onPause: save);
+    _look();
+    _load();
+  }
+
+  void _look() {
+    final n = note.value;
+    // Rx skips notification when the value is equal.
+    look.value = (tint: n?.tint ?? 0, fontSize: n?.fontSize ?? _settings.editorFontSize.value, exists: n != null);
+  }
+
+  Future<void> _load() async {
+    Note? n;
+    if (initialId != null) n = await _repo.getNote(initialId!);
+    if (n != null) {
+      title.text = n.title;
+      final placeholder = quill;
+      quill = q.QuillController(document: _docFrom(n), selection: const TextSelection.collapsed(offset: 0));
+      placeholder.dispose();
+      _applyAllDirections();
+      _attach(n);
+    } else if (Get.locale?.languageCode == 'ar') {
+      // An empty doc in an Arabic UI starts as an RTL paragraph.
+      quill.document.format(0, 0, q.Attribute.rtl);
+    }
+    titleDir.value = detectDirection(title.text);
+    _refreshStats();
+    title.addListener(_onTitle);
+    _docSub = quill.document.changes.listen((_) => _onBody());
+    loading.value = false;
+  }
+
+  void _attach(Note n) {
+    note.value = n;
+    _look();
+    _noteSub?.cancel();
+    // Keep metadata (pin, folder, tags, tint) in sync with edits made from
+    // sheets while the editor stays open.
+    _noteSub = _repo.watchNote(n.id).listen((v) {
+      if (v == null) return;
+      note.value = v;
+      _look();
+    });
+    _fileSub?.cancel();
+    _fileSub = _files.watchFor(AttachmentOwner.note, n.id).listen((list) {
+      attachments.assignAll({for (final a in list) a.id: a});
+    });
+  }
+
+  q.Document _docFrom(Note n) {
+    if (n.body.isNotEmpty) {
+      try {
+        final data = jsonDecode(n.body);
+        if (data is List && data.isNotEmpty) return q.Document.fromJson(data);
+      } catch (_) {
+        // Corrupt delta: fall back to the plain-text projection.
+      }
+    }
+    final doc = q.Document();
+    if (n.plainText.isNotEmpty) doc.insert(0, n.plainText);
+    return doc;
+  }
+
+  void _onTitle() {
+    titleDir.value = detectDirection(title.text);
+    _schedule();
+  }
+
+  void _onBody() {
+    _autoDirection();
+    _stats?.cancel();
+    _stats = Timer(const Duration(milliseconds: 250), _refreshStats);
+    _schedule();
+  }
+
+  void _refreshStats() {
+    final text = plainText;
+    words.value = text.isEmpty ? 0 : RegExp(r'\S+').allMatches(text).length;
+    final ids = {
+      for (final op in quill.document.toDelta().toList())
+        if (op.data case {embedType: final String id}) id,
+    };
+    if (ids.length != embedded.length || !embedded.containsAll(ids)) {
+      embedded
+        ..clear()
+        ..addAll(ids);
+      embedded.refresh();
+    }
+  }
+
+  /// Text without the placeholder characters that stand for attachments.
+  String get plainText => quill.document.toPlainText().replaceAll('\uFFFC', '').trim();
+
+  /// Tags the paragraph under the cursor as RTL when it starts with Arabic
+  /// (and untags it when it starts with Latin), so mixed notes lay out
+  /// paragraph-by-paragraph. The editor itself is always laid out LTR.
+  void _autoDirection() {
+    final sel = quill.selection;
+    if (!sel.isValid) return;
+    final offset = sel.baseOffset.clamp(0, quill.document.length - 1);
+    final node = quill.document.queryChild(offset).node;
+    if (node is q.Line) _directLine(node);
+  }
+
+  void _directLine(q.Line line) {
+    final dir = detectDirection(line.toPlainText());
+    if (dir == null) return;
+    final want = dir == TextDirection.rtl;
+    final has = line.style.attributes[q.Attribute.direction.key]?.value == 'rtl';
+    if (want != has) {
+      quill.formatText(line.documentOffset, 0, want ? q.Attribute.rtl : q.Attribute.clone(q.Attribute.direction, null));
+    }
+  }
+
+  void _applyAllDirections() {
+    void visit(q.Node n) {
+      if (n is q.Line) {
+        _directLine(n);
+      } else if (n is q.Block) {
+        for (final c in n.children) {
+          visit(c);
+        }
+      }
+    }
+
+    for (final c in quill.document.root.children.toList()) {
+      visit(c);
+    }
+  }
+
+  void _schedule() {
+    _dirty = true;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 600), save);
+  }
+
+  Future<void>? _saving;
+
+  /// Writes pending edits. Calls never overlap, so a new note can't be
+  /// created twice by an autosave racing a tap on "attach".
+  Future<void> save() async {
+    while (_saving != null) {
+      await _saving;
+    }
+    _debounce?.cancel();
+    if (!_dirty || isClosed) return;
+    _dirty = false;
+    final job = _write(create: false);
+    _saving = job;
+    try {
+      await job;
+    } finally {
+      _saving = null;
+    }
+  }
+
+  Future<void> _write({required bool create}) async {
+    final body = jsonEncode(quill.document.toDelta().toJson());
+    final plain = plainText;
+    final t = title.text.trim();
+    final n = note.value;
+    if (n == null) {
+      if (!create && t.isEmpty && plain.isEmpty) return;
+      final made = await _repo.create(title: t, body: body, plainText: plain);
+      _createdHere = true;
+      if (!isClosed) _attach(made);
+      return;
+    }
+    await _repo.save(n.copyWith(title: t, body: body, plainText: plain));
+  }
+
+  Future<void> restoreRevision(NoteRevision r) async {
+    final n = note.value;
+    if (n == null) return;
+    await save();
+    // The current text becomes a version too, so restoring is reversible.
+    await _repo.snapshot(n.id);
+    _docSub?.cancel();
+    title.text = r.title;
+    quill.document = _docFrom(n.copyWith(body: r.body, plainText: r.plainText));
+    _docSub = quill.document.changes.listen((_) => _onBody());
+    _refreshStats();
+    _dirty = true;
+    await save();
+    Toast.show('version_restored'.tr);
+  }
+
+  /// Makes sure the note exists (even if still empty) — needed before
+  /// attaching files to a brand-new note.
+  Future<Note> ensureNote() async {
+    await save();
+    if (note.value == null) {
+      final job = _write(create: true);
+      _saving = job;
+      try {
+        await job;
+      } finally {
+        _saving = null;
+      }
+    }
+    return note.value!;
+  }
+
+  // ------------------------------------------------- attachments in the text
+
+  /// Places attachments on their own line at the cursor (or at the end).
+  void insertAttachments(Iterable<String> ids) {
+    final sel = quill.selection;
+    var at = sel.isValid ? sel.end : quill.document.length - 1;
+    at = at.clamp(0, quill.document.length - 1);
+    for (final id in ids) {
+      at = _insertEmbed(at, id);
+    }
+    quill.updateSelection(
+      TextSelection.collapsed(offset: at.clamp(0, quill.document.length - 1)),
+      q.ChangeSource.local,
+    );
+    _refreshStats();
+  }
+
+  /// Inserts one embed on its own line; returns the offset just after it.
+  int _insertEmbed(int at, String id) {
+    final text = quill.document.toPlainText();
+    var i = at;
+    if (i > 0 && i <= text.length && text[i - 1] != '\n') {
+      quill.replaceText(i, 0, '\n', null);
+      i++;
+    }
+    quill.replaceText(i, 0, q.BlockEmbed(embedType, id), null);
+    quill.replaceText(i + 1, 0, '\n', TextSelection.collapsed(offset: i + 2));
+    return i + 2;
+  }
+
+  int? _offsetOf(String id) {
+    var i = 0;
+    for (final op in quill.document.toDelta().toList()) {
+      if (op.data case {embedType: final String v} when v == id) return i;
+      i += op.length ?? 0;
+    }
+    return null;
+  }
+
+  /// Takes the attachment out of the text (the file stays on the note).
+  void removeFromText(String id) {
+    final at = _offsetOf(id);
+    if (at == null) return;
+    // Remove its line break too, unless it's the document's last one.
+    final len = at + 2 <= quill.document.length - 1 ? 2 : 1;
+    quill.replaceText(at, len, '', TextSelection.collapsed(offset: at));
+    _refreshStats();
+  }
+
+  /// Drag and drop: moves an attachment to the start of the line at
+  /// [offset] in the document.
+  void moveAttachment(String id, int offset) {
+    final line = _lineStart(offset);
+    final from = _offsetOf(id);
+    if (from != null) {
+      if (line == from || line == from + 2) return;
+      removeFromText(id);
+      _insertEmbed(line > from ? line - 2 : line, id);
+    } else {
+      _insertEmbed(line, id);
+    }
+    _refreshStats();
+  }
+
+  int _lineStart(int offset) {
+    final text = quill.document.toPlainText();
+    var i = offset.clamp(0, text.length - 1);
+    while (i > 0 && text[i - 1] != '\n') {
+      i--;
+    }
+    return i;
+  }
+
+  Future<void> deleteAttachment(String id) async {
+    removeFromText(id);
+    await save();
+    await _files.delete(id);
+  }
+
+  // ----------------------------------------------------------------- misc
+
+  /// Puts the cursor at the end of the text (tap on empty writing space).
+  void focusEnd() {
+    final end = quill.document.length - 1;
+    quill.updateSelection(TextSelection.collapsed(offset: end), q.ChangeSource.local);
+    focus.requestFocus();
+  }
+
+  Future<void> setFontSize(double? size) async {
+    final n = await ensureNote();
+    await _repo.save(n.copyWith(fontSize: size, clearFontSize: size == null));
+  }
+
+  Future<void> close() async {
+    await save();
+    final n = note.value;
+    if (n == null || title.text.trim().isNotEmpty || plainText.isNotEmpty || attachments.isNotEmpty) return;
+    // Empty notes aren't kept. One that used to have content goes to Trash,
+    // where it can still be recovered with its history.
+    final files = await _files.watchFor(AttachmentOwner.note, n.id).first;
+    if (files.isNotEmpty) return;
+    final hadContent = !_createdHere && (await _repo.revisions(n.id)).isNotEmpty;
+    hadContent ? await _repo.trash(n.id) : await _repo.deleteForever(n.id);
+  }
+
+  @override
+  void onClose() {
+    _lifecycle.dispose();
+    _debounce?.cancel();
+    _stats?.cancel();
+    _docSub?.cancel();
+    _noteSub?.cancel();
+    _fileSub?.cancel();
+    title.removeListener(_onTitle);
+    title.dispose();
+    quill.dispose();
+    focus.dispose();
+    scroll.dispose();
+    editorScroll.dispose();
+    super.onClose();
+  }
+}

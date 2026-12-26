@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
-import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:quick_actions/quick_actions.dart';
 
 import 'core/di/injector.dart';
@@ -22,16 +22,22 @@ import 'features/voice_recording/capture_pipeline.dart';
 import 'features/voice_recording/recorder_service.dart';
 import 'routes/app_routes.dart';
 
-/// Startup in two phases: what the first frame needs (database, settings,
-/// stores, notification routing) is awaited; everything else initializes
-/// right after, without delaying the UI.
+/// Startup in three phases:
+///  1. [bootstrap] — only what the first frame needs: open the database and
+///     read the settings snapshot in one query. No plugin calls.
+///  2. [bootstrapDeferred] — right after the first frame: notification taps,
+///     shortcuts and a ringing alarm, which the user is waiting on.
+///  3. [_bootstrapIdle] — once the UI has settled: downloads, sync, billing,
+///     reminder rebuild. AI models are never loaded at startup.
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Never print user content in release logs.
   if (kReleaseMode) debugPrint = (String? message, {int? wrapWidth}) {};
+  // One numeral system everywhere: dates used Arabic-Indic digits while
+  // counts and times used Western ones on the same screen.
+  DateFormat.useNativeDigitsByDefaultFor('ar', false);
 
-  await configureDependencies();
-  await initializeDateFormatting();
+  final kv = await configureDependencies();
 
   Get.put(TaskStore(), permanent: true);
   Get.put(OrganizationStore(), permanent: true);
@@ -48,25 +54,23 @@ Future<void> bootstrap() async {
   Get.put(RecorderService(), permanent: true);
   Get.put(SyncService(), permanent: true);
   Get.put(EntitlementService(), permanent: true);
-  await Get.put(NotificationService(), permanent: true).init();
+  Get.put(NotificationService(), permanent: true);
   // Clock tools restore their state before the first frame so a running
   // timer / Pomodoro shows the right time immediately.
-  await Get.put(StopwatchService(), permanent: true).init();
-  await Get.put(TimerService(), permanent: true).init();
-  await Get.put(PomodoroService(), permanent: true).init();
+  await Get.put(StopwatchService(), permanent: true).restore(kv);
+  await Get.put(TimerService(), permanent: true).restore(kv);
+  await Get.put(PomodoroService(), permanent: true).restore(kv);
   Get.put(AlarmService(), permanent: true);
 }
 
 /// Phase two, called after the first frame.
 Future<void> bootstrapDeferred() async {
-  final models = Get.find<ModelManager>();
-  final pipeline = Get.find<CapturePipeline>();
-  models.onInstalled = (_) => pipeline.resumeWaiting();
-  await _guard(models.init);
-  await _guard(Get.find<RecorderService>().init);
-  await _guard(Get.find<SyncService>().init);
-  await _guard(Get.find<EntitlementService>().init);
   Toast.bottomClearance = () => Get.currentRoute == Routes.home ? 88 : 0;
+  final ns = Get.find<NotificationService>();
+  await _guard(ns.init);
+  _setupShortcuts();
+  await _guard(_setupLaunchActions);
+
   final alarms = Get.find<AlarmService>();
   alarms.onRing = (_) {
     if (Get.currentRoute != Routes.alarmRing) Get.toNamed(Routes.alarmRing);
@@ -75,20 +79,30 @@ Future<void> bootstrapDeferred() async {
   if (alarms.ringing.value != null && Get.currentRoute != Routes.alarmRing) {
     unawaited(Get.toNamed(Routes.alarmRing));
   }
-  unawaited(pipeline.kick());
-  unawaited(Get.find<NotificationService>().rescheduleAll());
-  _setupShortcuts();
-  await _setupLaunchActions();
-
-  final ns = Get.find<NotificationService>();
   final payload = ns.launchPayload;
   if (payload != null) {
     ns.launchPayload = null;
-    await ns.handlePayload(payload);
+    // Not awaited: a pushed route's future completes only when it's popped.
+    unawaited(ns.handlePayload(payload));
   }
+  Timer(const Duration(milliseconds: 1200), _bootstrapIdle);
 }
 
-Future<void> _guard(Future<Object?> Function() f) async {
+/// Phase three: background subsystems, one after another so they never
+/// compete with the user's first interactions.
+Future<void> _bootstrapIdle() async {
+  final models = Get.find<ModelManager>();
+  final pipeline = Get.find<CapturePipeline>();
+  models.onInstalled = (_) => pipeline.resumeWaiting();
+  await _guard(models.init);
+  await _guard(Get.find<RecorderService>().init);
+  await _guard(Get.find<NotificationService>().rescheduleAll);
+  await _guard(Get.find<SyncService>().init);
+  await _guard(Get.find<EntitlementService>().init);
+  unawaited(pipeline.kick());
+}
+
+Future<void> _guard(FutureOr<Object?> Function() f) async {
   try {
     await f();
   } catch (e) {

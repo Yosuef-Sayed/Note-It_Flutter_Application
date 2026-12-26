@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import '../onboarding/product_tour.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -12,6 +11,7 @@ import '../../routes/app_routes.dart';
 import '../calendar/calendar_view.dart';
 import '../dashboard/today_view.dart';
 import '../notes/notes_view.dart';
+import '../onboarding/product_tour.dart';
 import '../tasks/tasks_view.dart';
 import '../voice_recording/recorder_service.dart';
 import 'tools_hub.dart';
@@ -30,12 +30,14 @@ class HomeShell extends StatelessWidget {
   static const dockHeight = 72.0;
 
   /// Bottom padding a scrollable tab needs so content clears the dock.
-  static double bottomInset(BuildContext context) => dockHeight + MediaQuery.paddingOf(context).bottom + Gap.xxl;
+  ///
+  /// The shell's Scaffold uses `extendBody`, so inside a tab the bottom
+  /// padding already *is* the dock plus the system bar. (Adding the dock
+  /// height again is what used to push the floating buttons to mid-screen.)
+  static double bottomInset(BuildContext context) => MediaQuery.paddingOf(context).bottom + Gap.xxl;
 
-  /// Floating buttons sit just above the dock (not mid-screen), respecting
-  /// the system navigation bar / home indicator.
-  static double fabBottom(BuildContext context) =>
-      dockHeight + math.max(MediaQuery.paddingOf(context).bottom, Gap.md) + Gap.md;
+  /// Floating buttons sit just above the dock.
+  static double fabBottom(BuildContext context) => MediaQuery.paddingOf(context).bottom + Gap.md;
 
   @override
   Widget build(BuildContext context) {
@@ -65,11 +67,17 @@ class FadeThroughStack extends StatefulWidget {
 
 class _FadeThroughStackState extends State<FadeThroughStack> with SingleTickerProviderStateMixin {
   late final _c = AnimationController(vsync: this, duration: Motion.medium, value: 1);
+  late final _curve = CurvedAnimation(parent: _c, curve: Motion.stroke);
+  late final _scale = Tween(begin: 0.985, end: 1.0).animate(_curve);
+
+  /// Tabs are built the first time they're opened, not all at launch.
+  late final _visited = {widget.index};
 
   @override
   void didUpdateWidget(FadeThroughStack old) {
     super.didUpdateWidget(old);
     if (old.index != widget.index) {
+      _visited.add(widget.index);
       if (MediaQuery.disableAnimationsOf(context)) {
         _c.value = 1;
       } else {
@@ -80,32 +88,35 @@ class _FadeThroughStackState extends State<FadeThroughStack> with SingleTickerPr
 
   @override
   void dispose() {
+    _curve.dispose();
     _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final curve = CurvedAnimation(parent: _c, curve: Motion.stroke);
     return Stack(
       fit: StackFit.expand,
       children: [
         for (var i = 0; i < widget.children.length; i++)
-          Offstage(
-            offstage: i != widget.index,
-            child: TickerMode(
-              enabled: i == widget.index,
-              child: i == widget.index
-                  ? FadeTransition(
-                      opacity: curve,
-                      child: ScaleTransition(
-                        scale: Tween(begin: 0.985, end: 1.0).animate(curve),
-                        child: widget.children[i],
-                      ),
-                    )
-                  : widget.children[i],
+          if (!_visited.contains(i))
+            const SizedBox.shrink()
+          else
+            // The same wrappers stay in place for every tab so switching
+            // never rebuilds a tab's element tree (scroll and filters kept).
+            Offstage(
+              offstage: i != widget.index,
+              child: TickerMode(
+                enabled: i == widget.index,
+                child: FadeTransition(
+                  opacity: i == widget.index ? _curve : kAlwaysCompleteAnimation,
+                  child: ScaleTransition(
+                    scale: i == widget.index ? _scale : kAlwaysCompleteAnimation,
+                    child: RepaintBoundary(child: widget.children[i]),
+                  ),
+                ),
+              ),
             ),
-          ),
       ],
     );
   }
@@ -252,7 +263,7 @@ class CaptureButton extends StatelessWidget {
     final t = context.tokens;
     final rec = Get.isRegistered<RecorderService>() ? Get.find<RecorderService>() : null;
     return Positioned(
-      top: -26,
+      top: -36,
       child: Semantics(
         button: true,
         label: 'nav_capture'.tr,
@@ -261,12 +272,14 @@ class CaptureButton extends StatelessWidget {
           onTap: () => Get.toNamed(Routes.capture),
           onLongPress: () => Get.toNamed(Routes.capture, arguments: {'autostart': true}),
           child: Container(
-            width: 76,
-            height: 76,
+            width: 100,
+            height: 100,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: t.paper,
-              boxShadow: [BoxShadow(color: t.accent.withValues(alpha: 0.35), blurRadius: 22, offset: const Offset(0, 6))],
+              color: Colors.transparent,
+              boxShadow: [
+                BoxShadow(color: t.accent.withValues(alpha: 0.35), blurRadius: 22, offset: const Offset(0, 6)),
+              ],
             ),
             child: ClipOval(
               child: Obx(() {

@@ -158,9 +158,9 @@ class FlashcardRepository {
   Future<void> reorderDecks(List<String> ids) async {
     await _db.transaction(() async {
       for (var i = 0; i < ids.length; i++) {
-        await (_db.update(_db.decks)..where((d) => d.id.equals(ids[i]))).write(
-          DecksCompanion(sortOrder: Value(i), updatedAt: Value(_utc)),
-        );
+        await (_db.update(
+          _db.decks,
+        )..where((d) => d.id.equals(ids[i]))).write(DecksCompanion(sortOrder: Value(i), updatedAt: Value(_utc)));
       }
     });
     for (final id in ids) {
@@ -180,19 +180,22 @@ class FlashcardRepository {
   /// Deletes a deck and its cards (tombstoned while sync is on).
   Future<void> deleteDeck(String id) async {
     final now = _utc;
-    final cardIds = await (_db.selectOnly(
-      _db.cards,
-    )..addColumns([_db.cards.id])..where(_db.cards.deckId.equals(id))).map((r) => r.read(_db.cards.id)!).get();
+    final cardIds =
+        await (_db.selectOnly(_db.cards)
+              ..addColumns([_db.cards.id])
+              ..where(_db.cards.deckId.equals(id)))
+            .map((r) => r.read(_db.cards.id)!)
+            .get();
     for (final c in cardIds) {
       await _db.removeSearch(c);
     }
     if (_tracker.keepTombstones) {
-      await (_db.update(_db.cards)..where((c) => c.deckId.equals(id))).write(
-        CardsCompanion(deletedAt: Value(now), updatedAt: Value(now)),
-      );
-      await (_db.update(_db.decks)..where((d) => d.id.equals(id))).write(
-        DecksCompanion(deletedAt: Value(now), updatedAt: Value(now)),
-      );
+      await (_db.update(
+        _db.cards,
+      )..where((c) => c.deckId.equals(id))).write(CardsCompanion(deletedAt: Value(now), updatedAt: Value(now)));
+      await (_db.update(
+        _db.decks,
+      )..where((d) => d.id.equals(id))).write(DecksCompanion(deletedAt: Value(now), updatedAt: Value(now)));
       for (final c in cardIds) {
         await _tracker.track(entityCards, c);
       }
@@ -272,14 +275,15 @@ class FlashcardRepository {
     await _tracker.track(entityCards, c.id);
   }
 
-  Future<void> duplicateCard(Flashcard c) => createCard(deckId: c.deckId, front: c.front, back: c.back, tagIds: c.tagIds);
+  Future<void> duplicateCard(Flashcard c) =>
+      createCard(deckId: c.deckId, front: c.front, back: c.back, tagIds: c.tagIds);
 
   Future<void> reorderCards(List<String> ids) async {
     await _db.transaction(() async {
       for (var i = 0; i < ids.length; i++) {
-        await (_db.update(_db.cards)..where((c) => c.id.equals(ids[i]))).write(
-          CardsCompanion(sortOrder: Value(i), updatedAt: Value(_utc)),
-        );
+        await (_db.update(
+          _db.cards,
+        )..where((c) => c.id.equals(ids[i]))).write(CardsCompanion(sortOrder: Value(i), updatedAt: Value(_utc)));
       }
     });
     for (final id in ids) {
@@ -290,9 +294,9 @@ class FlashcardRepository {
   Future<void> deleteCard(String id) async {
     await _db.removeSearch(id);
     if (_tracker.keepTombstones) {
-      await (_db.update(_db.cards)..where((c) => c.id.equals(id))).write(
-        CardsCompanion(deletedAt: Value(_utc), updatedAt: Value(_utc)),
-      );
+      await (_db.update(
+        _db.cards,
+      )..where((c) => c.id.equals(id))).write(CardsCompanion(deletedAt: Value(_utc), updatedAt: Value(_utc)));
       await _tracker.track(entityCards, id);
     } else {
       await (_db.delete(_db.cardReviews)..where((r) => r.cardId.equals(id))).go();
@@ -318,7 +322,9 @@ class FlashcardRepository {
     final all = (await s.get()).map(cardOf).toList();
     final due = all.where((c) => c.isDue(now)).toList()..sort((a, b) => a.due.compareTo(b.due));
     final decks = {
-      for (final d in await (_db.select(_db.decks)..where((d) => d.deletedAt.isNull() & d.isArchived.equals(false))).get())
+      for (final d in await (_db.select(
+        _db.decks,
+      )..where((d) => d.deletedAt.isNull() & d.isArchived.equals(false))).get())
         d.id: d,
     };
     final startOfDay = DateTime(now.toLocal().year, now.toLocal().month, now.toLocal().day).toUtc();
@@ -413,10 +419,7 @@ class FlashcardRepository {
   /// Practice grading: accuracy only, scheduling untouched.
   Future<void> recordPractice(Flashcard c, bool correct) async {
     await (_db.update(_db.cards)..where((x) => x.id.equals(c.id))).write(
-      CardsCompanion(
-        correct: Value(c.correct + (correct ? 1 : 0)),
-        incorrect: Value(c.incorrect + (correct ? 0 : 1)),
-      ),
+      CardsCompanion(correct: Value(c.correct + (correct ? 1 : 0)), incorrect: Value(c.incorrect + (correct ? 0 : 1))),
     );
   }
 

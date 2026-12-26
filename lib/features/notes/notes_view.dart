@@ -8,6 +8,7 @@ import '../../core/services/settings_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
@@ -38,7 +39,14 @@ class NotesController extends GetxController {
     _listen();
   }
 
-  void _listen() {
+  /// Cards are loaded a page at a time and the live query grows as the user
+  /// scrolls, so thousands of notes cost no more than a screenful.
+  static const _page = 40;
+  int _limit = _page;
+  bool _more = true;
+
+  void _listen({bool reset = true}) {
+    if (reset) _limit = _page;
     _sub?.cancel();
     _sub = _repo
         .watchNotes(
@@ -47,12 +55,21 @@ class NotesController extends GetxController {
             favoritesOnly: favoritesOnly.value,
             sort: sort.value,
             tagIds: tagIds.toSet(),
+            limit: _limit,
           ),
         )
         .listen((v) {
+          _more = v.length >= _limit;
           notes.assignAll(v);
           loaded.value = true;
         });
+  }
+
+  void loadMore() {
+    if (!_more) return;
+    _more = false; // until the larger page arrives
+    _limit += _page;
+    _listen(reset: false);
   }
 
   void selectAll() {
@@ -65,15 +82,12 @@ class NotesController extends GetxController {
 
   bool get filtered => folderId.value != null || favoritesOnly.value || tagIds.isNotEmpty;
 
-  /// Drag-and-drop reorder (switches the list to custom order). The local
-  /// list updates immediately so the dropped card doesn't jump back.
-  Future<void> reorder(List<Note> visible, int from, int to) async {
-    if (to > from) to -= 1;
-    final list = [...visible];
-    list.insert(to, list.removeAt(from));
-    notes.assignAll([...notes.where((n) => n.isPinned), ...list]);
-    sort.value = NoteSort.custom;
-    await _repo.reorder(list.map((n) => n.id).toList());
+  /// Drag-and-drop: places [n] between its new neighbours and switches to
+  /// the custom order, starting from the order currently on screen.
+  Future<void> move(Note n, Note? above, Note? below) async {
+    final from = sort.value;
+    await _repo.moveBetween(n.id, above: above?.id, below: below?.id, from: from);
+    if (from != NoteSort.custom) sort.value = NoteSort.custom;
   }
 
   @override
@@ -96,118 +110,121 @@ class NotesView extends StatelessWidget {
     return DotGrid(
       child: SafeArea(
         bottom: false,
-        child: Obx(() {
-          final pinned = c.notes.where((n) => n.isPinned).toList();
-          final others = c.notes.where((n) => !n.isPinned).toList();
-          final grid = settings.notesGrid.value;
-          return CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.md, 0),
-                sliver: SliverToBoxAdapter(
-                  child: Row(
-                    children: [
-                      Expanded(child: HighlightTitle('notes'.tr, style: context.text.displaySmall)),
-                      IconCircleButton(
-                        icon: Icons.search_rounded,
-                        tooltip: 'search'.tr,
-                        onTap: () => Get.toNamed(Routes.search),
-                      ),
-                      const SizedBox(width: Gap.xs),
-                      _NotesMenu(controller: c),
-                      const HubButton(),
-                    ],
-                  ),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 56,
-                  child: ListView(
-                    padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.sm + 2),
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      _FilterChip(
-                        label: 'all'.tr,
-                        selected: c.folderId.value == null && !c.favoritesOnly.value,
-                        onTap: c.selectAll,
-                      ),
-                      _FilterChip(
-                        label: 'favorites'.tr,
-                        icon: Icons.star_rounded,
-                        selected: c.favoritesOnly.value,
-                        onTap: () {
-                          c.folderId.value = null;
-                          c.favoritesOnly.toggle();
-                        },
-                      ),
-                      for (final f in org.folders.where((f) => f.kind != FolderKind.tasks))
-                        _FilterChip(
-                          label: f.name,
-                          dot: Color(f.color),
-                          selected: c.folderId.value == f.id,
-                          onTap: () {
-                            c.favoritesOnly.value = false;
-                            c.folderId.value = c.folderId.value == f.id ? null : f.id;
-                          },
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (n) {
+            if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 900) c.loadMore();
+            return false;
+          },
+          child: Obx(() {
+            final pinned = c.notes.where((n) => n.isPinned).toList();
+            final others = c.notes.where((n) => !n.isPinned).toList();
+            final grid = settings.notesGrid.value;
+            return CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.md, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Row(
+                      children: [
+                        Expanded(child: HighlightTitle('notes'.tr, style: context.text.displaySmall)),
+                        IconCircleButton(
+                          icon: Icons.search_rounded,
+                          tooltip: 'search'.tr,
+                          onTap: () => Get.toNamed(Routes.search),
                         ),
-                      for (final tag in org.tags)
-                        _FilterChip(
-                          label: '#${tag.name}',
-                          dot: Color(tag.color),
-                          selected: c.tagIds.contains(tag.id),
-                          onTap: () => c.toggleTag(tag.id),
-                        ),
-                      _FilterChip(
-                        label: 'new_folder'.tr,
-                        icon: Icons.add_rounded,
-                        selected: false,
-                        onTap: () => Get.toNamed(Routes.organize),
-                      ),
-                      _FilterChip(
-                        label: 'archive'.tr,
-                        icon: Icons.archive_outlined,
-                        selected: false,
-                        onTap: () => Get.toNamed(Routes.archive),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (!c.loaded.value)
-                const SliverToBoxAdapter(child: SizedBox(height: 400, child: SkeletonList()))
-              else if (c.notes.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: HomeShell.bottomInset(context)),
-                    child: EmptyState(
-                      illustration: Illustration.notes,
-                      title: 'notes_empty_title'.tr,
-                      body: 'notes_empty_body'.tr,
-                      action: FilledButton.icon(
-                        onPressed: () => Get.toNamed(Routes.note),
-                        icon: const Icon(Icons.edit_rounded),
-                        label: Text('new_note'.tr),
-                      ),
+                        const SizedBox(width: Gap.xs),
+                        _NotesMenu(controller: c),
+                        const HubButton(),
+                      ],
                     ),
                   ),
-                )
-              else ...[
-                if (pinned.isNotEmpty) ...[
-                  _header(context, 'pinned'.tr, pinned.length),
-                  _notes(context, pinned, grid),
-                  if (others.isNotEmpty) _header(context, 'others'.tr, others.length),
+                ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 56,
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.sm + 2),
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        _FilterChip(
+                          label: 'all'.tr,
+                          selected: c.folderId.value == null && !c.favoritesOnly.value,
+                          onTap: c.selectAll,
+                        ),
+                        _FilterChip(
+                          label: 'favorites'.tr,
+                          icon: Icons.star_rounded,
+                          selected: c.favoritesOnly.value,
+                          onTap: () {
+                            c.folderId.value = null;
+                            c.favoritesOnly.toggle();
+                          },
+                        ),
+                        for (final f in org.folders.where((f) => f.kind != FolderKind.tasks))
+                          _FilterChip(
+                            label: f.name,
+                            dot: Color(f.color),
+                            selected: c.folderId.value == f.id,
+                            onTap: () {
+                              c.favoritesOnly.value = false;
+                              c.folderId.value = c.folderId.value == f.id ? null : f.id;
+                            },
+                          ),
+                        for (final tag in org.tags)
+                          _FilterChip(
+                            label: '#${tag.name}',
+                            dot: Color(tag.color),
+                            selected: c.tagIds.contains(tag.id),
+                            onTap: () => c.toggleTag(tag.id),
+                          ),
+                        _FilterChip(
+                          label: 'new_folder'.tr,
+                          icon: Icons.add_rounded,
+                          selected: false,
+                          onTap: () => Get.toNamed(Routes.organize),
+                        ),
+                        _FilterChip(
+                          label: 'archive'.tr,
+                          icon: Icons.archive_outlined,
+                          selected: false,
+                          onTap: () => Get.toNamed(Routes.archive),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (!c.loaded.value)
+                  const SliverToBoxAdapter(child: SizedBox(height: 400, child: SkeletonList()))
+                else if (c.notes.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: HomeShell.bottomInset(context)),
+                      child: EmptyState(
+                        illustration: Illustration.notes,
+                        title: 'notes_empty_title'.tr,
+                        body: 'notes_empty_body'.tr,
+                        action: FilledButton.icon(
+                          onPressed: () => Get.toNamed(Routes.note),
+                          icon: const Icon(Icons.edit_rounded),
+                          label: Text('new_note'.tr),
+                        ),
+                      ),
+                    ),
+                  )
+                else ...[
+                  if (pinned.isNotEmpty) ...[
+                    _header(context, 'pinned'.tr, pinned.length),
+                    _notes(context, c, pinned, grid),
+                    if (others.isNotEmpty) _header(context, 'others'.tr, null),
+                  ],
+                  _notes(context, c, others, grid),
                 ],
-                if (c.sort.value == NoteSort.custom && !grid)
-                  _reorderable(context, c, others)
-                else
-                  _notes(context, others, grid),
+                SliverToBoxAdapter(child: SizedBox(height: HomeShell.bottomInset(context) + 56)),
               ],
-              SliverToBoxAdapter(child: SizedBox(height: HomeShell.bottomInset(context) + 56)),
-            ],
-          );
-        }),
+            );
+          }),
+        ),
       ),
     ).withFab(
       context,
@@ -240,61 +257,33 @@ class NotesView extends StatelessWidget {
     );
   }
 
-  Widget _header(BuildContext context, String title, int count) => SliverPadding(
+  Widget _header(BuildContext context, String title, int? count) => SliverPadding(
     padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, 0),
     sliver: SliverToBoxAdapter(child: SectionHeader(title, count: count)),
   );
 
-  Widget _notes(BuildContext context, List<Note> notes, bool grid) {
+  Widget _notes(BuildContext context, NotesController c, List<Note> notes, bool grid) {
     final width = MediaQuery.sizeOf(context).width;
     final cols = width > 900 ? 4 : (width > 600 ? 3 : 2);
-    if (grid) {
-      return SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
-        sliver: SliverGrid.builder(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: cols,
-            mainAxisSpacing: Gap.md,
-            crossAxisSpacing: Gap.md,
-            childAspectRatio: 0.82,
-          ),
-          itemCount: notes.length,
-          itemBuilder: (_, i) => NoteCard(note: notes[i], onLongPress: () => NoteActions.sheet(notes[i])),
-        ),
-      );
-    }
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
-      sliver: SliverList.separated(
-        itemCount: notes.length,
-        separatorBuilder: (_, _) => const SizedBox(height: Gap.md),
-        itemBuilder: (_, i) => NoteCard(note: notes[i], list: true, onLongPress: () => NoteActions.sheet(notes[i])),
-      ),
-    );
-  }
-
-  /// List mode with drag handles (custom order).
-  Widget _reorderable(BuildContext context, NotesController c, List<Note> notes) {
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
-      sliver: SliverReorderableList(
-        itemCount: notes.length,
-        onReorder: (a, b) => c.reorder(notes, a, b),
-        proxyDecorator: (child, _, anim) => AnimatedBuilder(
-          animation: anim,
-          builder: (context, _) => Transform.scale(
-            scale: 1 + 0.03 * anim.value,
-            child: Material(color: Colors.transparent, elevation: 8 * anim.value, child: child),
-          ),
-        ),
-        itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
-          key: ValueKey(notes[i].id),
-          index: i,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: Gap.md),
-            child: NoteCard(note: notes[i], list: true, onLongPress: null),
-          ),
-        ),
+      sliver: SliverDragReorder<Note>(
+        // Separate state per layout: list and grid measure items differently.
+        key: ValueKey('${grid ? 'grid' : 'list'}-${notes.firstOrNull?.isPinned ?? false}'),
+        items: notes,
+        idOf: (n) => n.id,
+        spacing: Gap.md,
+        gridDelegate: grid
+            ? SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                mainAxisSpacing: Gap.md,
+                crossAxisSpacing: Gap.md,
+                childAspectRatio: 0.82,
+              )
+            : null,
+        itemBuilder: (_, n) => NoteCard(note: n, list: !grid),
+        onMove: c.move,
+        onMenu: NoteActions.sheet,
       ),
     );
   }

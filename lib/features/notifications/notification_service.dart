@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:get/get.dart' hide Value;
-import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/data/latest_10y.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/di/injector.dart';
@@ -56,7 +56,7 @@ class NotificationService extends GetxService {
   String? launchPayload;
 
   Future<NotificationService> init() async {
-    tzdata.initializeTimeZones();
+    ensureTimeZones();
     await _syncTimezone();
     const android = AndroidInitializationSettings('@drawable/ic_stat_noteit');
     const darwin = DarwinInitializationSettings(
@@ -74,6 +74,15 @@ class NotificationService extends GetxService {
     await _createChannels();
     await refreshPermissionState();
     return this;
+  }
+
+  static bool _tzReady = false;
+
+  /// Loads the time-zone database once, on first use (it's large).
+  static void ensureTimeZones() {
+    if (_tzReady) return;
+    tzdata.initializeTimeZones();
+    _tzReady = true;
   }
 
   Future<void> _syncTimezone() async {

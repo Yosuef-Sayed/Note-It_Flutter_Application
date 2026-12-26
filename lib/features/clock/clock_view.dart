@@ -21,6 +21,7 @@ import '../../core/widgets/paper.dart';
 import '../../core/widgets/pickers.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/services/clock_math.dart';
+import '../notifications/notification_service.dart';
 import '../notifications/permission_card.dart';
 import 'alarm_service.dart';
 import 'analog_clock.dart';
@@ -114,6 +115,7 @@ class _ClockTabState extends State<_ClockTab> {
   @override
   void initState() {
     super.initState();
+    NotificationService.ensureTimeZones();
     _db.getKv(_kZones).then((v) {
       if (v == null || !mounted) return;
       try {

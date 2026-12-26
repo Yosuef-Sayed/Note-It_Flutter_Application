@@ -50,8 +50,12 @@ class _NoteItAppState extends State<NoteItApp> {
   @override
   Widget build(BuildContext context) {
     final s = Get.find<SettingsService>();
-    return Obx(
-      () => GetMaterialApp(
+    return Obx(() {
+      // Read here (inside Obx) so a change re-runs the builder below; reads
+      // inside `builder` itself aren't tracked.
+      final appScale = s.appScale.value;
+      final reduceMotion = s.reduceMotion.value;
+      return GetMaterialApp(
         title: 'Note It!',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(brightness: Brightness.light, accent: s.accent.value),
@@ -84,18 +88,18 @@ class _NoteItAppState extends State<NoteItApp> {
               child: child!,
             );
           }
-                    // App display size multiplies the system text scale; extreme
+          // App display size multiplies the system text scale; extreme
           // combinations are capped so layouts never break.
-          final scale = (mq.textScaler.scale(1) * s.appScale.value).clamp(0.85, 1.7);
+          final scale = (mq.textScaler.scale(1) * appScale).clamp(0.85, 1.7);
           return MediaQuery(
             data: mq.copyWith(
               textScaler: TextScaler.linear(scale),
-              disableAnimations: mq.disableAnimations || s.reduceMotion.value,
+              disableAnimations: mq.disableAnimations || reduceMotion,
             ),
             child: child!,
           );
         },
-      ),
-    );
+      );
+    });
   }
 }

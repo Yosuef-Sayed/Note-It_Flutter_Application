@@ -7,6 +7,7 @@ import '../../domain/repositories/repositories.dart';
 import '../database/app_database.dart';
 import 'change_tracker.dart';
 import 'mappers.dart';
+import 'row_order.dart';
 
 class NoteRepositoryImpl implements NoteRepository {
   NoteRepositoryImpl(this._db, this._tracker, {DateTime Function()? clock}) : _now = clock ?? DateTime.now;
@@ -22,32 +23,68 @@ class NoteRepositoryImpl implements NoteRepository {
 
   $NotesTable get _t => _db.notes;
 
+  /// Characters of text a list card can show.
+  static const previewLength = 420;
+
   @override
   Stream<List<Note>> watchNotes(NoteQuery q) {
-    final s = _db.select(_t)..where((n) => n.deletedAt.isNull());
+    // Only what a card needs: the rich-text body (often tens of KB per note)
+    // stays on disk, and the text is cut in SQL.
+    final excerpt = _t.plainText.substr(1, previewLength);
+    final s = _db.selectOnly(_t)
+      ..addColumns([
+        for (final c in _t.$columns)
+          if (c.name != _t.body.name && c.name != _t.plainText.name) c,
+        excerpt,
+      ])
+      ..where(_t.deletedAt.isNull());
     if (q.trashed) {
-      s.where((n) => n.trashedAt.isNotNull());
+      s.where(_t.trashedAt.isNotNull());
     } else {
-      s.where((n) => n.trashedAt.isNull() & n.isArchived.equals(q.archived));
+      s.where(_t.trashedAt.isNull() & _t.isArchived.equals(q.archived));
     }
-    if (q.folderId != null) s.where((n) => n.folderId.equals(q.folderId!));
-    if (q.favoritesOnly) s.where((n) => n.isFavorite.equals(true));
+    if (q.folderId != null) s.where(_t.folderId.equals(q.folderId!));
+    if (q.favoritesOnly) s.where(_t.isFavorite.equals(true));
     for (final tagId in q.tagIds) {
       // Tag ids are UUIDs, so a quoted substring match is exact.
-      s.where((n) => n.tagIds.like('%"$tagId"%'));
+      s.where(_t.tagIds.like('%"$tagId"%'));
     }
     s.orderBy([
-      if (!q.trashed) (n) => OrderingTerm.desc(n.isPinned),
+      if (!q.trashed) OrderingTerm.desc(_t.isPinned),
       switch (q.sort) {
-        NoteSort.updated => (n) => OrderingTerm.desc(n.updatedAt),
-        NoteSort.created => (n) => OrderingTerm.desc(n.createdAt),
-        NoteSort.title => (n) => OrderingTerm.asc(n.title.collate(Collate.noCase)),
-        NoteSort.custom => (n) => OrderingTerm.asc(n.sortOrder),
+        NoteSort.updated => OrderingTerm.desc(_t.updatedAt),
+        NoteSort.created => OrderingTerm.desc(_t.createdAt),
+        NoteSort.title => OrderingTerm.asc(_t.title.collate(Collate.noCase)),
+        NoteSort.custom => OrderingTerm.asc(_t.sortOrder),
       },
-      if (q.sort == NoteSort.custom) (n) => OrderingTerm.desc(n.updatedAt),
+      if (q.sort == NoteSort.custom) OrderingTerm.desc(_t.updatedAt),
     ]);
-    return s.watch().map((rows) => rows.map((r) => r.toEntity()).toList());
+    if (q.limit != null) s.limit(q.limit!);
+    return s.watch().map((rows) => [for (final r in rows) _preview(r, excerpt)]);
   }
+
+  Note _preview(TypedResult r, Expression<String> excerpt) => Note(
+    isPreview: true,
+    id: r.read(_t.id)!,
+    title: r.read(_t.title)!,
+    body: '',
+    plainText: r.read(excerpt) ?? '',
+    folderId: r.read(_t.folderId),
+    tagIds: decodeIds(r.read(_t.tagIds)!),
+    tint: r.read(_t.tint)!,
+    isPinned: r.read(_t.isPinned)!,
+    isFavorite: r.read(_t.isFavorite)!,
+    isArchived: r.read(_t.isArchived)!,
+    source: NoteSource.values[r.read(_t.source)!.clamp(0, NoteSource.values.length - 1)],
+    createdAt: r.read(_t.createdAt)!,
+    updatedAt: r.read(_t.updatedAt)!,
+    trashedAt: r.read(_t.trashedAt),
+    kind: NoteKind.values[r.read(_t.kind)!.clamp(0, NoteKind.values.length - 1)],
+    codeLanguage: r.read(_t.codeLanguage),
+    fontSize: r.read(_t.fontSize),
+    sortOrder: r.read(_t.sortOrder)!,
+    sourceCaptureId: r.read(_t.sourceCaptureId),
+  );
 
   @override
   Stream<int> watchCount() {
@@ -115,16 +152,18 @@ class NoteRepositoryImpl implements NoteRepository {
   @override
   Future<void> save(Note note) async {
     final now = _now().toUtc();
+    // A preview carries only an excerpt: never write its text back.
+    final keepText = note.isPreview;
     await _db.transaction(() async {
       final before = await (_db.select(_t)..where((n) => n.id.equals(note.id))).getSingleOrNull();
-      if (before != null && (before.body != note.body || before.title != note.title)) {
+      if (before != null && !keepText && (before.body != note.body || before.title != note.title)) {
         await _maybeSnapshot(before, now);
       }
       await (_db.update(_t)..where((n) => n.id.equals(note.id))).write(
         NotesCompanion(
           title: Value(note.title),
-          body: Value(note.body),
-          plainText: Value(note.plainText),
+          body: keepText ? const Value.absent() : Value(note.body),
+          plainText: keepText ? const Value.absent() : Value(note.plainText),
           folderId: Value(note.folderId),
           tagIds: Value(encodeIds(note.tagIds)),
           tint: Value(note.tint),
@@ -139,7 +178,7 @@ class NoteRepositoryImpl implements NoteRepository {
         ),
       );
     });
-    await _index(note.id, note.title, note.plainText);
+    if (!keepText) await _index(note.id, note.title, note.plainText);
     await _tracker.track(SyncEntity.notes, note.id);
   }
 
@@ -177,17 +216,26 @@ class NoteRepositoryImpl implements NoteRepository {
   }
 
   @override
-  Future<void> reorder(List<String> orderedIds) async {
-    final now = _now().toUtc();
-    await _db.transaction(() async {
-      for (var i = 0; i < orderedIds.length; i++) {
-        await (_db.update(
-          _t,
-        )..where((n) => n.id.equals(orderedIds[i]))).write(NotesCompanion(sortOrder: Value(i), updatedAt: Value(now)));
-      }
-    });
-    for (final id in orderedIds) {
-      await _tracker.track(SyncEntity.notes, id);
+  Future<void> moveBetween(String id, {String? above, String? below, NoteSort from = NoteSort.custom}) async {
+    final order = switch (from) {
+      NoteSort.updated => 'updated_at DESC',
+      NoteSort.created => 'created_at DESC',
+      NoteSort.title => 'title COLLATE NOCASE ASC',
+      NoteSort.custom => 'sort_order ASC, updated_at DESC',
+    };
+    final touched = await moveRowBetween(
+      _db,
+      table: _t.actualTableName,
+      id: id,
+      above: above,
+      below: below,
+      listOrder: 'is_pinned DESC, $order',
+      listFilter: 'deleted_at IS NULL AND trashed_at IS NULL',
+      renumberFirst: from != NoteSort.custom,
+      updates: {_t},
+    );
+    for (final x in touched) {
+      await _tracker.track(SyncEntity.notes, x);
     }
   }
 

@@ -20,8 +20,8 @@ import 'alarm_service.dart';
 mixin _Persisted on GetxService {
   AppDatabase get _db => sl<AppDatabase>();
   String get _key;
-  Future<Map<String, dynamic>?> _load() async {
-    final raw = await _db.getKv(_key);
+  Map<String, dynamic>? _decode(Map<String, String> kv) {
+    final raw = kv[_key];
     if (raw == null) return null;
     try {
       return jsonDecode(raw) as Map<String, dynamic>;
@@ -48,8 +48,9 @@ class StopwatchService extends GetxService with _Persisted {
   Duration get elapsed => _base + _sw.elapsed;
   bool get isZero => elapsed == Duration.zero && laps.isEmpty;
 
-  Future<StopwatchService> init() async {
-    final s = await _load();
+  /// Restores state from the startup key-value snapshot.
+  Future<StopwatchService> restore(Map<String, String> kv) async {
+    final s = _decode(kv);
     if (s != null) {
       _base = Duration(milliseconds: s['base'] as int? ?? 0);
       laps.assignAll([for (final l in (s['laps'] as List? ?? const [])) Duration(milliseconds: l as int)]);
@@ -136,8 +137,9 @@ class TimerService extends GetxService with _Persisted {
       ? 0
       : (1 - remaining.inMilliseconds / total.value.inMilliseconds).clamp(0.0, 1.0);
 
-  Future<TimerService> init() async {
-    final s = await _load();
+  /// Restores state from the startup key-value snapshot.
+  Future<TimerService> restore(Map<String, String> kv) async {
+    final s = _decode(kv);
     if (s == null) return this;
     total.value = Duration(milliseconds: s['total'] as int? ?? 300000);
     label.value = s['label'] as String? ?? '';
@@ -292,8 +294,9 @@ class PomodoroService extends GetxService with _Persisted {
       running.value ? _remainingAtStart - _sw.elapsed : (_remainingAtStart == Duration.zero ? planned : _remainingAtStart);
   double get progress => (1 - remaining.inMilliseconds / planned.inMilliseconds).clamp(0.0, 1.0);
 
-  Future<PomodoroService> init() async {
-    final s = await _load();
+  /// Restores state from the startup key-value snapshot.
+  Future<PomodoroService> restore(Map<String, String> kv) async {
+    final s = _decode(kv);
     if (s == null) return this;
     phase.value = PomodoroPhase.values.byName(s['phase'] as String? ?? 'focus');
     focusDone.value = s['focusDone'] as int? ?? 0;

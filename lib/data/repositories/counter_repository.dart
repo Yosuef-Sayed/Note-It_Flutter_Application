@@ -39,20 +39,27 @@ class Counter {
   bool get isComplete => hasTarget && count >= target!;
   double get progress => hasTarget ? (count / target!).clamp(0.0, 1.0) : 0;
 
-  Counter copyWith({String? name, String? description, String? icon, int? color, int? target, bool clearTarget = false, int? step}) =>
-      Counter(
-        id: id,
-        name: name ?? this.name,
-        description: description ?? this.description,
-        icon: icon ?? this.icon,
-        color: color ?? this.color,
-        target: clearTarget ? null : (target ?? this.target),
-        count: count,
-        step: step ?? this.step,
-        sortOrder: sortOrder,
-        completedAt: completedAt,
-        createdAt: createdAt,
-      );
+  Counter copyWith({
+    String? name,
+    String? description,
+    String? icon,
+    int? color,
+    int? target,
+    bool clearTarget = false,
+    int? step,
+  }) => Counter(
+    id: id,
+    name: name ?? this.name,
+    description: description ?? this.description,
+    icon: icon ?? this.icon,
+    color: color ?? this.color,
+    target: clearTarget ? null : (target ?? this.target),
+    count: count,
+    step: step ?? this.step,
+    sortOrder: sortOrder,
+    completedAt: completedAt,
+    createdAt: createdAt,
+  );
 
   static Counter of(CounterRow r) => Counter(
     id: r.id,
@@ -86,9 +93,9 @@ class CounterRepository {
           .watch()
           .map((rows) => rows.map(Counter.of).toList());
 
-  Stream<Counter?> watch(String id) => (_db.select(
-    _db.counters,
-  )..where((c) => c.id.equals(id) & c.deletedAt.isNull())).watchSingleOrNull().map((r) => r == null ? null : Counter.of(r));
+  Stream<Counter?> watch(String id) => (_db.select(_db.counters)..where((c) => c.id.equals(id) & c.deletedAt.isNull()))
+      .watchSingleOrNull()
+      .map((r) => r == null ? null : Counter.of(r));
 
   Future<Counter?> get(String id) async {
     final r = await (_db.select(_db.counters)..where((c) => c.id.equals(id))).getSingleOrNull();
@@ -224,9 +231,9 @@ class CounterRepository {
     await (_db.delete(_db.counterEvents)..where((e) => e.counterId.equals(id))).go();
     if (_tracker.keepTombstones) {
       final now = DateTime.now().toUtc();
-      await (_db.update(_db.counters)..where((c) => c.id.equals(id))).write(
-        CountersCompanion(deletedAt: Value(now), updatedAt: Value(now)),
-      );
+      await (_db.update(
+        _db.counters,
+      )..where((c) => c.id.equals(id))).write(CountersCompanion(deletedAt: Value(now), updatedAt: Value(now)));
       await _tracker.track(entity, id);
     } else {
       await (_db.delete(_db.counters)..where((c) => c.id.equals(id))).go();

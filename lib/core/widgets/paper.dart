@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show PointMode;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -34,20 +34,22 @@ class _DotGridPainter extends CustomPainter {
   final Color color;
   final double spacing;
 
+  static const _scale = 3.0;
+  static final _tiles = <(Color, double), ui.ImageShader>{};
+
+  /// One dot rendered into a small tile, repeated by the GPU. Drawing ~800
+  /// separate round points instead made every frame of every screen slow.
+  ui.ImageShader _shader() => _tiles[(color, spacing)] ??= () {
+    final side = (spacing * _scale).round();
+    final rec = ui.PictureRecorder();
+    Canvas(rec).drawCircle(Offset(side / 2, side / 2), 0.8 * _scale, Paint()..color = color);
+    final image = rec.endRecording().toImageSync(side, side);
+    final m = Matrix4.diagonal3Values(spacing / side, spacing / side, 1);
+    return ui.ImageShader(image, TileMode.repeated, TileMode.repeated, m.storage);
+  }();
+
   @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.6;
-    final points = <Offset>[];
-    for (double y = spacing / 2; y < size.height; y += spacing) {
-      for (double x = spacing / 2; x < size.width; x += spacing) {
-        points.add(Offset(x, y));
-      }
-    }
-    canvas.drawPoints(PointMode.points, points, p);
-  }
+  void paint(Canvas canvas, Size size) => canvas.drawRect(Offset.zero & size, Paint()..shader = _shader());
 
   @override
   bool shouldRepaint(_DotGridPainter old) => old.color != color || old.spacing != spacing;

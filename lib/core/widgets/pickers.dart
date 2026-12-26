@@ -128,7 +128,13 @@ class ChoiceTile<T> extends StatelessWidget {
 
 /// Pill segmented control. Labels shrink to fit instead of clipping.
 class InkSegmented<T> extends StatelessWidget {
-  const InkSegmented({super.key, required this.value, required this.options, required this.onChanged, this.height = 44});
+  const InkSegmented({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.height = 44,
+  });
   final T value;
   final List<Option<T>> options;
   final ValueChanged<T> onChanged;
@@ -162,43 +168,47 @@ class InkSegmented<T> extends StatelessWidget {
                   ),
                 ),
               ),
-              Row(
-                children: [
-                  for (var i = 0; i < options.length; i++)
-                    Expanded(
-                      child: Semantics(
-                        selected: i == index,
-                        button: true,
-                        label: options[i].label,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(Radii.pill),
-                          onTap: () {
-                            Haptics.light();
-                            onChanged(options[i].value);
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: Gap.sm),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (options[i].icon != null) ...[
-                                    Icon(options[i].icon, size: 17, color: i == index ? t.accent : t.inkSoft),
-                                    const SizedBox(width: 6),
+              Positioned.fill(
+                child: Row(
+                  children: [
+                    for (var i = 0; i < options.length; i++)
+                      Expanded(
+                        child: Semantics(
+                          selected: i == index,
+                          button: true,
+                          label: options[i].label,
+                          excludeSemantics: true,
+                          onTap: () => onChanged(options[i].value),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(Radii.pill),
+                            onTap: () {
+                              Haptics.light();
+                              onChanged(options[i].value);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: Gap.sm),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (options[i].icon != null) ...[
+                                      Icon(options[i].icon, size: 17, color: i == index ? t.accent : t.inkSoft),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Text(
+                                      options[i].label,
+                                      style: context.text.labelLarge?.copyWith(color: i == index ? t.ink : t.inkSoft),
+                                    ),
                                   ],
-                                  Text(
-                                    options[i].label,
-                                    style: context.text.labelLarge?.copyWith(color: i == index ? t.ink : t.inkSoft),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           );

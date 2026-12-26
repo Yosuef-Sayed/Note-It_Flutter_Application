@@ -81,9 +81,10 @@ class SettingsService extends GetxService {
     pomo: 'pref.pomodoro',
   );
 
-  Future<SettingsService> load() async {
-    final rows = await _db.select(_db.keyValues).get();
-    final m = {for (final r in rows) r.key: r.value};
+  Future<SettingsService> load() async => apply(await _db.allKv());
+
+  /// Applies stored values from one key-value snapshot (read once at start).
+  SettingsService apply(Map<String, String> m) {
     themeMode.value = ThemeMode.values.firstWhere((t) => t.name == m[_k.theme], orElse: () => ThemeMode.system);
     accent.value = AccentOption.fromName(m[_k.accent]);
     localeCode.value = m[_k.locale];
