@@ -39,7 +39,19 @@ abstract final class AppColors {
     (Color(0xFFD3E8FF), Color(0xFF1F2B3D)), // sky
     (Color(0xFFCDF0E2), Color(0xFF1C3229)), // mint
     (Color(0xFFE7E2D6), Color(0xFF2E2C27)), // stone
+    (Color(0xFFE6F1BD), Color(0xFF2C331B)), // lime
+    (Color(0xFFC9EEF1), Color(0xFF183137)), // lagoon
+    (Color(0xFFF3D9C1), Color(0xFF3A2A1E)), // clay
   ];
+
+  /// A colour someone picked, softened into paper their text stays readable
+  /// on: always light in the light theme and deep in the dark one.
+  static Color sheet(Color seed, {required bool dark}) {
+    final h = HSLColor.fromColor(seed);
+    return dark
+        ? h.withSaturation((h.saturation * 0.5).clamp(0, 0.42)).withLightness(0.165).toColor()
+        : h.withSaturation((h.saturation * 0.95).clamp(0, 0.85)).withLightness(0.875).toColor();
+  }
 
   /// Category/folder dot colors (work on both themes).
   static const labelColors = <Color>[
@@ -56,23 +68,73 @@ abstract final class AppColors {
 
 /// User-selectable accent. The accent drives primary actions, the capture
 /// button glow and the highlighter swash.
-enum AccentOption {
-  iris(Color(0xFF5B4CF0), Color(0xFFA79CFF), 'accent_iris'),
-  ember(Color(0xFFE5532D), Color(0xFFFF9A7E), 'accent_ember'),
-  lagoon(Color(0xFF0E8F84), Color(0xFF5ED6C8), 'accent_lagoon'),
-  orchid(Color(0xFFC2367A), Color(0xFFFF8CC0), 'accent_orchid'),
-  saffron(Color(0xFFB7791F), Color(0xFFF6C25B), 'accent_saffron'),
-  cobalt(Color(0xFF2563EB), Color(0xFF8AB4FF), 'accent_cobalt');
+@immutable
+class AccentOption {
+  const AccentOption._(this.name, this.light, this.dark, [this.seed]);
 
-  const AccentOption(this.light, this.dark, this.labelKey);
+  static const iris = AccentOption._('iris', Color(0xFF5B4CF0), Color(0xFFA79CFF));
+  static const values = [
+    iris,
+    AccentOption._('ember', Color(0xFFE5532D), Color(0xFFFF9A7E)),
+    AccentOption._('lagoon', Color(0xFF0E8F84), Color(0xFF5ED6C8)),
+    AccentOption._('orchid', Color(0xFFC2367A), Color(0xFFFF8CC0)),
+    AccentOption._('saffron', Color(0xFFB7791F), Color(0xFFF6C25B)),
+    AccentOption._('cobalt', Color(0xFF2563EB), Color(0xFF8AB4FF)),
+    AccentOption._('forest', Color(0xFF3B7A2A), Color(0xFF9AD98A)),
+    AccentOption._('plum', Color(0xFF8A2F9C), Color(0xFFDFA2EC)),
+    AccentOption._('graphite', Color(0xFF4A5568), Color(0xFFB4C0D3)),
+  ];
+
+  /// Any colour, moved just far enough to stay readable in both themes.
+  factory AccentOption.custom(Color seed) {
+    final h = HSLColor.fromColor(seed);
+    Color until(double step, bool Function(double luminance) ok) {
+      var c = h;
+      while (!ok(c.toColor().computeLuminance()) && c.lightness > 0.02 && c.lightness < 0.98) {
+        c = c.withLightness((c.lightness + step).clamp(0, 1));
+      }
+      return c.toColor();
+    }
+
+    final night = AppColors.night.computeLuminance() + 0.05;
+    return AccentOption._(
+      hexOf(seed),
+      until(-0.01, (l) => 1.05 / (l + 0.05) >= 4.5),
+      until(0.01, (l) => (l + 0.05) / night >= 6.5),
+      seed,
+    );
+  }
+
+  /// The name of a preset, or '#RRGGBB' for a colour someone picked.
+  final String name;
 
   /// Accent used on light surfaces (meets 4.5:1 against white text).
   final Color light;
 
   /// Accent used on dark surfaces.
   final Color dark;
-  final String labelKey;
 
-  static AccentOption fromName(String? name) =>
-      AccentOption.values.firstWhere((a) => a.name == name, orElse: () => AccentOption.iris);
+  /// The colour as it was picked; null for presets.
+  final Color? seed;
+
+  bool get isCustom => seed != null;
+  String get labelKey => isCustom ? 'custom_color' : 'accent_$name';
+
+  static AccentOption fromName(String? name) {
+    if (parseHex(name) case final c?) return AccentOption.custom(c);
+    return values.firstWhere((a) => a.name == name, orElse: () => iris);
+  }
+
+  static String hexOf(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+  static Color? parseHex(String? s) {
+    final m = RegExp(r'^#?([0-9a-fA-F]{6})$').firstMatch(s?.trim() ?? '');
+    return m == null ? null : Color(0xFF000000 | int.parse(m[1]!, radix: 16));
+  }
+
+  @override
+  bool operator ==(Object other) => other is AccentOption && other.name == name;
+
+  @override
+  int get hashCode => name.hashCode;
 }

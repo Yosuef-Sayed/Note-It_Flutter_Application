@@ -77,6 +77,7 @@ dependencies:
   url_launcher: ^6.3.3
   video_player: ^2.14.1
   pdfx: ^2.11.1
+  cryptography: ^2.9.0
 
 dev_dependencies:
   bidi: ^2.0.13 # reference implementation the PDF text order is tested against
@@ -115,9 +116,13 @@ flutter:
     - assets/lottie/
     - assets/models/
     - assets/sounds/
+    # Note card edges (tool/textures/make_textures.py).
+    - assets/textures/
     # Joined Arabic letter shapes for PDF export (tool/make_pdf_fonts.py).
     - assets/fonts/ReadexPdf-Regular.ttf
     - assets/fonts/ReadexPdf-Bold.ttf
+  shaders:
+    - shaders/card_edge.frag
   fonts:
     - family: Readex
       fonts:

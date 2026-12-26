@@ -14,6 +14,7 @@ import '../../domain/repositories/repositories.dart';
 import '../ai_assistant/note_ai_tools.dart';
 import '../attachments/attachment_board.dart';
 import '../attachments/attachment_strip.dart';
+import '../plans/plan_service.dart';
 import '../shared/stores.dart';
 import 'note_actions.dart';
 import 'note_attachment_embed.dart';
@@ -48,7 +49,8 @@ class _NoteEditorViewState extends State<NoteEditorView> {
       },
       child: Obx(() {
         final look = c.look.value;
-        final bg = look.tint == 0 ? t.paper : t.noteTint(look.tint);
+        final own = PlanService.to.cardColor(look.color);
+        final bg = look.tint == 0 && own == null ? t.paper : t.noteFill(look.tint, own);
         return Scaffold(
           backgroundColor: bg,
           appBar: AppBar(

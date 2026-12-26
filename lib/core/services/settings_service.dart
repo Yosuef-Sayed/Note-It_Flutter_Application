@@ -20,6 +20,9 @@ class SettingsService extends GetxService {
   final onboardingDone = false.obs;
   final notesGrid = true.obs;
 
+  /// Card edge for notes that have none of their own ([CardStyle] name).
+  final cardStyle = RxnString();
+
   /// How notes are ordered; dragging a note switches to 'custom'.
   final notesSort = 'updated'.obs;
   final haptics = true.obs;
@@ -68,6 +71,7 @@ class SettingsService extends GetxService {
     locale: 'pref.locale',
     onboarding: 'pref.onboarding',
     grid: 'pref.grid',
+    cardStyle: 'pref.cardStyle',
     sort: 'pref.notesSort',
     haptics: 'pref.haptics',
     weekStart: 'pref.weekStart',
@@ -101,6 +105,7 @@ class SettingsService extends GetxService {
     localeCode.value = m[_k.locale];
     onboardingDone.value = m[_k.onboarding] == 'true';
     notesGrid.value = m[_k.grid] != 'false';
+    cardStyle.value = m[_k.cardStyle];
     notesSort.value = m[_k.sort] ?? 'updated';
     haptics.value = m[_k.haptics] != 'false';
     weekStart.value = int.tryParse(m[_k.weekStart] ?? '') ?? _defaultWeekStart();
@@ -176,6 +181,11 @@ class SettingsService extends GetxService {
   Future<void> setNotesGrid(bool v) async {
     notesGrid.value = v;
     await _set(_k.grid, '$v');
+  }
+
+  Future<void> setCardStyle(String? v) async {
+    cardStyle.value = v;
+    await _set(_k.cardStyle, v);
   }
 
   Future<void> setNotesSort(String v) async {

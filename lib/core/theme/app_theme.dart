@@ -49,6 +49,10 @@ class NoteItTokens extends ThemeExtension<NoteItTokens> {
     return isDark ? pair.$2 : pair.$1;
   }
 
+  /// Paper of a note: a colour the person picked, else one of the tints.
+  Color noteFill(int tint, int? custom) =>
+      custom == null ? noteTint(tint) : AppColors.sheet(Color(custom), dark: isDark);
+
   Color priorityColor(int priority) => switch (priority) {
     3 => danger,
     2 => warning,

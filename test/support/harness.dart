@@ -19,6 +19,7 @@ import 'package:note_it/features/clock/alarm_service.dart';
 import 'package:note_it/features/clock/time_services.dart';
 import 'package:note_it/features/model_management/model_manager.dart';
 import 'package:note_it/features/notifications/notification_service.dart';
+import 'package:note_it/features/plans/plan_service.dart';
 import 'package:note_it/features/purchases/media_sync_view.dart';
 import 'package:note_it/features/shared/stores.dart';
 import 'package:note_it/features/synchronization/sync_service.dart';
@@ -63,6 +64,7 @@ class Harness {
     );
     Get.put(RecorderService(), permanent: true);
     Get.put(SyncService(), permanent: true);
+    Get.put(PlanService(), permanent: true);
     Get.put(EntitlementService(), permanent: true);
     Get.put(NotificationService(), permanent: true).permissionGranted.value = true;
     await Get.put(StopwatchService(), permanent: true).restore(kv);

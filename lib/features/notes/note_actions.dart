@@ -6,13 +6,13 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/di/injector.dart';
 import '../../core/services/file_storage.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../organization/pickers.dart';
+import 'appearance_sheet.dart';
 import 'export/export_files.dart';
 import 'note_export.dart';
 
@@ -25,7 +25,14 @@ abstract final class NoteActions {
       builder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _TintRow(note: note),
+          SheetAction(
+            icon: Icons.palette_outlined,
+            label: 'appearance'.tr,
+            onTap: () async {
+              Get.back();
+              await AppearanceSheet.show(note);
+            },
+          ),
           SheetAction(
             icon: note.isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
             label: note.isPinned ? 'unpin'.tr : 'pin'.tr,
@@ -98,54 +105,6 @@ abstract final class NoteActions {
       ),
     ),
   );
-}
-
-class _TintRow extends StatelessWidget {
-  const _TintRow({required this.note});
-  final Note note;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('note_color'.tr, style: context.text.labelMedium),
-          const SizedBox(height: Gap.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (var i = 0; i < AppColors.noteTints.length; i++)
-                Semantics(
-                  button: true,
-                  selected: note.tint == i,
-                  label: '${'note_color'.tr} ${i + 1}',
-                  child: GestureDetector(
-                    onTap: () async {
-                      Get.back();
-                      final fresh = await sl<NoteRepository>().getNote(note.id);
-                      if (fresh != null) await sl<NoteRepository>().save(fresh.copyWith(tint: i));
-                    },
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: i == 0 ? t.raised : t.noteTint(i),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: note.tint == i ? t.accent : t.line, width: note.tint == i ? 2.5 : 1),
-                      ),
-                      child: i == 0 ? Icon(Icons.format_color_reset_outlined, size: 16, color: t.inkFaint) : null,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Choose a format, then hand the file to the system share sheet (save to

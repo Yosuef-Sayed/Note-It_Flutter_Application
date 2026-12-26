@@ -221,8 +221,24 @@ const _qwenLarge = ModelPart(
   license: 'Apache-2.0',
 );
 
+/// Understands Egyptian and standard Arabic, mixed sentences and Arabizi far
+/// better than a Qwen of the same size. See docs/AI_MODELS.md for the numbers.
+const _jaisSmall = ModelPart(
+  id: 'jais3-0.9b-q4_k_m',
+  role: PartRole.arabic,
+  label: 'Jais 3 0.9B',
+  repo: 'IFM/Jais-3-0.9B-GGUF',
+  revision: 'f8a89a2434489e7de33ef3d21e2d0949424f396d',
+  remotePath: 'Jais-3-0.9B-Q4_K_M.gguf',
+  fileName: 'Jais-3-0.9B-Q4_K_M.gguf',
+  sizeBytes: 666192384,
+  sha256: 'e56a4b769c397a1fd2620cf1eec94513debb1664092d0dfad4af01083c2ac3b0',
+  peakRamMb: 1250,
+  license: 'Apache-2.0',
+);
+
 const organizerOptions = <ModelOption>[
-  ModelOption(id: 'organizer-low', kind: ModelKind.organizer, tier: ModelTier.low, parts: [_qwenSmall]),
+  ModelOption(id: 'organizer-low', kind: ModelKind.organizer, tier: ModelTier.low, parts: [_qwenSmall, _jaisSmall]),
   ModelOption(id: 'organizer-mid', kind: ModelKind.organizer, tier: ModelTier.mid, parts: [_qwenMid]),
   ModelOption(id: 'organizer-high', kind: ModelKind.organizer, tier: ModelTier.high, parts: [_qwenLarge]),
 ];

@@ -16,7 +16,7 @@ enum EditorPanel { none, ai, size }
 
 /// The few note properties that affect the whole editor surface. Kept apart
 /// from the note itself so autosaves and typing don't rebuild the screen.
-typedef EditorLook = ({int tint, double fontSize, bool exists});
+typedef EditorLook = ({int tint, int? color, double fontSize, bool exists});
 
 class NoteEditorController extends GetxController {
   NoteEditorController(this.initialId);
@@ -32,7 +32,7 @@ class NoteEditorController extends GetxController {
   final _settings = Get.find<SettingsService>();
 
   final note = Rxn<Note>();
-  final look = Rx<EditorLook>((tint: 0, fontSize: 16, exists: false));
+  final look = Rx<EditorLook>((tint: 0, color: null, fontSize: 16, exists: false));
   final loading = true.obs;
   final titleDir = Rxn<TextDirection>();
   final words = 0.obs;
@@ -71,7 +71,12 @@ class NoteEditorController extends GetxController {
   void _look() {
     final n = note.value;
     // Rx skips notification when the value is equal.
-    look.value = (tint: n?.tint ?? 0, fontSize: n?.fontSize ?? _settings.editorFontSize.value, exists: n != null);
+    look.value = (
+      tint: n?.tint ?? 0,
+      color: n?.cardColor,
+      fontSize: n?.fontSize ?? _settings.editorFontSize.value,
+      exists: n != null,
+    );
   }
 
   Future<void> _load() async {

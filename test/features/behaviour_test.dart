@@ -30,8 +30,9 @@ void main() {
       final s = Get.find<SettingsService>();
       s.localeCode.value = 'en';
       await Harness.pump(tester, const SettingsView());
+      await tester.scrollUntilVisible(find.byIcon(Icons.language_rounded), 300);
       await tester.ensureVisible(find.byIcon(Icons.language_rounded));
-      await tester.pump();
+      await Harness.settle(tester);
       await tester.tap(find.byIcon(Icons.language_rounded));
       await Harness.settle(tester);
       await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('language_system'.tr)).first);

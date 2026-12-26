@@ -3,51 +3,71 @@ import 'package:get/get.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../core/theme/card_styles.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/card_edge.dart';
 import '../../../core/widgets/common.dart';
 import '../../../core/widgets/paper.dart';
+import '../../../core/services/settings_service.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../routes/app_routes.dart';
+import '../../plans/plan_service.dart';
 import '../../shared/stores.dart';
 import '../code/code_languages.dart';
 
 /// A note rendered as a sheet of paper with a folded corner.
 class NoteCard extends StatelessWidget {
-  const NoteCard({super.key, required this.note, this.compact = false, this.onLongPress, this.list = false});
+  const NoteCard({
+    super.key,
+    required this.note,
+    this.compact = false,
+    this.onLongPress,
+    this.list = false,
+    this.tryStyle,
+  });
   final Note note;
   final bool compact;
   final bool list;
   final VoidCallback? onLongPress;
 
+  /// Shows a style on trial, whatever the plan or the saved choice.
+  final (String?,)? tryStyle;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Obx(() {
+    final plans = PlanService.to, general = Get.find<SettingsService>().cardStyle.value;
+    final style = switch (tryStyle) {
+      (final id,) => CardStyle.parse(id ?? general),
+      null => CardStyle.resolve(note.cardStyle, general, plans.plan.value),
+    };
+    return _build(context, style, tryStyle == null ? plans.cardColor(note.cardColor) : note.cardColor);
+  });
+
+  Widget _build(BuildContext context, CardStyle? style, int? color) {
     final t = context.tokens;
     final org = Get.find<OrganizationStore>();
     final folder = org.folder(note.folderId);
     final code = note.isCode;
-    final bg = code ? (t.isDark ? const Color(0xFF16181F) : const Color(0xFFF3F4FA)) : t.noteTint(note.tint);
+    final bg = code ? (t.isDark ? const Color(0xFF16181F) : const Color(0xFFF3F4FA)) : t.noteFill(note.tint, color);
+    final edged = style != null;
     final title = note.title.trim();
     final preview = note.plainText.trim();
     final Widget previewText = code
-        ? _CodePreview(note.plainText, lines: list ? 3 : (compact ? 4 : 7))
+        ? _CodePreview(note.plainText, lines: list ? 3 : (edged ? 3 : (compact ? 4 : 7)))
         : AutoDirText(
             preview,
-            maxLines: list ? 2 : (compact ? 4 : 6),
+            // The texture gets the lower part; text stays above it.
+            maxLines: list ? 2 : (edged ? 3 : (compact ? 4 : 6)),
             style: context.text.bodySmall?.copyWith(color: t.inkSoft, height: 1.5),
           );
 
     return Pressable(
       onTap: () => Get.toNamed(Routes.note, arguments: note.id),
       onLongPress: onLongPress,
-      // The folded sheet is painted, not clipped: a path clip per card made
-      // scrolling noticeably slower and nothing here draws outside the shape.
-      child: CustomPaint(
-        painter: _SheetPainter(
-          fill: bg,
-          line: note.tint == 0 || code ? t.line : null,
-          fold: Color.lerp(bg, t.ink, t.isDark ? 0.25 : 0.08)!,
-          rtl: context.isRtl,
-        ),
+      child: NoteSheet(
+        style: style,
+        fill: bg,
+        line: (note.tint == 0 && color == null) || code ? t.line : null,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, Gap.md),
           child: Column(
@@ -99,12 +119,12 @@ class NoteCard extends StatelessWidget {
                         folder.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: context.text.labelSmall,
+                        style: context.text.labelSmall?.copyWith(color: edged ? t.ink : null),
                       ),
                     ),
                     const SizedBox(width: Gap.sm),
                   ],
-                  Text(Fmt.ago(note.updatedAt), style: context.text.labelSmall),
+                  Text(Fmt.ago(note.updatedAt), style: context.text.labelSmall?.copyWith(color: edged ? t.ink : null)),
                 ],
               ),
             ],
@@ -115,9 +135,68 @@ class NoteCard extends StatelessWidget {
   }
 }
 
+/// The paper of a note card, with its textured edge.
+class NoteSheet extends StatelessWidget {
+  const NoteSheet({super.key, required this.fill, this.style, this.line, this.strokeWidth = 1, this.child});
+  final Color fill;
+  final CardStyle? style;
+  final Color? line;
+  final double strokeWidth;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens, rtl = context.isRtl;
+    return CardEdgeTicker(
+      style: style,
+      builder: (context, repaint, seconds) {
+        // The folded sheet is painted, not clipped: a path clip per card made
+        // scrolling noticeably slower and nothing here draws outside the shape.
+        final paint = CustomPaint(
+          painter: _SheetPainter(
+            fill: fill,
+            line: line,
+            strokeWidth: strokeWidth,
+            fold: Color.lerp(fill, t.ink, t.isDark ? 0.25 : 0.08)!,
+            rtl: rtl,
+            style: style,
+            ink: t.ink.withValues(alpha: t.isDark ? 0.42 : 0.30),
+            seconds: seconds,
+            repaint: repaint,
+          ),
+          size: Size.infinite,
+          child: style?.motion == null || style!.motion == EdgeMotion.still ? child : null,
+        );
+        if (style == null || style!.motion == EdgeMotion.still || child == null) return paint;
+        // Moving paper is its own layer, so the text on it isn't redrawn.
+        return Stack(
+          children: [
+            Positioned.fill(child: RepaintBoundary(child: paint)),
+            child!,
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// A sheet of paper with a folded corner on the trailing side.
 class _SheetPainter extends CustomPainter {
-  _SheetPainter({required this.fill, required this.line, required this.fold, required this.rtl});
+  _SheetPainter({
+    required this.fill,
+    required this.line,
+    required this.fold,
+    required this.rtl,
+    required this.style,
+    required this.ink,
+    required this.seconds,
+    this.strokeWidth = 1,
+    super.repaint,
+  });
+  final CardStyle? style;
+  final Color ink;
+  final double Function() seconds;
+  final double strokeWidth;
   final Color fill;
   final Color? line;
   final Color fold;
@@ -145,6 +224,7 @@ class _SheetPainter extends CustomPainter {
       ..quadraticBezierTo(0, 0, _r, 0)
       ..close();
     canvas.drawPath(sheet, Paint()..color = fill);
+    if (style case final s?) paintCardEdge(canvas, sheet, size, s, ink, seconds: seconds());
     canvas.drawPath(
       Path()
         ..moveTo(w - _f, 0)
@@ -159,13 +239,21 @@ class _SheetPainter extends CustomPainter {
         sheet,
         Paint()
           ..color = line!
+          ..strokeWidth = strokeWidth
           ..style = PaintingStyle.stroke,
       );
     }
   }
 
   @override
-  bool shouldRepaint(_SheetPainter o) => o.fill != fill || o.line != line || o.fold != fold || o.rtl != rtl;
+  bool shouldRepaint(_SheetPainter o) =>
+      o.fill != fill ||
+      o.line != line ||
+      o.fold != fold ||
+      o.rtl != rtl ||
+      o.style != style ||
+      o.ink != ink ||
+      o.strokeWidth != strokeWidth;
 }
 
 /// Language chip with the coloured dot developers know from code hosts.

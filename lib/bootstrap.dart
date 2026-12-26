@@ -16,6 +16,7 @@ import 'features/clock/clock_actions.dart';
 import 'features/clock/time_services.dart';
 import 'features/model_management/model_manager.dart';
 import 'features/notifications/notification_service.dart';
+import 'features/plans/plan_service.dart';
 import 'features/purchases/media_sync_view.dart';
 import 'features/shared/stores.dart';
 import 'features/synchronization/sync_service.dart';
@@ -47,6 +48,7 @@ Future<void> bootstrap() async {
   Get.put(CapturePipeline(transcriber: WhisperTranscriber(models), organizer: LlamaOrganizer(models)), permanent: true);
   Get.put(RecorderService(), permanent: true);
   Get.put(SyncService(), permanent: true);
+  Get.put(PlanService(), permanent: true);
   Get.put(EntitlementService(), permanent: true);
   Get.put(NotificationService(), permanent: true);
   // Clock tools restore their state before the first frame so a running

@@ -84,6 +84,8 @@ class NoteRepositoryImpl implements NoteRepository {
     fontSize: r.read(_t.fontSize),
     sortOrder: r.read(_t.sortOrder)!,
     sourceCaptureId: r.read(_t.sourceCaptureId),
+    cardStyle: r.read(_t.cardStyle),
+    cardColor: r.read(_t.cardColor),
   );
 
   @override
@@ -174,6 +176,8 @@ class NoteRepositoryImpl implements NoteRepository {
           kind: Value(note.kind.index),
           codeLanguage: Value(note.codeLanguage),
           fontSize: Value(note.fontSize),
+          cardStyle: Value(note.cardStyle),
+          cardColor: Value(note.cardColor),
           updatedAt: Value(now),
         ),
       );

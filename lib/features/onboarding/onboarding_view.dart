@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/paper.dart';
 import '../../routes/app_routes.dart';
+import '../settings/accent_row.dart';
 import '../synchronization/sync_service.dart';
 import 'brand_mark.dart';
 import 'product_tour.dart';
@@ -271,26 +272,7 @@ class _AppearancePage extends StatelessWidget {
             const SizedBox(height: Gap.xl),
             Text('accent_color'.tr, style: context.text.labelMedium),
             const SizedBox(height: Gap.sm),
-            Wrap(
-              spacing: Gap.md,
-              runSpacing: Gap.sm,
-              children: [
-                for (final a in AccentOption.values)
-                  GestureDetector(
-                    onTap: () => s.setAccent(a),
-                    child: AnimatedContainer(
-                      duration: Motion.fast,
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: context.tokens.isDark ? a.dark : a.light,
-                        border: Border.all(color: accent == a ? context.tokens.ink : Colors.transparent, width: 3),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            const AccentRow(custom: false),
           ],
         );
       }),

@@ -8,20 +8,23 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../bootstrap.dart' show refreshShortcuts;
 import '../../core/localization/app_translations.dart';
 import '../../core/services/settings_service.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/theme/card_styles.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/paper.dart';
 import '../../core/widgets/pickers.dart';
 import '../../routes/app_routes.dart';
 import '../model_management/model_catalog.dart';
 import '../model_management/model_manager.dart';
+import '../notes/appearance_sheet.dart';
 import '../notifications/notification_service.dart';
+
 import '../notifications/permission_card.dart';
 import '../onboarding/product_tour.dart';
 import '../synchronization/sync_service.dart';
 import '../tasks/widgets/task_pickers.dart';
+import 'accent_row.dart';
 
 const kSupportEmail = 'yousef.sayed.hafeez@gmail.com';
 
@@ -33,7 +36,6 @@ class SettingsView extends StatelessWidget {
     final s = Get.find<SettingsService>();
     final ns = Get.find<NotificationService>();
     final models = Get.find<ModelManager>();
-    final t = context.tokens;
     return Scaffold(
       appBar: AppBar(title: Text('settings_title'.tr)),
       body: Obx(
@@ -63,42 +65,16 @@ class SettingsView extends StatelessWidget {
                     children: [
                       Text('accent_color'.tr, style: context.text.labelMedium),
                       const SizedBox(height: Gap.sm),
-                      Wrap(
-                        spacing: Gap.md,
-                        runSpacing: Gap.sm,
-                        children: [
-                          for (final a in AccentOption.values)
-                            Semantics(
-                              button: true,
-                              selected: s.accent.value == a,
-                              label: a.labelKey.tr,
-                              child: GestureDetector(
-                                onTap: () {
-                                  Haptics.light();
-                                  s.setAccent(a);
-                                },
-                                child: AnimatedContainer(
-                                  duration: Motion.fast,
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: t.isDark ? a.dark : a.light,
-                                    border: Border.all(
-                                      color: s.accent.value == a ? t.ink : Colors.transparent,
-                                      width: 3,
-                                    ),
-                                  ),
-                                  child: s.accent.value == a
-                                      ? const Icon(Icons.check_rounded, color: Colors.white)
-                                      : null,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                      const AccentRow(),
                     ],
                   ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.auto_awesome_mosaic_outlined),
+                  title: Text('note_cards'.tr),
+                  subtitle: Text((CardStyle.parse(s.cardStyle.value)?.labelKey ?? 'edge_none').tr),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: AppearanceSheet.show,
                 ),
                 _SliderTile(
                   icon: Icons.format_size_rounded,

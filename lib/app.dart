@@ -8,6 +8,7 @@ import 'core/localization/app_translations.dart';
 import 'core/services/settings_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/notifications/notification_service.dart';
+import 'features/plans/plan_service.dart';
 import 'features/purchases/media_sync_view.dart';
 import 'features/shared/stores.dart';
 import 'features/synchronization/sync_service.dart';
@@ -71,11 +72,12 @@ class _NoteItAppState extends State<NoteItApp> with WidgetsBindingObserver {
       // inside `builder` itself aren't tracked.
       final appScale = s.appScale.value;
       final reduceMotion = s.reduceMotion.value;
+      final accent = Get.find<PlanService>().accent(s.accent.value);
       return GetMaterialApp(
         title: 'Note It!',
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.build(brightness: Brightness.light, accent: s.accent.value),
-        darkTheme: AppTheme.build(brightness: Brightness.dark, accent: s.accent.value),
+        theme: AppTheme.build(brightness: Brightness.light, accent: accent),
+        darkTheme: AppTheme.build(brightness: Brightness.dark, accent: accent),
         themeMode: s.themeMode.value,
         translations: AppTranslations(),
         locale: s.effectiveLocale,
@@ -100,7 +102,7 @@ class _NoteItAppState extends State<NoteItApp> with WidgetsBindingObserver {
           if (compact) {
             final base = Theme.of(context);
             child = Theme(
-              data: AppTheme.build(brightness: base.brightness, accent: s.accent.value, compact: true),
+              data: AppTheme.build(brightness: base.brightness, accent: accent, compact: true),
               child: child!,
             );
           }
