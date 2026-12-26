@@ -423,7 +423,10 @@ class _CodePreviewState extends State<_CodePreview> {
           ),
         ),
         indicatorBuilder: (context, editingController, chunkController, notifier) => Row(
-          children: [DefaultCodeLineNumber(controller: editingController, notifier: notifier)],
+          children: [
+            DefaultCodeLineNumber(controller: editingController, notifier: notifier),
+            const SizedBox(width: Gap.md),
+          ],
         ),
       ),
     );

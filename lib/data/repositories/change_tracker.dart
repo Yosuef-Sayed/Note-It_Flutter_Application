@@ -11,7 +11,13 @@ abstract final class SyncEntity {
   static const notes = 'notes';
   static const tasks = 'tasks';
   static const completions = 'task_completions';
-  static const all = [folders, tags, notes, tasks, completions];
+  static const decks = 'decks';
+  static const cards = 'cards';
+  static const cardReviews = 'card_reviews';
+  static const counters = 'counters';
+
+  /// Push/pull order: parents before children.
+  static const all = [folders, tags, notes, tasks, completions, decks, cards, cardReviews, counters];
 }
 
 /// Records local changes in the outbox while cloud sync is enabled.
@@ -71,6 +77,10 @@ class ChangeTracker {
       await queue(SyncEntity.notes, 'notes');
       await queue(SyncEntity.tasks, 'tasks');
       await queue(SyncEntity.completions, 'task_completions');
+      await queue(SyncEntity.decks, 'decks');
+      await queue(SyncEntity.cards, 'cards');
+      await queue(SyncEntity.cardReviews, 'card_reviews');
+      await queue(SyncEntity.counters, 'counters');
     });
     _changes.add(null);
   }

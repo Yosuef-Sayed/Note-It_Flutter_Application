@@ -322,7 +322,7 @@ class SyncService extends GetxService {
     final serverDeleted = server['deleted_at'] != null;
     bool differs(String k) => (local[k] ?? '') != (server[k] ?? '');
     final contentDiverged = switch (entity) {
-      SyncEntity.notes => differs('title') || differs('body'),
+      SyncEntity.notes => differs('title') || differs('body') || differs('plain_text'),
       SyncEntity.tasks => differs('title') || differs('notes'),
       _ => false,
     };
@@ -372,6 +372,8 @@ class SyncService extends GetxService {
               plainText: Value(local['plain_text'] as String? ?? ''),
               folderId: Value(local['folder_id'] as String?),
               tagIds: Value(jsonEncode(local['tag_ids'] ?? const [])),
+              kind: Value((local['kind'] as num?)?.toInt() ?? 0),
+              codeLanguage: Value(local['code_language'] as String?),
             ),
           );
       await _db.upsertSearch(
@@ -438,6 +440,10 @@ class SyncService extends GetxService {
     SyncEntity.notes => 'notes',
     SyncEntity.tasks => 'tasks',
     SyncEntity.completions => 'task_completions',
+    SyncEntity.decks => 'decks',
+    SyncEntity.cards => 'cards',
+    SyncEntity.cardReviews => 'card_reviews',
+    SyncEntity.counters => 'counters',
     _ => throw ArgumentError(entity),
   };
 
@@ -462,6 +468,11 @@ class SyncService extends GetxService {
           'is_favorite': n.isFavorite,
           'is_archived': n.isArchived,
           'source': n.source,
+          'kind': n.kind,
+          'code_language': n.codeLanguage,
+          'font_size': n.fontSize,
+          'sort_order': n.sortOrder,
+          'source_capture_id': n.sourceCaptureId,
           'trashed_at': _ts(n.trashedAt),
           'created_at': _ts(n.createdAt),
           'updated_at': _ts(n.updatedAt),
@@ -488,6 +499,7 @@ class SyncService extends GetxService {
           'recurrence': t.recurrence == null ? null : jsonDecode(t.recurrence!),
           'planned_for': t.plannedFor,
           'source_capture_id': t.sourceCaptureId,
+          'urgency': t.urgency,
           'trashed_at': _ts(t.trashedAt),
           'created_at': _ts(t.createdAt),
           'updated_at': _ts(t.updatedAt),
@@ -516,6 +528,7 @@ class SyncService extends GetxService {
           'base_rev': g.rev,
           'name': g.name,
           'color': g.color,
+          'sort_order': g.sortOrder,
           'created_at': _ts(g.createdAt),
           'updated_at': _ts(g.updatedAt),
           'deleted_at': _ts(g.deletedAt),
@@ -532,6 +545,87 @@ class SyncService extends GetxService {
           'created_at': _ts(c.createdAt),
           'updated_at': _ts(c.updatedAt),
           'deleted_at': _ts(c.deletedAt),
+        };
+      case SyncEntity.decks:
+        final d = await (_db.select(_db.decks)..where((x) => x.id.equals(id))).getSingleOrNull();
+        if (d == null) return null;
+        return {
+          'id': d.id,
+          'base_rev': d.rev,
+          'name': d.name,
+          'description': d.description,
+          'color': d.color,
+          'icon': d.icon,
+          'folder_id': d.folderId,
+          'tag_ids': jsonDecode(d.tagIds),
+          'is_archived': d.isArchived,
+          'sort_order': d.sortOrder,
+          'new_per_day': d.newPerDay,
+          'created_at': _ts(d.createdAt),
+          'updated_at': _ts(d.updatedAt),
+          'deleted_at': _ts(d.deletedAt),
+        };
+      case SyncEntity.cards:
+        final c = await (_db.select(_db.cards)..where((x) => x.id.equals(id))).getSingleOrNull();
+        if (c == null) return null;
+        return {
+          'id': c.id,
+          'base_rev': c.rev,
+          'deck_id': c.deckId,
+          'front': c.front,
+          'back': c.back,
+          'tag_ids': jsonDecode(c.tagIds),
+          'sort_order': c.sortOrder,
+          'is_suspended': c.isSuspended,
+          'fsrs_state': c.fsrsState,
+          'step': c.step,
+          'stability': c.stability,
+          'difficulty': c.difficulty,
+          'due': _ts(c.due),
+          'last_review': _ts(c.lastReview),
+          'reps': c.reps,
+          'lapses': c.lapses,
+          'correct': c.correct,
+          'incorrect': c.incorrect,
+          'created_at': _ts(c.createdAt),
+          'updated_at': _ts(c.updatedAt),
+          'deleted_at': _ts(c.deletedAt),
+        };
+      case SyncEntity.cardReviews:
+        final r = await (_db.select(_db.cardReviews)..where((x) => x.id.equals(id))).getSingleOrNull();
+        if (r == null) return null;
+        return {
+          'id': r.id,
+          'base_rev': r.rev,
+          'card_id': r.cardId,
+          'deck_id': r.deckId,
+          'rating': r.rating,
+          'state_before': r.stateBefore,
+          'reviewed_at': _ts(r.reviewedAt),
+          'due_after': _ts(r.dueAfter),
+          'duration_ms': r.durationMs,
+          'created_at': _ts(r.createdAt),
+          'updated_at': _ts(r.updatedAt),
+          'deleted_at': _ts(r.deletedAt),
+        };
+      case SyncEntity.counters:
+        final k = await (_db.select(_db.counters)..where((x) => x.id.equals(id))).getSingleOrNull();
+        if (k == null) return null;
+        return {
+          'id': k.id,
+          'base_rev': k.rev,
+          'name': k.name,
+          'description': k.description,
+          'icon': k.icon,
+          'color': k.color,
+          'target': k.target,
+          'count': k.count,
+          'step': k.step,
+          'sort_order': k.sortOrder,
+          'completed_at': _ts(k.completedAt),
+          'created_at': _ts(k.createdAt),
+          'updated_at': _ts(k.updatedAt),
+          'deleted_at': _ts(k.deletedAt),
         };
     }
     return null;
@@ -571,6 +665,11 @@ class SyncService extends GetxService {
                 isFavorite: Value(r['is_favorite'] == true),
                 isArchived: Value(r['is_archived'] == true),
                 source: Value((r['source'] as num?)?.toInt() ?? 0),
+                kind: Value((r['kind'] as num?)?.toInt() ?? 0),
+                codeLanguage: Value(r['code_language'] as String?),
+                fontSize: Value((r['font_size'] as num?)?.toDouble()),
+                sortOrder: Value((r['sort_order'] as num?)?.toInt() ?? 0),
+                sourceCaptureId: Value(r['source_capture_id'] as String?),
                 trashedAt: Value(_dt(r['trashed_at'])),
               ),
             );
@@ -605,6 +704,7 @@ class SyncService extends GetxService {
                 recurrence: Value(rec == null ? null : jsonEncode(rec)),
                 plannedFor: Value(r['planned_for'] as String?),
                 sourceCaptureId: Value(r['source_capture_id'] as String?),
+                urgency: Value((r['urgency'] as num?)?.toInt() ?? 0),
                 trashedAt: Value(_dt(r['trashed_at'])),
               ),
             );
@@ -641,6 +741,7 @@ class SyncService extends GetxService {
                 createdAt: created,
                 updatedAt: updated,
                 rev: Value(rev),
+                sortOrder: Value((r['sort_order'] as num?)?.toInt() ?? 0),
               ),
             );
       case SyncEntity.completions:
@@ -655,6 +756,97 @@ class SyncService extends GetxService {
                 createdAt: created,
                 updatedAt: updated,
                 rev: Value(rev),
+              ),
+            );
+      case SyncEntity.decks:
+        await _db
+            .into(_db.decks)
+            .insertOnConflictUpdate(
+              DecksCompanion.insert(
+                id: id,
+                name: r['name'] as String? ?? 'Deck',
+                color: (r['color'] as num?)?.toInt() ?? 0xFF6E5BF5,
+                createdAt: created,
+                updatedAt: updated,
+                rev: Value(rev),
+                description: Value(r['description'] as String? ?? ''),
+                icon: Value(r['icon'] as String? ?? 'style'),
+                folderId: Value(r['folder_id'] as String?),
+                tagIds: Value(ids(r['tag_ids'])),
+                isArchived: Value(r['is_archived'] == true),
+                sortOrder: Value((r['sort_order'] as num?)?.toInt() ?? 0),
+                newPerDay: Value((r['new_per_day'] as num?)?.toInt() ?? 20),
+              ),
+            );
+      case SyncEntity.cards:
+        await _db
+            .into(_db.cards)
+            .insertOnConflictUpdate(
+              CardsCompanion.insert(
+                id: id,
+                deckId: r['deck_id'] as String,
+                front: r['front'] as String? ?? '',
+                back: r['back'] as String? ?? '',
+                due: _dt(r['due']) ?? updated,
+                createdAt: created,
+                updatedAt: updated,
+                rev: Value(rev),
+                tagIds: Value(ids(r['tag_ids'])),
+                sortOrder: Value((r['sort_order'] as num?)?.toInt() ?? 0),
+                isSuspended: Value(r['is_suspended'] == true),
+                fsrsState: Value((r['fsrs_state'] as num?)?.toInt() ?? 1),
+                step: Value((r['step'] as num?)?.toInt()),
+                stability: Value((r['stability'] as num?)?.toDouble()),
+                difficulty: Value((r['difficulty'] as num?)?.toDouble()),
+                lastReview: Value(_dt(r['last_review'])),
+                reps: Value((r['reps'] as num?)?.toInt() ?? 0),
+                lapses: Value((r['lapses'] as num?)?.toInt() ?? 0),
+                correct: Value((r['correct'] as num?)?.toInt() ?? 0),
+                incorrect: Value((r['incorrect'] as num?)?.toInt() ?? 0),
+              ),
+            );
+        await _db.upsertSearch(
+          entityId: id,
+          entityType: 'card',
+          title: TextNormalizer.normalize(r['front'] as String? ?? ''),
+          body: TextNormalizer.normalize(r['back'] as String? ?? ''),
+        );
+      case SyncEntity.cardReviews:
+        await _db
+            .into(_db.cardReviews)
+            .insertOnConflictUpdate(
+              CardReviewsCompanion.insert(
+                id: id,
+                cardId: r['card_id'] as String,
+                deckId: r['deck_id'] as String,
+                rating: (r['rating'] as num).toInt(),
+                stateBefore: (r['state_before'] as num?)?.toInt() ?? 0,
+                reviewedAt: _dt(r['reviewed_at']) ?? created,
+                dueAfter: _dt(r['due_after']) ?? created,
+                durationMs: Value((r['duration_ms'] as num?)?.toInt()),
+                createdAt: created,
+                updatedAt: updated,
+                rev: Value(rev),
+              ),
+            );
+      case SyncEntity.counters:
+        await _db
+            .into(_db.counters)
+            .insertOnConflictUpdate(
+              CountersCompanion.insert(
+                id: id,
+                name: r['name'] as String? ?? 'Counter',
+                color: (r['color'] as num?)?.toInt() ?? 0xFF14A896,
+                createdAt: created,
+                updatedAt: updated,
+                rev: Value(rev),
+                description: Value(r['description'] as String? ?? ''),
+                icon: Value(r['icon'] as String? ?? 'touch_app'),
+                target: Value((r['target'] as num?)?.toInt()),
+                count: Value((r['count'] as num?)?.toInt() ?? 0),
+                step: Value((r['step'] as num?)?.toInt() ?? 1),
+                sortOrder: Value((r['sort_order'] as num?)?.toInt() ?? 0),
+                completedAt: Value(_dt(r['completed_at'])),
               ),
             );
     }
