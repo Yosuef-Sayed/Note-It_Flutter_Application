@@ -105,7 +105,7 @@ class NoteEditorController extends GetxController {
     titleDir.value = detectDirection(title.text);
     _refreshStats();
     title.addListener(_onTitle);
-    _docSub = quill.document.changes.listen((_) => _onBody());
+    _docSub = quill.document.changes.listen(_onBody);
     loading.value = false;
   }
 
@@ -146,8 +146,16 @@ class NoteEditorController extends GetxController {
     _schedule();
   }
 
-  void _onBody() {
-    _autoDirection();
+  void _onBody(q.DocChange e) {
+    // Several paragraphs at once (a paste) each need a look, not only the
+    // one the cursor ends up in.
+    final many = e.change.toList().any(
+      (op) => switch (op.data) {
+        final String s when op.isInsert => s.length > 1 && s.contains('\n'),
+        _ => false,
+      },
+    );
+    many ? quill.directAllLines() : _autoDirection();
     _stats?.cancel();
     _stats = Timer(const Duration(milliseconds: 250), _refreshStats);
     _schedule();
@@ -233,7 +241,7 @@ class NoteEditorController extends GetxController {
     _docSub?.cancel();
     title.text = r.title;
     quill.document = _docFrom(n.copyWith(body: r.body, plainText: r.plainText));
-    _docSub = quill.document.changes.listen((_) => _onBody());
+    _docSub = quill.document.changes.listen(_onBody);
     _refreshStats();
     _dirty = true;
     await save();

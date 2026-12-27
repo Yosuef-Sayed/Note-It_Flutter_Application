@@ -64,4 +64,21 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await Get.delete<NoteEditorController>(tag: 'x');
   });
+
+  // Only the paragraph under the cursor used to be looked at.
+  appTest('every pasted paragraph starts from its own side', (tester) async {
+    final n = await tester.runAsync(() => sl<NoteRepository>().create(title: 'T', plainText: ''));
+    final c = Get.put(NoteEditorController(n!.id), tag: 'x');
+    await Harness.settle(tester);
+    const text = 'رحلة الإسكندرية\nTrain at 5\nنهاية\nEnd';
+    c.quill.replaceText(0, 0, text, const TextSelection.collapsed(offset: text.length));
+    await Harness.settle(tester);
+    final sides = [
+      for (final op in c.quill.document.toDelta().toList())
+        if (op.data case final String s when s.contains('\n'))
+          for (final _ in '\n'.allMatches(s)) op.attributes?['direction'] ?? 'ltr',
+    ];
+    expect(sides, ['rtl', 'ltr', 'rtl', 'ltr']);
+    await Get.delete<NoteEditorController>(tag: 'x');
+  });
 }
