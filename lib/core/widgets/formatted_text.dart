@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 import 'common.dart';
 
 /// Renders a small, portable formatting syntax used by flashcards:
@@ -30,7 +32,7 @@ class FormattedText extends StatelessWidget {
         spans.add(
           TextSpan(
             text: t.substring(1, t.length - 1),
-            style: TextStyle(fontFamily: 'monospace', backgroundColor: codeBg),
+            style: TextStyle(fontFamily: kCodeFont, backgroundColor: codeBg),
           ),
         );
       } else {

@@ -58,6 +58,25 @@ abstract final class AppColors {
         : h.withSaturation((h.saturation * 0.95).clamp(0, 0.85)).withLightness(0.875).toColor();
   }
 
+  /// [c] as text on [paper]: the same colour, made lighter or darker until it
+  /// reads easily (4.5:1). Folder and tag colours are picked as dots, and many
+  /// are too close to white or to the night background for small letters.
+  static Color legible(Color c, Color paper) => _legible.putIfAbsent((c, paper), () {
+    final under = paper.computeLuminance() + 0.05;
+    bool reads(Color x) {
+      final l = x.computeLuminance() + 0.05;
+      return (l > under ? l / under : under / l) >= 4.5;
+    }
+
+    final step = under > 0.23 ? -0.02 : 0.02;
+    var h = HSLColor.fromColor(c.withValues(alpha: 1));
+    while (!reads(h.toColor()) && h.lightness + step > 0 && h.lightness + step < 1) {
+      h = h.withLightness(h.lightness + step);
+    }
+    return h.toColor();
+  });
+  static final _legible = <(Color, Color), Color>{};
+
   /// Category/folder dot colors (work on both themes).
   static const labelColors = <Color>[
     Color(0xFF6E5BF5),

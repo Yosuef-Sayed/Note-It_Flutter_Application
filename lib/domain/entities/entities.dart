@@ -261,8 +261,11 @@ class TaskItem {
     return d.atMinute(dueMinute ?? (23 * 60 + 59));
   }
 
+  /// An event whose day has gone by. It is over, not late.
+  bool isPastEvent(LocalDate today) => isEvent && !isRecurring && dueDate != null && dueDate!.isBefore(today);
+
   bool isOverdue(DateTime now) {
-    if (isDone || isRecurring) return false;
+    if (isDone || isRecurring || isEvent) return false;
     final due = dueDateTime;
     return due != null && due.isBefore(now);
   }

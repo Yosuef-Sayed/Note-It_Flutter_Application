@@ -212,6 +212,7 @@ abstract final class QuickAddTask {
     final rule = Rxn<RecurrenceRule>(
       routine ? RecurrenceRule(frequency: RecurrenceFrequency.daily, start: date ?? LocalDate.today()) : null,
     );
+    final kind = TaskKind.task.obs;
     final detected = RxnString();
     final typedDate = Rxn<LocalDate>();
     final typedMinute = RxnInt();
@@ -237,6 +238,7 @@ abstract final class QuickAddTask {
       final reminder = Get.find<SettingsService>().defaultReminder.value;
       final task = await sl<TaskRepository>().create(
         title: clean.isEmpty ? raw : clean,
+        kind: kind.value,
         dueDate: rule.value == null ? d : null,
         dueMinute: m,
         priority: priority.value,
@@ -289,6 +291,17 @@ abstract final class QuickAddTask {
                     spacing: Gap.sm,
                     runSpacing: Gap.sm,
                     children: [
+                      if (!routine)
+                        ActionChip(
+                          avatar: Icon(
+                            kind.value == TaskKind.event
+                                ? Icons.event_note_rounded
+                                : Icons.check_circle_outline_rounded,
+                            size: 18,
+                          ),
+                          label: Text((kind.value == TaskKind.event ? 'item_event' : 'item_task').tr),
+                          onPressed: () => kind.value = kind.value == TaskKind.event ? TaskKind.task : TaskKind.event,
+                        ),
                       if (rule.value == null)
                         ActionChip(
                           avatar: const Icon(Icons.event_rounded, size: 18),

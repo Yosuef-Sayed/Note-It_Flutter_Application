@@ -73,7 +73,7 @@ class _FlashcardsViewState extends State<FlashcardsView> {
                 slivers: [
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(Gap.sm, Gap.sm, Gap.lg, 0),
+                      padding: const EdgeInsetsDirectional.fromSTEB(Gap.sm, Gap.sm, Gap.lg, 0),
                       child: Row(
                         children: [
                           const BackButton(),

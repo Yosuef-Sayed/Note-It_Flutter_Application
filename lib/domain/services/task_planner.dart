@@ -66,6 +66,10 @@ abstract final class TaskPlanner {
         if (c != null && LocalDate.fromDateTime(c.toLocal()) == today) doneToday.add(t);
         continue;
       }
+      if (t.isPastEvent(today)) {
+        done.add(t);
+        continue;
+      }
       final due = t.dueDate;
       final planned = t.plannedFor == today;
       if (due == null) {
@@ -101,7 +105,8 @@ abstract final class TaskPlanner {
     upcoming.sort(dateThenManual);
     later.sort(dateThenManual);
     someday.sort(manualFirst);
-    done.sort((a, b) => (b.completedAt ?? b.updatedAt).compareTo(a.completedAt ?? a.updatedAt));
+    DateTime ended(TaskItem t) => t.completedAt ?? (t.isEvent ? t.dueDateTime : null) ?? t.updatedAt;
+    done.sort((a, b) => ended(b).compareTo(ended(a)));
     routines.sort((a, b) {
       if (a.done != b.done) return a.done ? 1 : -1;
       return (a.task.dueMinute ?? 9999).compareTo(b.task.dueMinute ?? 9999);

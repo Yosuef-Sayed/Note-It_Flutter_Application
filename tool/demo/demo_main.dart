@@ -7,7 +7,9 @@
 // It fills an empty database, or replaces what an earlier run put there. A
 // database with anything else in it is left alone.
 // ignore_for_file: avoid_print
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show Value, Variable;
 import 'package:flutter/material.dart';
@@ -15,20 +17,53 @@ import 'package:get/get.dart' hide Value;
 import 'package:note_it/app.dart';
 import 'package:note_it/bootstrap.dart';
 import 'package:note_it/core/di/injector.dart';
+import 'package:note_it/core/services/file_storage.dart';
 import 'package:note_it/core/services/settings_service.dart';
 import 'package:note_it/data/database/app_database.dart';
 import 'package:note_it/data/repositories/counter_repository.dart';
 import 'package:note_it/data/repositories/flashcard_repository.dart';
 import 'package:note_it/domain/entities/entities.dart';
 import 'package:note_it/domain/repositories/repositories.dart';
+import 'package:note_it/features/flashcards/study_view.dart';
+import 'package:note_it/features/model_management/model_catalog.dart';
+import 'package:note_it/features/model_management/model_manager.dart';
+import 'package:note_it/features/notes/appearance_sheet.dart';
+import 'package:note_it/features/shell/home_shell.dart';
+import 'package:note_it/features/shell/tools_hub.dart';
+import 'package:note_it/features/tasks/tasks_view.dart';
+import 'package:note_it/features/voice_recording/capture_pipeline.dart';
+import 'package:note_it/routes/app_routes.dart';
+import 'package:path_provider/path_provider.dart';
 
-const _lang = String.fromEnvironment('DEMO_LANG', defaultValue: 'en');
-const _theme = String.fromEnvironment('DEMO_THEME', defaultValue: 'light');
-const _version = '1';
+// On the simulator these come from Documents/demo.txt (one word per line), so
+// one build does for every combination.
+var _lang = const String.fromEnvironment('DEMO_LANG', defaultValue: 'en');
+var _theme = const String.fromEnvironment('DEMO_THEME', defaultValue: 'light');
+var _tour = const String.fromEnvironment('DEMO_TOUR');
+File? _out;
+
+Future<void> _options() async {
+  if (!Platform.isIOS) return;
+  final dir = (await getApplicationDocumentsDirectory()).path, f = File('$dir/demo.txt');
+  if (!f.existsSync()) return;
+  final [lang, theme, tour, ...] = [...f.readAsLinesSync(), '', '', ''];
+  if (lang.isNotEmpty) _lang = lang;
+  if (theme.isNotEmpty) _theme = theme;
+  _tour = tour;
+  _out = File('$dir/tour.txt')..writeAsStringSync('');
+}
+
+const _version = '2';
 const _tables = [
   'notes', 'note_revisions', 'tasks', 'task_completions', 'folders', 'tags', 'decks', 'cards', 'card_reviews', //
   'counters', 'counter_events', 'pomodoro_sessions', 'sync_outbox',
 ];
+
+/// To the log, and on the simulator to a file the script reads.
+void say(String line) {
+  print(line);
+  _out?.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
+}
 
 String t(String en, String ar) => _lang == 'ar' ? ar : en;
 
@@ -59,7 +94,7 @@ Future<bool> _makeRoom(AppDatabase db) async {
         .customSelect('SELECT (SELECT count(*) FROM notes) + (SELECT count(*) FROM tasks) AS n')
         .getSingle();
     if (n.read<int>('n') > 0) {
-      print('DEMO this database has other content, nothing was changed');
+      say('DEMO this database has other content, nothing was changed');
       return false;
     }
   }
@@ -406,7 +441,164 @@ print(top_words(open("notes.txt").read()))
   await db.customStatement('DELETE FROM sync_outbox');
 }
 
+/// Walks through the screens by itself. Each stop is announced with a line
+/// `TOUR name`, and the script taking the pictures has a moment to do it.
+Future<void> _walk(AppDatabase db) async {
+  const look = Duration(milliseconds: 2600);
+  Future<void> stop(String name, [FutureOr<void> Function()? go]) async {
+    if (_tour != 'all' && !_tour.split(',').contains(name)) return;
+    try {
+      unawaited(Future.sync(go ?? () {}).catchError((Object e) => say('TOUR-ERROR $name $e')));
+    } catch (e) {
+      say('TOUR-ERROR $name $e');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 1400));
+    say('TOUR $name');
+    await Future<void>.delayed(look);
+    Get.until(
+      (r) => Get.currentRoute == Routes.home && !(Get.isBottomSheetOpen ?? false) && !(Get.isDialogOpen ?? false),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+
+  Future<String> id(String table, String column, String value) async =>
+      (await db.customSelect('SELECT id FROM $table WHERE $column = ?', variables: [Variable(value)]).getSingle())
+          .read<String>('id');
+  void open(String route, [Object? args]) => Get.toNamed(route, arguments: args);
+  void scroll(double to) {
+    void visit(Element e) {
+      if (e is StatefulElement && e.state is ScrollableState) {
+        final s = e.state as ScrollableState;
+        if (s.position.axis == Axis.vertical && s.position.maxScrollExtent > 0 && TickerMode.valuesOf(e).enabled) {
+          s.position.jumpTo(to.clamp(0, s.position.maxScrollExtent));
+        }
+      }
+      e.visitChildren(visit);
+    }
+
+    WidgetsBinding.instance.rootElement!.visitChildren(visit);
+  }
+
+  Future<void> openAt(String route, double to, [Object? args]) async {
+    open(route, args);
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    scroll(to);
+  }
+
+  await Future<void>.delayed(const Duration(seconds: 3));
+  final shell = Get.find<ShellController>();
+  await stop('today');
+  await stop('today2', () => scroll(520));
+  shell.go(1);
+  await stop('notes');
+  await stop('notes2', () => scroll(430));
+  shell.go(2);
+  await stop('tasks');
+  shell.go(3);
+  await stop('calendar');
+  shell.go(0);
+  await stop('hub', ToolsHub.open);
+  await stop('note', () async => open(Routes.note, await id('notes', 'title', t('Weekend in Aswan', 'أجازة أسوان'))));
+  await stop('note_list', () async => open(Routes.note, await id('notes', 'title', t('Lentil soup', 'شوربة عدس'))));
+  await stop('code', () async => open(Routes.note, await id('notes', 'title', 'top_words.py')));
+  await stop(
+    'task',
+    () async => open(Routes.task, await id('tasks', 'title', t('Finish the landing page', 'أخلّص صفحة الموقع الأولى'))),
+  );
+  await stop('event', () async => open(Routes.task, await id('tasks', 'title', t('Dinner with Sara', 'عشا مع سارة'))));
+  await stop('quick_add', QuickAddTask.show);
+  await stop('appearance', AppearanceSheet.show);
+  await stop('routines', () => open(Routes.routines));
+  await stop('matrix', () => open(Routes.matrix));
+  await stop('reminders', () => open(Routes.reminders));
+  await stop('organize', () => open(Routes.organize));
+  await stop('flashcards', () => open(Routes.flashcards));
+  await stop('deck', () async => open(Routes.deck, await id('decks', 'name', t('Colour theory', 'نظرية الألوان'))));
+  await stop('study', () => open(Routes.study, const StudyArgs.review()));
+  await stop('counters', () => open(Routes.counters));
+  await stop('pomodoro', () => open(Routes.pomodoro));
+  await stop('pomodoro2', () => openAt(Routes.pomodoro, 700));
+  await stop('clock', () => open(Routes.clock, 0));
+  await stop('alarms', () => open(Routes.clock, 1));
+  await stop('timer', () => open(Routes.clock, 2));
+  await stop('stopwatch', () => open(Routes.clock, 3));
+  await stop('capture', () => open(Routes.capture));
+  await stop('captures', () => open(Routes.captures));
+  await stop('scan', () => open(Routes.scan));
+  await stop('models', () => open(Routes.models));
+  await stop('models2', () => openAt(Routes.models, 900));
+  await stop('search', () => open(Routes.search));
+  await stop('private', () => open(Routes.privateSpace));
+  await stop('files', () => open(Routes.files));
+  await stop('archive', () => open(Routes.archive));
+  await stop('trash', () => open(Routes.trash));
+  await stop('widgets', () => open(Routes.widgets));
+  await stop('backup', () => open(Routes.backup));
+  await stop('account', () => open(Routes.account));
+  await stop('plans', () => open(Routes.purchase));
+  await stop('plans2', () => openAt(Routes.purchase, 700));
+  await stop('settings', () => open(Routes.settings));
+  await stop('settings2', () => openAt(Routes.settings, 800));
+  await stop('settings3', () => openAt(Routes.settings, 1600));
+  await stop('settings4', () => openAt(Routes.settings, 2400));
+  await stop('onboarding', () => open(Routes.onboarding));
+  say('TOUR-DONE');
+}
+
+/// Installs the smallest speech and organizer options the way the buttons do,
+/// then sends every recording in Documents/voice through the real pipeline.
+Future<void> _voice() async {
+  await Future<void>.delayed(const Duration(seconds: 3));
+  final models = Get.find<ModelManager>(), pipeline = Get.find<CapturePipeline>();
+  final captures = sl<CaptureRepository>();
+  for (final o in [speechOptions.first, organizerOptions.first]) {
+    final clock = Stopwatch()..start();
+    if (!models.isInstalled(o)) await models.download(o);
+    var last = '';
+    while (!models.isInstalled(o)) {
+      final x = models.stateOf(o), line = '${x.phase.name} ${(x.progress * 10).floor() * 10}%';
+      if (line != last) say('VOICE ${o.id} $line');
+      last = line;
+      if (x.phase == ModelPhase.failed || clock.elapsed.inMinutes > 15) return say('VOICE-DONE failed');
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    await models.select(o);
+    say('VOICE ${o.id} installed after ${clock.elapsed.inSeconds} s');
+  }
+  final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/voice');
+  final files = dir.listSync().whereType<File>().where((f) => f.path.endsWith('.wav')).toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+  for (final f in files) {
+    final name = f.path.split('/').last, clock = Stopwatch()..start();
+    await f.copy('${(await sl<FileStorage>().recordingsDir()).path}/$name');
+    var c = await captures.create(audioPath: name, durationMs: (f.lengthSync() - 44) ~/ 32);
+    Future<void> settle() async {
+      await pipeline.kick();
+      do {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        c = (await captures.get(c.id))!;
+      } while (pipeline.busyId.value != null);
+    }
+
+    await settle();
+    say(
+      'VOICE $name heard after ${clock.elapsedMilliseconds} ms: ${c.status.name} quality=${c.quality} "${c.transcript}"',
+    );
+    if ((c.transcript ?? '').isEmpty) continue;
+    final problem = await pipeline.analyze(c.id, c.transcript!);
+    if (problem != null) {
+      say('VOICE $name not analyzed: ${problem.name}');
+      continue;
+    }
+    await settle();
+    say('VOICE $name organized after ${clock.elapsedMilliseconds} ms: ${c.status.name} ${c.resultJson}');
+  }
+  say('VOICE-DONE');
+}
+
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await _options();
   await bootstrap();
   final db = sl<AppDatabase>(), s = Get.find<SettingsService>();
   var fresh = false;
@@ -416,11 +608,13 @@ Future<void> main() async {
     final n = await db
         .customSelect('SELECT count(*) AS n FROM notes WHERE title <> ?', variables: [const Variable('')])
         .getSingle();
-    print('DEMO filled, ${n.read<int>('n')} notes');
+    say('DEMO filled, ${n.read<int>('n')} notes');
     fresh = true;
   }
-  if (fresh) {
+  final mine = await db.getKv('demo.content') != null;
+  if (mine) {
     s.localeCode.value = _lang;
+    s.themeMode.value = _theme == 'dark' ? ThemeMode.dark : ThemeMode.light;
     s.onboardingDone.value = true;
   }
   runApp(const NoteItApp());
@@ -431,5 +625,15 @@ Future<void> main() async {
       await s.completeOnboarding();
       await s.setTourDone(true);
     });
+  }
+  if (mine && _tour == 'voice') {
+    unawaited(_voice().catchError((Object e) => say('VOICE-DONE error $e')));
+  } else if (mine && _tour.isNotEmpty) {
+    final before = FlutterError.onError;
+    FlutterError.onError = (d) {
+      say('TOUR-ERROR ${d.exceptionAsString().split('\n').first}');
+      before?.call(d);
+    };
+    unawaited(_walk(db).catchError((Object e) => say('TOUR-ERROR walk $e')));
   }
 }

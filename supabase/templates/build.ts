@@ -10,9 +10,9 @@ const p = (s: string) => `<p style="margin:0 0 8px;">${s}</p>`;
 const ar = (title: string, ...lines: string[]) =>
   `<div dir="rtl" lang="ar" style="margin-top:20px;padding-top:20px;border-top:1px solid #DEDBEC;text-align:right;"><h2 style="margin:0 0 8px;font-size:19px;line-height:1.4;">${title}</h2>${lines.map(p).join("")}</div>`;
 
-const minutes = "It works once, for one hour.", minutesAr = "الرمز ده بيشتغل مرة واحدة ولمدة ساعة.";
+const minutes = "It works once, for one hour.", minutesAr = "يعمل هذا الرمز مرة واحدة ولمدة ساعة.";
 const never = "Nobody from Note It! will ever ask you for this code.";
-const neverAr = "محدش من <bdi>Note It!</bdi> هيطلب منك الرمز ده أبدًا.";
+const neverAr = "لن يطلب منك أحد من <bdi>Note It!</bdi> هذا الرمز أبدًا.";
 const footer = `${never}<br><span dir="rtl" lang="ar">${neverAr}</span><br><br>Need help? Write to <a href="mailto:yousef.sayed.hafeez@gmail.com" style="color:#5B4CF0;">yousef.sayed.hafeez@gmail.com</a>`;
 
 const emails: Record<string, { subject: string; title: string; before: string; after: string; arabic: string }> = {
@@ -22,35 +22,35 @@ const emails: Record<string, { subject: string; title: string; before: string; a
     title: "Welcome! Here is your code",
     before: "Type it in the app to finish signing in.",
     after: `${minutes} If you didn't ask for it, ignore this email and nothing happens.`,
-    arabic: ar("أهلًا بيك! ده رمز الدخول", "اكتبه في التطبيق عشان تكمّل الدخول.", `${minutesAr} لو مش إنت اللي طلبته، تجاهل الإيميل ده ومفيش حاجة هتحصل.`),
+    arabic: ar("أهلًا بك! هذا رمز الدخول", "اكتبه في التطبيق لإكمال الدخول.", `${minutesAr} إن لم تطلبه فتجاهل هذه الرسالة ولن يحدث شيء.`),
   },
   magic_link: {
     subject: "{{ .Token }} is your Note It! code",
     title: "Your sign-in code",
     before: "Type it in the app to sign in.",
     after: `${minutes} If you didn't ask for it, ignore this email: without the code nobody gets in.`,
-    arabic: ar("رمز الدخول بتاعك", "اكتبه في التطبيق عشان تدخل.", `${minutesAr} لو مش إنت اللي طلبته، تجاهل الإيميل ده: من غير الرمز محدش يقدر يدخل.`),
+    arabic: ar("رمز الدخول الخاص بك", "اكتبه في التطبيق لتسجيل الدخول.", `${minutesAr} إن لم تطلبه فتجاهل هذه الرسالة: لا يستطيع أحد الدخول دون الرمز.`),
   },
   change_email: {
     subject: "{{ .Token }} confirms your new Note It! email",
     title: "Confirm your new email address",
     before: "Your account will move to {{ .NewEmail }}. Type this code in the app to confirm.",
     after: `${minutes} If this wasn't you, don't share the code.`,
-    arabic: ar("أكّد الإيميل الجديد", "حسابك هيتنقل للإيميل <bdi>{{ .NewEmail }}</bdi>. اكتب الرمز في التطبيق عشان تأكد.", `${minutesAr} لو مش إنت، ما تديش الرمز لحد.`),
+    arabic: ar("أكّد بريدك الجديد", "سينتقل حسابك إلى البريد <bdi>{{ .NewEmail }}</bdi>. اكتب الرمز في التطبيق للتأكيد.", `${minutesAr} إن لم تكن أنت، فلا تعطِ الرمز لأحد.`),
   },
   reset_password: {
     subject: "{{ .Token }} is your Note It! recovery code",
     title: "Get back into your account",
     before: "Type this code in the app.",
     after: `${minutes} If you didn't ask for it, ignore this email.`,
-    arabic: ar("ارجع لحسابك", "اكتب الرمز ده في التطبيق.", `${minutesAr} لو مش إنت اللي طلبته، تجاهل الإيميل ده.`),
+    arabic: ar("العودة إلى حسابك", "اكتب هذا الرمز في التطبيق.", `${minutesAr} إن لم تطلبه فتجاهل هذه الرسالة.`),
   },
   reauthentication: {
     subject: "{{ .Token }} confirms it's you",
     title: "Is this you?",
     before: "Type this code in the app to go on.",
     after: `${minutes} If this wasn't you, don't share the code.`,
-    arabic: ar("إنت اللي بتعمل ده؟", "اكتب الرمز ده في التطبيق عشان تكمّل.", `${minutesAr} لو مش إنت، ما تديش الرمز لحد.`),
+    arabic: ar("هل أنت من يفعل هذا؟", "اكتب هذا الرمز في التطبيق للمتابعة.", `${minutesAr} إن لم تكن أنت، فلا تعطِ الرمز لأحد.`),
   },
 };
 

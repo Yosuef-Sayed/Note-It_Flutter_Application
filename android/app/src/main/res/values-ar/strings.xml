@@ -2,14 +2,14 @@
 <resources>
     <string name="tile_label">تسجيل صوتي</string>
     <string name="widget_today">اليوم</string>
-    <string name="widget_upcoming">اللي جاي</string>
+    <string name="widget_upcoming">القادم</string>
     <string name="widget_capture">إضافة سريعة</string>
     <string name="widget_progress">التقدّم</string>
     <string name="widget_day">يومي</string>
-    <string name="widget_start">افتح Note It! مرة عشان الويدجت يشتغل.</string>
+    <string name="widget_start">افتح Note It! مرة لتعمل هذه الأداة.</string>
     <string name="widget_today_desc">مهام اليوم وعاداته وتقدّمك فيه</string>
     <string name="widget_upcoming_desc">أقرب المواعيد والتسليمات</string>
     <string name="widget_capture_desc">ملاحظة أو تسجيل أو مهمة أو مسح بلمسة واحدة</string>
-    <string name="widget_progress_desc">دائرة اليوم وآخر سبع أيام</string>
-    <string name="widget_day_desc">اليوم والعادات والتقدّم واللي جاي مع بعض</string>
+    <string name="widget_progress_desc">دائرة اليوم وآخر سبعة أيام</string>
+    <string name="widget_day_desc">اليوم والعادات والتقدّم والقادم معًا</string>
 </resources>

@@ -357,7 +357,7 @@ Deno.test("the morning email says what is due, and only that", () => {
   assert.equal(digest({ ...morning, wants_daily: false })!.subject, "1 task is overdue");
   assert.equal(digest({ ...morning, tasks: [] }), null);
   const ar = digest({ ...morning, locale: "ar" })!;
-  assert.equal(ar.subject, "حاجتين النهارده");
+  assert.equal(ar.subject, "شيئان اليوم");
   assert.match(ar.html, /<html lang="ar" dir="rtl">/);
 });
 

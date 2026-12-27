@@ -453,7 +453,7 @@ class _SizePanelState extends State<_SizePanel> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.sm, 0),
+    padding: const EdgeInsetsDirectional.fromSTEB(Gap.lg, Gap.sm, Gap.sm, 0),
     child: Row(
       children: [
         Text('A', style: context.text.bodySmall),

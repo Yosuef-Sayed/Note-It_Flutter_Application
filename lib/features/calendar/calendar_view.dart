@@ -196,16 +196,8 @@ class _Header extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
-              tooltip: 'back'.tr,
-              onPressed: () => c.shift(-1),
-              icon: Icon(context.isRtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded),
-            ),
-            IconButton(
-              tooltip: 'next'.tr,
-              onPressed: () => c.shift(1),
-              icon: Icon(context.isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded),
-            ),
+            IconButton(tooltip: 'back'.tr, onPressed: () => c.shift(-1), icon: const Icon(Icons.chevron_left_rounded)),
+            IconButton(tooltip: 'next'.tr, onPressed: () => c.shift(1), icon: const Icon(Icons.chevron_right_rounded)),
             PopupMenuButton<String>(
               tooltip: 'more'.tr,
               icon: Badge(isLabelVisible: c.filtered, smallSize: 8, child: const Icon(Icons.more_vert_rounded)),
@@ -384,7 +376,7 @@ class _DaySection extends StatelessWidget {
     return SliverMainAxisGroup(
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.lg, Gap.md, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(Gap.xl, Gap.lg, Gap.md, 0),
           sliver: SliverToBoxAdapter(
             child: Row(
               children: [
@@ -948,6 +940,7 @@ class _AgendaMode extends StatelessWidget {
                     !x.isSubtask &&
                     !x.isRecurring &&
                     !x.isDone &&
+                    !x.isEvent &&
                     x.dueDate != null &&
                     x.dueDate!.isBefore(today) &&
                     c.passes(x),
@@ -1204,12 +1197,12 @@ class _JumpToDateState extends State<JumpToDate> {
               const Spacer(),
               IconButton(
                 tooltip: 'back'.tr,
-                icon: Icon(context.isRtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded),
+                icon: const Icon(Icons.chevron_left_rounded),
                 onPressed: () => setState(() => _step(-1)),
               ),
               IconButton(
                 tooltip: 'next'.tr,
-                icon: Icon(context.isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded),
+                icon: const Icon(Icons.chevron_right_rounded),
                 onPressed: () => setState(() => _step(1)),
               ),
             ],

@@ -198,7 +198,7 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
             padding: const EdgeInsets.all(Gap.lg),
             child: Row(
               children: [
-                Text('${_i + 1} / ${_queue!.length}', style: context.text.labelMedium),
+                Text('n_of_m'.trWith({'n': _i + 1, 'm': _queue!.length}), style: context.text.labelMedium),
                 const Spacer(),
                 if (c.isNew) Chip(label: Text('new_cards'.tr), visualDensity: VisualDensity.compact),
               ],

@@ -76,6 +76,26 @@ abstract final class TaskPickers {
     return t == null ? null : t.hour * 60 + t.minute;
   }
 
+  static Future<TaskKind?> kind(TaskKind current) => Dialogs.sheet<TaskKind>(
+    Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (k, icon, name) in const [
+          (TaskKind.task, Icons.check_circle_outline_rounded, 'item_task'),
+          (TaskKind.event, Icons.event_note_rounded, 'item_event'),
+        ])
+          ListTile(
+            leading: Icon(icon),
+            title: Text(name.tr),
+            subtitle: Text('${name}_desc'.tr),
+            trailing: k == current ? const Icon(Icons.check_rounded) : null,
+            onTap: () => Get.back(result: k),
+          ),
+        const SizedBox(height: Gap.md),
+      ],
+    ),
+  );
+
   static const reminderOptions = <int?>[null, 0, 5, 15, 30, 60, 1440];
 
   static bool get _auto => Get.find<SettingsService>().autoReminders.value;
@@ -83,6 +103,9 @@ abstract final class TaskPickers {
   /// How a task's own reminder reads: "nothing chosen" means automatic when
   /// automatic reminders are on.
   static String taskReminderLabel(TaskItem task) {
+    if (task.remindAt case final at?) {
+      return '${Fmt.relativeDate(LocalDate.fromDateTime(at))} · ${Fmt.minuteOfDay(at.hour * 60 + at.minute)}';
+    }
     if (task.reminderMinutesBefore != null || !_auto) return reminderLabel(task.reminderMinutesBefore);
     final m = NotificationService.reminderFor(task, auto: true);
     return m == null ? 'reminder_auto'.tr : '${'reminder_auto'.tr} · ${reminderLabel(m)}';

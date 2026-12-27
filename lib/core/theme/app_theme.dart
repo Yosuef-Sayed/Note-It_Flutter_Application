@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,6 +11,10 @@ const kBodyFont = 'Readex';
 /// Headings. Drawn for Arabic and Latin together, so a title looks the same
 /// in both.
 const kDisplayFont = 'Kufam';
+
+/// Code. iOS has no font called "monospace" and would fall back to letters
+/// of uneven width.
+final String kCodeFont = defaultTargetPlatform == TargetPlatform.iOS ? 'Menlo' : 'monospace';
 
 /// Design tokens that Material's [ColorScheme] does not model.
 @immutable

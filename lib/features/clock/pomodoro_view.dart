@@ -646,6 +646,8 @@ class _Stats extends StatelessWidget {
               Text('pomo_stats'.tr, style: context.text.titleMedium),
               const SizedBox(height: Gap.md),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Gap.md,
                 children: [
                   _stat(context, '${today?.focusMinutes ?? 0}', 'pomo_today_min'.tr),
                   _stat(context, '${today?.sessions ?? 0}', 'pomo_today_sessions'.tr),
@@ -728,9 +730,13 @@ class _Stats extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          value,
-          style: context.text.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: color),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: context.text.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: color),
+          ),
         ),
         Text(label, style: context.text.bodySmall),
       ],

@@ -36,7 +36,8 @@ class TodayController extends GetxController {
   final recentNotes = <Note>[].obs;
   final recentCaptures = <VoiceCapture>[].obs;
   final quickAsNote = false.obs;
-  final quickText = TextEditingController();
+  final quick = RequiredText(TextEditingController());
+  TextEditingController get quickText => quick.controller;
   StreamSubscription<List<Note>>? _n;
   StreamSubscription<List<VoiceCapture>>? _c;
 
@@ -48,8 +49,8 @@ class TodayController extends GetxController {
   }
 
   Future<void> submitQuick() async {
+    if (!quick.check()) return;
     final raw = quickText.text.trim();
-    if (raw.isEmpty) return;
     quickText.clear();
     if (quickAsNote.value) {
       final lines = raw.split('\n');
@@ -84,7 +85,7 @@ class TodayController extends GetxController {
   void onClose() {
     _n?.cancel();
     _c?.cancel();
-    quickText.dispose();
+    quick.dispose();
     super.onClose();
   }
 }
@@ -213,7 +214,7 @@ class TodayView extends StatelessWidget {
 
   Widget _sectionHeader(BuildContext context, String title, int? count, {Widget? trailing, Color? color}) =>
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.md, 0),
+        padding: const EdgeInsetsDirectional.fromSTEB(Gap.xl, Gap.md, Gap.md, 0),
         sliver: SliverToBoxAdapter(
           child: SectionHeader(title, count: count, trailing: trailing),
         ),
@@ -389,17 +390,23 @@ class _QuickCapture extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: TextField(
-              controller: controller.quickText,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => controller.submitQuick(),
-              decoration: InputDecoration(
-                hintText: 'quick_capture_hint'.tr,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: Gap.md),
+            child: Obx(
+              () => TextField(
+                controller: controller.quickText,
+                focusNode: controller.quick.focus,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => controller.submitQuick(),
+                decoration: InputDecoration(
+                  hintText: 'quick_capture_hint'.tr,
+                  errorText: controller.quick.error.value,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: Gap.md),
+                ),
               ),
             ),
           ),

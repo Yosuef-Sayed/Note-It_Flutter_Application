@@ -203,7 +203,9 @@ class _CounterCard extends StatelessWidget {
               children: [
                 AutoDirText(c.name, maxLines: 1, style: context.text.titleMedium),
                 Text(
-                  c.hasTarget ? '${Fmt.number(c.count)} / ${Fmt.number(c.target!)}' : Fmt.number(c.count),
+                  c.hasTarget
+                      ? 'n_of_m'.trWith({'n': Fmt.number(c.count), 'm': Fmt.number(c.target!)})
+                      : Fmt.number(c.count),
                   style: context.text.bodySmall,
                 ),
               ],

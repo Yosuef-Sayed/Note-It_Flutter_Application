@@ -204,7 +204,7 @@ class _OptionCard extends StatelessWidget {
       final active = installed && m.chosen(option.kind)?.id == option.id;
       final tooLarge = compat == Compatibility.tooLarge && profile.totalBytes > 0;
       final percent = '${(state.progress * 100).floor()}%';
-      final amount = '${Fmt.bytes(state.doneBytes)} / ${Fmt.bytes(state.totalBytes)}';
+      final amount = 'n_of_m'.trWith({'n': Fmt.bytes(state.doneBytes), 'm': Fmt.bytes(state.totalBytes)});
       return Opacity(
         opacity: tooLarge && !installed ? 0.55 : 1,
         child: MarginCard(

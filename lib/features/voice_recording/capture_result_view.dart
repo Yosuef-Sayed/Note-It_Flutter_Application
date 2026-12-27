@@ -13,6 +13,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
@@ -577,8 +578,7 @@ class _ResultCard extends StatelessWidget {
     };
     final meta = [
       label.tr,
-      if (task != null && (task.dueDate != null || task.isRecurring))
-        task.isDeadline ? 'by_date'.trWith({'date': Fmt.due(task)}) : Fmt.due(task),
+      if (task != null && (task.dueDate != null || task.isRecurring)) Fmt.due(task),
       if (task != null && task.priority != TaskPriority.none) 'priority_${task.priority.name}'.tr,
     ];
     final color = task != null ? t.accent : t.warning;
@@ -829,7 +829,20 @@ class CapturesView extends StatelessWidget {
     body: StreamBuilder<List<VoiceCapture>>(
       stream: sl<CaptureRepository>().watchRecent(limit: 200),
       builder: (context, snap) {
-        final list = snap.data ?? const <VoiceCapture>[];
+        final list = snap.data;
+        if (list == null) return const SizedBox.shrink();
+        if (list.isEmpty) {
+          return EmptyState(
+            illustration: Illustration.voice,
+            title: 'captures_empty_title'.tr,
+            body: 'captures_empty_body'.tr,
+            action: FilledButton.icon(
+              onPressed: () => Get.toNamed(Routes.capture),
+              icon: const Icon(Icons.mic_rounded),
+              label: Text('record_now'.tr),
+            ),
+          );
+        }
         return ListView.separated(
           padding: const EdgeInsets.all(Gap.xl),
           itemCount: list.length,

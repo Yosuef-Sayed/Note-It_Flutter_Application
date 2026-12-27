@@ -229,7 +229,7 @@ class CodeNoteView extends StatelessWidget {
     final c = Get.put(CodeNoteController(note), tag: 'code-${note.id}');
     final t = context.tokens;
     final dark = t.isDark;
-    final mono = Platform.isIOS ? 'Menlo' : 'monospace';
+    final mono = kCodeFont;
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -544,7 +544,7 @@ class _CodeToolbar extends StatelessWidget {
                                 padding: const EdgeInsets.only(right: 6),
                                 child: ActionChip(
                                   visualDensity: VisualDensity.compact,
-                                  label: Text(s, style: const TextStyle(fontFamily: 'monospace')),
+                                  label: Text(s, style: TextStyle(fontFamily: kCodeFont)),
                                   onPressed: () => c.complete(s),
                                 ),
                               ),
@@ -583,7 +583,7 @@ class _CodeToolbar extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             child: Text(
                               k,
-                              style: TextStyle(fontFamily: 'monospace', fontSize: 16, color: t.ink),
+                              style: TextStyle(fontFamily: kCodeFont, fontSize: 16, color: t.ink),
                             ),
                           ),
                         ),

@@ -56,7 +56,7 @@ class _OnboardingViewState extends State<OnboardingView> {
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.md, 0),
+                padding: const EdgeInsetsDirectional.fromSTEB(Gap.xl, Gap.md, Gap.md, 0),
                 child: Row(
                   children: [
                     const BrandMark(size: 34),

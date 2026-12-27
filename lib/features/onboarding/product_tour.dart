@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../core/localization/app_translations.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
@@ -117,7 +118,7 @@ class _TourOverlayState extends State<_TourOverlay> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${_i + 1}/${widget.steps.length}', style: context.text.labelSmall),
+                  Text('n_of_m'.trWith({'n': _i + 1, 'm': widget.steps.length}), style: context.text.labelSmall),
                   const SizedBox(height: Gap.xs),
                   Text(step.title, style: context.text.titleLarge),
                   const SizedBox(height: Gap.xs),

@@ -265,7 +265,7 @@ class _RecoveryCodeCardState extends State<RecoveryCodeCard> {
                   Text(
                     g,
                     style: context.text.titleLarge?.copyWith(
-                      fontFamily: 'monospace',
+                      fontFamily: kCodeFont,
                       letterSpacing: 2.5,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),

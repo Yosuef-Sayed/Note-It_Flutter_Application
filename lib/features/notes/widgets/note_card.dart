@@ -321,7 +321,7 @@ class _CodePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final rows = code.split('\n').take(lines).toList();
-    final style = TextStyle(fontFamily: 'monospace', fontSize: 10.5, height: 1.5, color: t.inkSoft);
+    final style = TextStyle(fontFamily: kCodeFont, fontSize: 10.5, height: 1.5, color: t.inkSoft);
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Row(

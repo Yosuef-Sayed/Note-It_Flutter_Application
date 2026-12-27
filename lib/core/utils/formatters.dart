@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/entities/entities.dart';
+import '../localization/app_translations.dart';
 
 /// Locale-aware date/size formatting. Uses the active GetX locale so Arabic
 /// gets Arabic month and weekday names.
@@ -54,11 +55,16 @@ abstract final class Fmt {
     return DateFormat.yMMMd(_loc).format(dt);
   }
 
+  /// "Tomorrow · 5:00 PM", or "By tomorrow · 5:00 PM" for a deadline.
   static String due(TaskItem task) {
     final d = task.dueDate;
     if (d == null) return '';
     final rel = relativeDate(d);
-    return task.dueMinute == null ? rel : '$rel · ${minuteOfDay(task.dueMinute!)}';
+    final near = LocalDate.today().daysUntil(d).abs() <= 1;
+    final day = !task.isDeadline || task.isEvent
+        ? rel
+        : 'by_date'.trWith({'date': near && _loc == 'en' ? rel.toLowerCase() : rel});
+    return task.dueMinute == null ? day : '$day · ${minuteOfDay(task.dueMinute!)}';
   }
 
   /// "2 min ago" style for edits.
@@ -80,8 +86,9 @@ abstract final class Fmt {
       v /= 1024;
       i++;
     }
-    final s = v >= 100 || i == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
-    return '$s ${units[i]}';
+    final s = (v >= 100 || i == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1)).replaceFirst(RegExp(r'\.0$'), '');
+    // Kept left to right, or Arabic text would show it as "GB 4.4".
+    return _loc == 'ar' ? '\u2066$s ${units[i]}\u2069' : '$s ${units[i]}';
   }
 
   static String duration(Duration d) {

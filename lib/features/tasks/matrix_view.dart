@@ -59,7 +59,9 @@ class MatrixView extends StatelessWidget {
       body: DotGrid(
         child: Obx(() {
           final today = store.today.value;
-          final open = store.tasks.where((x) => !x.isDone && !x.isTrashed && !x.isSubtask && !x.isRecurring).toList();
+          final open = store.tasks
+              .where((x) => !x.isDone && !x.isTrashed && !x.isSubtask && !x.isRecurring && !x.isPastEvent(today))
+              .toList();
           final byQ = {for (final q in Quadrant.values) q: <TaskItem>[]};
           for (final x in open) {
             byQ[Eisenhower.of(x, today)]!.add(x);
@@ -182,7 +184,7 @@ class _QuadrantCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              padding: const EdgeInsets.fromLTRB(Gap.md, Gap.sm, Gap.sm, Gap.sm),
+              padding: const EdgeInsetsDirectional.fromSTEB(Gap.md, Gap.sm, Gap.sm, Gap.sm),
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.12),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg)),
@@ -237,7 +239,7 @@ class _MatrixTask extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final overdue = task.dueDate != null && task.dueDate!.isBefore(today);
+    final overdue = !task.isEvent && task.dueDate != null && task.dueDate!.isBefore(today);
     final chip = Container(
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 6),

@@ -127,6 +127,16 @@ void main() {
       plannedFor: planned,
     );
 
+    test('an event that has passed is over, not overdue', () {
+      final party = task('party', due: LocalDate.parse('2026-12-18')).copyWith(kind: TaskKind.event);
+      final tonight = task('tonight', due: today).copyWith(kind: TaskKind.event);
+      final b = TaskPlanner.bucket([party, tonight], {}, today: today);
+      expect(b.overdue, isEmpty);
+      expect(b.done.map((e) => e.id), ['party']);
+      expect(b.today.map((e) => e.id), ['tonight']);
+      expect(party.isOverdue(DateTime(2027)), isFalse);
+    });
+
     test('buckets tasks and routines', () {
       final rule = RecurrenceRule(frequency: RecurrenceFrequency.daily, start: LocalDate.parse('2026-12-01'));
       final b = TaskPlanner.bucket(

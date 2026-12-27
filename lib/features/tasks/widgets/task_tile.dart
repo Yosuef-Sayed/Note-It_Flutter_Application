@@ -44,10 +44,14 @@ class TaskTile extends StatelessWidget {
     final meta = <Widget>[
       if (occurrence == null && task.dueDate != null)
         MetaPill(
-          icon: Icons.event_rounded,
+          icon: task.isEvent
+              ? Icons.event_note_rounded
+              : task.isDeadline
+              ? Icons.hourglass_bottom_rounded
+              : Icons.event_rounded,
           label: Fmt.due(task),
-          color: overdue ? t.danger : t.inkSoft,
-          filled: overdue,
+          color: overdue ? t.danger : (task.isEvent ? t.accent : t.inkSoft),
+          filled: overdue || task.isEvent,
         ),
       if (occurrence != null && task.dueMinute != null)
         MetaPill(icon: Icons.schedule_rounded, label: Fmt.minuteOfDay(task.dueMinute!)),

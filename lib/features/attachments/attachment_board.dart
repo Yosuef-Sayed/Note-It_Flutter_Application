@@ -367,7 +367,7 @@ class _TileFace extends StatelessWidget {
                 s.data ?? '',
                 overflow: TextOverflow.fade,
                 textDirection: TextDirection.ltr,
-                style: TextStyle(fontFamily: 'monospace', fontSize: 9, height: 1.35, color: t.inkSoft),
+                style: TextStyle(fontFamily: kCodeFont, fontSize: 9, height: 1.35, color: t.inkSoft),
               ),
             ),
             PositionedDirectional(

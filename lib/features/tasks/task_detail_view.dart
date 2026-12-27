@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../core/di/injector.dart';
+import '../../core/localization/app_translations.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
@@ -30,7 +32,8 @@ class TaskDetailController extends GetxController {
   final subtasks = <TaskItem>[].obs;
   final title = TextEditingController();
   final notes = TextEditingController();
-  final newSubtask = TextEditingController();
+  final subtask = RequiredText(TextEditingController());
+  TextEditingController get newSubtask => subtask.controller;
   StreamSubscription<TaskItem?>? _t;
   StreamSubscription<List<TaskItem>>? _s;
   Timer? _debounce;
@@ -71,8 +74,8 @@ class TaskDetailController extends GetxController {
   }
 
   Future<void> addSubtask() async {
+    if (!subtask.check()) return;
     final v = newSubtask.text.trim();
-    if (v.isEmpty) return;
     newSubtask.clear();
     await _repo.create(title: v, parentId: id);
   }
@@ -84,7 +87,7 @@ class TaskDetailController extends GetxController {
     _s?.cancel();
     title.dispose();
     notes.dispose();
-    newSubtask.dispose();
+    subtask.dispose();
     super.onClose();
   }
 }
@@ -133,7 +136,7 @@ class _TaskDetailViewState extends State<TaskDetailView> {
         final org = Get.find<OrganizationStore>();
         final folder = org.folder(task.folderId);
         return ListView(
-          padding: const EdgeInsets.fromLTRB(Gap.md, 0, Gap.xl, Gap.huge),
+          padding: const EdgeInsetsDirectional.fromSTEB(Gap.md, 0, Gap.xl, Gap.huge),
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -172,10 +175,20 @@ class _TaskDetailViewState extends State<TaskDetailView> {
               child: Column(
                 children: [
                   const SizedBox(height: Gap.sm),
+                  if (!task.isSubtask)
+                    _Field(
+                      icon: task.isEvent ? Icons.event_note_rounded : Icons.check_circle_outline_rounded,
+                      label: 'item_kind'.tr,
+                      value: (task.isEvent ? 'item_event' : 'item_task').tr,
+                      onTap: () async {
+                        final k = await TaskPickers.kind(task.kind);
+                        if (k != null) await c.saveTask(task.copyWith(kind: k));
+                      },
+                    ),
                   if (!task.isRecurring)
                     _Field(
                       icon: Icons.event_rounded,
-                      label: 'due_date'.tr,
+                      label: (task.isEvent ? 'event_date' : 'due_date').tr,
                       value: task.dueDate == null ? 'no_date'.tr : Fmt.relativeDate(task.dueDate!),
                       color: task.isOverdue(DateTime.now()) ? t.danger : null,
                       onTap: () async {
@@ -183,8 +196,14 @@ class _TaskDetailViewState extends State<TaskDetailView> {
                         if (d == null) return;
                         await c.saveTask(
                           TaskPickers.isClear(d)
-                              ? task.copyWith(clearDue: true, clearReminder: true)
-                              : task.copyWith(dueDate: d),
+                              ? task.copyWith(
+                                  clearDue: true,
+                                  clearReminder: true,
+                                  clearRemindAt: true,
+                                  clearWhenPhrase: true,
+                                  isDeadline: false,
+                                )
+                              : task.copyWith(dueDate: d, clearWhenPhrase: true),
                         );
                       },
                     ),
@@ -210,6 +229,25 @@ class _TaskDetailViewState extends State<TaskDetailView> {
                             onPressed: () => c.saveTask(task.copyWith(clearDueMinute: true)),
                           ),
                   ),
+                  if (!task.isRecurring && !task.isEvent && task.dueDate != null)
+                    _Field(
+                      icon: Icons.hourglass_bottom_rounded,
+                      label: 'deadline'.tr,
+                      value: (task.isDeadline ? 'deadline_on' : 'deadline_off').tr,
+                      onTap: () => c.saveTask(task.copyWith(isDeadline: !task.isDeadline)),
+                      trailing: Switch(
+                        value: task.isDeadline,
+                        onChanged: (v) => c.saveTask(task.copyWith(isDeadline: v)),
+                      ),
+                    ),
+                  if (task.whenPhrase case final said? when task.dueDate != null || task.dueMinute != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(start: Gap.sm, bottom: Gap.sm),
+                        child: MetaPill(icon: Icons.format_quote_rounded, label: 'date_from'.trWith({'phrase': said})),
+                      ),
+                    ),
                   _Field(
                     icon: Icons.notifications_none_rounded,
                     label: 'reminder'.tr,
@@ -231,8 +269,9 @@ class _TaskDetailViewState extends State<TaskDetailView> {
                       }
                       await c.saveTask(
                         r.$1 == null
-                            ? task.copyWith(clearReminder: true)
+                            ? task.copyWith(clearReminder: true, clearRemindAt: true)
                             : task.copyWith(
+                                clearRemindAt: true,
                                 reminderMinutesBefore: r.$1,
                                 dueDate: task.dueDate ?? (task.isRecurring || r.$1! < 0 ? null : LocalDate.today()),
                               ),
@@ -340,14 +379,23 @@ class _TaskDetailViewState extends State<TaskDetailView> {
                     ),
                     TextField(
                       controller: c.newSubtask,
+                      focusNode: c.subtask.focus,
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => c.addSubtask(),
                       decoration: InputDecoration(
                         hintText: 'add_subtask'.tr,
+                        errorText: c.subtask.error.value,
                         prefixIcon: const Icon(Icons.add_rounded),
+                        suffixIcon: IconButton(
+                          tooltip: 'add'.tr,
+                          icon: const Icon(Icons.arrow_upward_rounded),
+                          onPressed: c.addSubtask,
+                        ),
                         filled: false,
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
                       ),
                     ),
                   ],
@@ -406,7 +454,10 @@ class _Field extends StatelessWidget {
             Expanded(
               child: Text(
                 value,
-                style: context.text.bodyLarge?.copyWith(color: color ?? t.ink, fontWeight: FontWeight.w500),
+                style: context.text.bodyLarge?.copyWith(
+                  color: color == null ? t.ink : AppColors.legible(color!, t.paper),
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
             ?trailing,

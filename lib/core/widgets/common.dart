@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../routes/app_routes.dart';
+import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import 'illustrations.dart';
@@ -346,11 +347,13 @@ class MetaPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final c = color ?? t.inkSoft;
+    final base = color ?? t.inkSoft;
+    final fill = base.withValues(alpha: 0.14);
+    final c = color == null ? base : AppColors.legible(base, filled ? Color.alphaBlend(fill, t.raised) : t.raised);
     final child = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: filled ? c.withValues(alpha: 0.14) : Colors.transparent,
+        color: filled ? fill : Colors.transparent,
         borderRadius: BorderRadius.circular(Radii.pill),
         border: filled ? null : Border.all(color: t.line),
       ),

@@ -147,7 +147,7 @@ class _TextPreview extends StatelessWidget {
             padding: const EdgeInsets.all(Gap.xl),
             child: SelectableText(
               s.data!,
-              style: context.text.bodyMedium?.copyWith(fontFamily: 'monospace', height: 1.5),
+              style: context.text.bodyMedium?.copyWith(fontFamily: kCodeFont, height: 1.5),
             ),
           )
         : const BrandLoader(),
@@ -425,7 +425,7 @@ class _CodePreviewState extends State<_CodePreview> {
         wordWrap: false,
         style: CodeEditorStyle(
           fontSize: 13,
-          fontFamily: Platform.isIOS ? 'Menlo' : 'monospace',
+          fontFamily: kCodeFont,
           backgroundColor: t.paper,
           codeTheme: CodeHighlightTheme(
             languages: {widget.language.id: CodeHighlightThemeMode(mode: widget.language.mode)},

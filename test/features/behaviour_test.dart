@@ -4,12 +4,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:note_it/core/di/injector.dart';
+import 'package:note_it/core/localization/app_translations.dart';
 import 'package:note_it/core/services/settings_service.dart';
+import 'package:note_it/core/utils/formatters.dart';
 import 'package:note_it/data/database/app_database.dart';
 import 'package:note_it/data/repositories/empty_items.dart';
 import 'package:note_it/data/repositories/flashcard_repository.dart';
 import 'package:note_it/domain/entities/entities.dart';
 import 'package:note_it/domain/repositories/repositories.dart';
+import 'package:note_it/features/dashboard/today_view.dart';
 import 'package:note_it/features/flashcards/deck_view.dart';
 import 'package:note_it/features/flashcards/study_view.dart';
 import 'package:note_it/features/notes/notes_view.dart';
@@ -157,5 +160,42 @@ void main() {
       await TaskActions.reorder(b, c, a);
       expect(await order(), 'cba');
     });
+  });
+
+  appTest('adding nothing on Today or as a step says what is missing', (tester) async {
+    await Harness.pump(tester, const Scaffold(body: TodayView()));
+    await tester.tap(find.byTooltip('add'.tr).first);
+    await Harness.settle(tester);
+    expect(find.text('field_required'.tr), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Milk');
+    await Harness.settle(tester);
+    expect(find.text('field_required'.tr), findsNothing);
+  });
+
+  appTest('a task shows whether it is an event or a deadline, and what was said', (tester) async {
+    final tasks = sl<TaskRepository>();
+    final report = await tester.runAsync(
+      () => tasks.create(
+        title: 'Report',
+        dueDate: LocalDate.today().addDays(1),
+        isDeadline: true,
+        whenPhrase: 'by tomorrow',
+        remindAt: DateTime.now().add(const Duration(hours: 3)),
+      ),
+    );
+    await Harness.pump(tester, const Scaffold());
+    expect(Fmt.due(report!), 'By tomorrow');
+    Get.toNamed<void>(Routes.task, arguments: report.id);
+    await Harness.settle(tester);
+    expect(find.text('deadline_on'.tr), findsOneWidget);
+    expect(find.text('date_from'.trWith({'phrase': 'by tomorrow'})), findsOneWidget);
+
+    await tester.tap(find.text('item_kind'.tr));
+    await Harness.settle(tester);
+    await tester.tap(find.text('item_event'.tr));
+    await Harness.settle(tester);
+    final saved = await tester.runAsync(() => tasks.getTask(report.id));
+    expect(saved!.isEvent, isTrue);
+    expect(find.text('deadline'.tr), findsNothing, reason: 'an event has a date, not a deadline');
   });
 }
