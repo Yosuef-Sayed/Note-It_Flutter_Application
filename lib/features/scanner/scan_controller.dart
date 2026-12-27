@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import '../../core/di/injector.dart';
 import '../../core/services/file_storage.dart';
@@ -91,22 +92,36 @@ class ScanController extends GetxController {
 
   int _run = 0, _name = 0;
   Directory? _dir;
+  Future<Directory>? _making;
 
-  Future<Directory> _folder() async {
-    if (_dir != null) return _dir!;
-    final d = await _files.dir(p.join('tmp', 'scan'));
+  static final _open = <String>{};
+
+  /// A folder of its own for every scan. Pictures are cached by their path, so
+  /// a second scan with the same names would show the pages of the first.
+  Future<Directory> _folder() => _making ??= () async {
+    final all = await _files.dir(p.join('tmp', 'scan'));
+    final mine = await Directory(p.join(all.path, const Uuid().v4())).create();
+    _open.add(p.basename(mine.path));
     // Left over from a scan the system interrupted.
-    await for (final f in d.list()) {
-      await f.delete(recursive: true);
+    await for (final f in all.list()) {
+      if (_open.contains(p.basename(f.path))) continue;
+      try {
+        await f.delete(recursive: true);
+      } on FileSystemException {
+        // The scan it belonged to is clearing it right now.
+      }
     }
-    return _dir = d;
-  }
+    return _dir = mine;
+  }();
 
   @override
   void onClose() {
     _run++;
     final d = _dir;
-    if (d != null) unawaited(d.delete(recursive: true).then<void>((_) {}, onError: (_) {}));
+    if (d != null) {
+      _open.remove(p.basename(d.path));
+      unawaited(d.delete(recursive: true).then<void>((_) {}, onError: (_) {}));
+    }
     super.onClose();
   }
 

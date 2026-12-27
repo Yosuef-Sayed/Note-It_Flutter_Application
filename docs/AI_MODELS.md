@@ -78,6 +78,17 @@ Oppo CPH2687: Snapdragon 680, 8 GB, a slow processor by today's standards. Memor
 | Scanner Light, one article page | 33 s | same | 1136 MB |
 | Scanner Balanced, one article page | 44 s | same | 1234 MB |
 
+Speech, in the app, for two recordings of about ten seconds in Egyptian Arabic:
+
+| Choice | Time | Words |
+|---|---|---|
+| Light (Small) | 26 s and 32 s | Several slips. «كمان ٣ أيام» was heard as «وكما انت لا تأيام», so that task got no date. |
+| Balanced (Large V3 Turbo) | 141 s for one recording | One slip in 16 words («لبني» for «لبن و») |
+
+Whisper always works through half a minute at a time, so a five-second recording takes about as long as a twenty-five-second one. With automatic language detection the engine used to do the first half minute twice; [our copy of it](../third_party/whisper_ggml/README.md) doesn't, which halved the time of Light from 50–86 s. On this phone the app recommends Light and marks Balanced as slow.
+
+From the end of a recording to finished tasks, Light took 46–49 s in all.
+
 The Accurate choices were not run on a phone: this one doesn't have the memory. The app doesn't offer them there.
 
 ## Which choices a phone is offered

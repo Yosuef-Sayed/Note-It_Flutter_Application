@@ -59,3 +59,8 @@ supabase/.env
 # Native build outputs
 android/build/
 **/build/reports/
+
+# Built from the engine we keep a copy of
+third_party/**/.cxx/
+third_party/**/build/
+third_party/**/pubspec.lock

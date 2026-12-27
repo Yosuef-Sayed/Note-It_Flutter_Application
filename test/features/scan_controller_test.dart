@@ -75,6 +75,32 @@ void main() {
     c.onClose();
   });
 
+  test('the next scan has its own files, and keeps them when the last one closes', () async {
+    // The picture cache goes by the file's path: a name used twice shows the
+    // page of the scan before.
+    final path = await save('a.jpg', sheet());
+    final first = controller(FakeReader((_, _) async => []));
+    await first.add([path]);
+    final second = controller(FakeReader((_, _) async => []));
+    await second.add([path]);
+    expect(second.pages.single.result!.path, isNot(first.pages.single.result!.path));
+    expect(second.pages.single.source.path, isNot(first.pages.single.source.path));
+    expect(first.pages.single.result!.existsSync(), isTrue);
+
+    first.onClose();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(second.pages.single.result!.existsSync(), isTrue);
+    second.onClose();
+  });
+
+  test('pages of a scan the system interrupted are cleared', () async {
+    final old = File('${(await files.dir('tmp/scan/123')).path}/page0.jpg')..writeAsStringSync('x');
+    final c = controller(FakeReader((_, _) async => []));
+    await c.add([await save('a.jpg', sheet())]);
+    expect(old.existsSync(), isFalse);
+    c.onClose();
+  });
+
   test('a photo taken with the phone on its side is upright', () async {
     final c = controller(FakeReader((_, _) async => []));
     // Orientation 6: the camera stored the picture lying on its side.

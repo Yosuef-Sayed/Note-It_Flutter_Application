@@ -42,7 +42,7 @@ SCENES = [
      ('Say it once. [It gets sorted.]', 'A recording becomes tasks, dates and ideas, right on your phone'),
      ('قُلها مرة [وتترتّب وحدها]', 'يتحوّل التسجيل إلى مهام ومواعيد وأفكار، على هاتفك نفسه')),
     ('notes', 'notes', 'paper',
-     ('Notes that [look like yours]', 'Colours, card styles, checklists, files and code'),
+     ('Notes that [look like yours]', 'Colors, card styles, checklists, files and code'),
      ('ملاحظات [على ذوقك]', 'ألوان وأشكال للبطاقات وقوائم وملفات وكود')),
     ('calendar', 'calendar_dark', 'night',
      ('See the month, [plan the day]', 'Month, week, day and agenda in one calendar'),
@@ -161,7 +161,7 @@ def feature(lang):
 SHOWCASE = [
     ('dashboard', 'iris', ('today_dark', 'today', 'calendar')),
     ('notes_and_tasks', 'paper', ('tasks', 'notes', 'note')),
-    ('voice_and_ai', 'sun', ('models', 'result', 'capture')),
+    ('voice_and_ai', 'sun', ('scan', 'result', 'capture')),
 ]
 
 
@@ -192,7 +192,8 @@ def main():
                 continue
             if what in ('all', 'play'):
                 scene('android', lang, i, item, 1080, 1920)
-            if what in ('all', 'appstore'):
+            # A simulator reports the Mac's memory on the page of the models.
+            if what in ('all', 'appstore') and item[0] != 'ai':
                 scene('ios', lang, i, item, 1320, 2868)
         if what in ('all', 'feature'):
             feature(lang)

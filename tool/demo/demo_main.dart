@@ -393,11 +393,11 @@ print(top_words(open("notes.txt").read()))
             ]) {
     await cards.createCard(deckId: spanish.id, front: f, back: b);
   }
-  final bones = await cards.createDeck(name: t('Colour theory', 'نظرية الألوان'), color: sky);
+  final bones = await cards.createDeck(name: t('Color theory', 'نظرية الألوان'), color: sky);
   for (final (f, b) in [
     (t('Complement of blue', 'مكمّل الأزرق'), t('Orange', 'البرتقالي')),
-    (t('What is a tint?', 'يعني إيه درجة فاتحة؟'), t('A colour with white added', 'لون مضاف له أبيض')),
-    (t('Warm colours', 'الألوان الدافية'), t('Red, orange, yellow', 'أحمر وبرتقالي وأصفر')),
+    (t('What is a tint?', 'يعني إيه درجة فاتحة؟'), t('A color with white added', 'لون مضاف له أبيض')),
+    (t('Warm colors', 'الألوان الدافية'), t('Red, orange, yellow', 'أحمر وبرتقالي وأصفر')),
   ]) {
     await cards.createCard(deckId: bones.id, front: f, back: b);
   }
@@ -519,7 +519,7 @@ Future<void> _walk(AppDatabase db) async {
   await stop('reminders', () => open(Routes.reminders));
   await stop('organize', () => open(Routes.organize));
   await stop('flashcards', () => open(Routes.flashcards));
-  await stop('deck', () async => open(Routes.deck, await id('decks', 'name', t('Colour theory', 'نظرية الألوان'))));
+  await stop('deck', () async => open(Routes.deck, await id('decks', 'name', t('Color theory', 'نظرية الألوان'))));
   await stop('study', () => open(Routes.study, const StudyArgs.review()));
   await stop('counters', () => open(Routes.counters));
   await stop('pomodoro', () => open(Routes.pomodoro));
@@ -604,13 +604,14 @@ Future<void> _scan(int tier) async {
   say('SCAN-DONE');
 }
 
-/// Installs a speech and an organizer option (`voice`, `voice1`, `voice2`),
+/// Installs a speech and an organizer option (`voice`, `voice1`, `voice2`, or
+/// `voice10` for the middle speech and the small organizer option),
 /// then sends every recording in the folder voice through the real pipeline.
-Future<void> _voice(int tier) async {
+Future<void> _voice(int speech, int organizer) async {
   await Future<void>.delayed(const Duration(seconds: 3));
   final pipeline = Get.find<CapturePipeline>();
   final captures = sl<CaptureRepository>();
-  if (!await _install([speechOptions[tier], organizerOptions[tier]])) return say('VOICE-DONE failed');
+  if (!await _install([speechOptions[speech], organizerOptions[organizer]])) return say('VOICE-DONE failed');
   final dir = Directory('${await _exchange()}/voice');
   final files = dir.listSync().whereType<File>().where((f) => f.path.endsWith('.wav')).toList()
     ..sort((a, b) => a.path.compareTo(b.path));
@@ -673,7 +674,10 @@ Future<void> main() async {
     });
   }
   if (mine && _tour.startsWith('voice')) {
-    unawaited(_voice(int.tryParse(_tour.substring(5)) ?? 0).catchError((Object e) => say('VOICE-DONE error $e')));
+    final tiers = [for (final c in _tour.substring(5).split('')) int.parse(c)];
+    unawaited(
+      _voice(tiers.firstOrNull ?? 0, tiers.lastOrNull ?? 0).catchError((Object e) => say('VOICE-DONE error $e')),
+    );
   } else if (mine && _tour.startsWith('scan') && _tour.length == 5) {
     unawaited(_scan(int.parse(_tour.substring(4))).catchError((Object e) => say('SCAN-DONE error $e')));
   } else if (mine && _tour.isNotEmpty) {
