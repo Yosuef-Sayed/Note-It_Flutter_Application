@@ -14,6 +14,8 @@ import 'dart:io';
 import 'package:drift/drift.dart' show Value, Variable;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart' hide Value;
+import 'package:note_it/features/clock/alarm_service.dart';
+import 'package:note_it/features/clock/time_services.dart';
 import 'package:note_it/app.dart';
 import 'package:note_it/bootstrap.dart';
 import 'package:note_it/core/di/injector.dart';
@@ -59,7 +61,7 @@ Future<void> _options() async {
   _out = File('$dir/tour.txt')..writeAsStringSync('');
 }
 
-const _version = '2';
+const _version = '3';
 const _tables = [
   'notes', 'note_revisions', 'tasks', 'task_completions', 'folders', 'tags', 'decks', 'cards', 'card_reviews', //
   'counters', 'counter_events', 'pomodoro_sessions', 'captures', 'sync_outbox',
@@ -372,7 +374,7 @@ print(top_words(open("notes.txt").read()))
   );
 
   final cards = sl<FlashcardRepository>();
-  final spanish = await cards.createDeck(name: t('Spanish for travelling', 'إنجليزي للسفر'), color: coral);
+  final spanish = await cards.createDeck(name: t('Spanish for travelers', 'إنجليزي للسفر'), color: coral);
   for (final (f, b)
       in _lang == 'ar'
           ? const [
@@ -643,6 +645,30 @@ Future<void> _voice(int speech, int organizer) async {
   say('VOICE-DONE');
 }
 
+/// Sets a real timer, task reminder and alarm, one after the other, so that a
+/// person or a script can close the app and see what the phone does.
+Future<void> _ring() async {
+  await Future<void>.delayed(const Duration(seconds: 3));
+  final now = DateTime.now();
+  final alarm = DateTime(now.year, now.month, now.day, now.hour, now.minute + 3);
+  final alarms = Get.find<AlarmService>();
+  for (final a in [...alarms.alarms]) {
+    await alarms.delete(a.id);
+  }
+  Get.find<TimerService>().start(const Duration(seconds: 45));
+  final at = alarm.subtract(const Duration(minutes: 1));
+  await sl<TaskRepository>().create(
+    title: t('Water the basil', 'أسقي الريحان'),
+    dueDate: LocalDate.fromDateTime(at),
+    dueMinute: at.hour * 60 + at.minute,
+    remindAt: at,
+  );
+  await alarms.create(AlarmEntry(id: 0, minute: alarm.hour * 60 + alarm.minute, label: t('Test alarm', 'منبه تجربة')));
+  await Future<void>.delayed(const Duration(seconds: 4));
+  say('RING timer ${now.add(const Duration(seconds: 45))} reminder $at alarm $alarm');
+  say('RING-DONE');
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await _options();
@@ -680,6 +706,8 @@ Future<void> main() async {
     );
   } else if (mine && _tour.startsWith('scan') && _tour.length == 5) {
     unawaited(_scan(int.parse(_tour.substring(4))).catchError((Object e) => say('SCAN-DONE error $e')));
+  } else if (mine && _tour == 'ring') {
+    unawaited(_ring().catchError((Object e) => say('RING-DONE error $e')));
   } else if (mine && _tour.isNotEmpty) {
     final before = FlutterError.onError;
     FlutterError.onError = (d) {

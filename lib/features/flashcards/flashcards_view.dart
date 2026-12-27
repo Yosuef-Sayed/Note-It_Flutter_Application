@@ -261,7 +261,7 @@ class DeckCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AutoDirText(d.name, maxLines: 1, style: context.text.titleMedium),
+                AutoDirText(d.name, maxLines: 2, style: context.text.titleMedium),
                 const SizedBox(height: 2),
                 Text(
                   [

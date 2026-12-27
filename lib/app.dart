@@ -28,7 +28,7 @@ class _NoteItAppState extends State<NoteItApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => bootstrapDeferred());
-    _lifecycle = AppLifecycleListener(onResume: _onResume);
+    _lifecycle = AppLifecycleListener(onResume: _onResume, onHide: () => Get.find<NotificationService>().flush());
   }
 
   /// The device's language changed while the app was open.

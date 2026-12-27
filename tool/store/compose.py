@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Composes the store pictures from captures of the running app.
 
-  python3 tool/store/compose.py [play|appstore|feature|portfolio] [name...]
+  python3 tool/store/compose.py [play|appstore|ipad|feature|portfolio] [name...]
 
 Captures come from the demo build (tool/demo) and are kept in
-store/captures/{android,ios}/{en,ar}/NAME.png, dark ones as NAME_dark.png.
+store/captures/{android,ios,ipad}/{en,ar}/NAME.png, dark ones as NAME_dark.png.
 Every picture is an unretouched capture with a headline next to it: only the
 phone's own status bar is cut off, because it shows the owner's other apps.
 Needs a Chromium: set CHROMIUM, or have Playwright's headless shell installed.
@@ -39,7 +39,7 @@ SCENES = [
      ('Your whole day [on one page]', 'Tasks, routines and notes, with or without internet'),
      ('يومك كله [في صفحة واحدة]', 'مهامك وعاداتك وملاحظاتك، بإنترنت أو من غيره')),
     ('voice', 'result', 'sun',
-     ('Say it once. [It gets sorted.]', 'A recording becomes tasks, dates and ideas, right on your phone'),
+     ('Say it once. [It gets sorted.]', 'A recording becomes tasks, dates and ideas'),
      ('قُلها مرة [وتترتّب وحدها]', 'يتحوّل التسجيل إلى مهام ومواعيد وأفكار، على هاتفك نفسه')),
     ('notes', 'notes', 'paper',
      ('Notes that [look like yours]', 'Colors, card styles, checklists, files and code'),
@@ -48,7 +48,7 @@ SCENES = [
      ('See the month, [plan the day]', 'Month, week, day and agenda in one calendar'),
      ('شاهد شهرك [ورتّب يومك]', 'شهر وأسبوع ويوم وجدول في تقويم واحد')),
     ('scanner', 'scan', 'iris',
-     ('From paper [to a note]', 'Reads Arabic and English pages, with their lists and tables'),
+     ('From paper [to a note]', 'Arabic and English, with lists and tables'),
      ('من الورقة [إلى ملاحظة]', 'يقرأ الصفحات العربية والإنجليزية بقوائمها وجداولها')),
     ('flashcards', 'flashcards', 'sun',
      ('Study [a little every day]', 'Flashcards come back just before you forget them'),
@@ -57,9 +57,11 @@ SCENES = [
      ('Focus with [a small friend]', 'A Pomodoro timer that also counts your week'),
      ('ركّز مع [رفيق صغير]', 'مؤقّت بومودورو يحسب أسبوعك أيضًا')),
     ('ai', 'models', 'paper',
-     ('The AI [lives on your phone]', 'Download it once. What you say and write stays with you'),
+     ('The AI [lives on your phone]', 'Download it once. Your words stay with you'),
      ('الذكاء [يعمل على هاتفك]', 'نزّله مرة واحدة، ويبقى كلامك وكتابتك معك')),
 ]
+
+IPAD = ('today', 'notes', 'calendar', 'flashcards', 'focus')
 
 CSS = f"""
 @font-face {{ font-family: Kufam; src: url('file://{ROOT}/assets/fonts/Kufam-Variable.ttf'); font-weight: 400 900; }}
@@ -109,12 +111,12 @@ def scene(platform, lang, number, item, w, h):
         return print('missing', src.relative_to(ROOT))
     head, line = en if lang == 'en' else ar
     bg, ink, soft, brush, letter = SKINS[skin]
-    ios, k = platform == 'ios', w / 1080
+    ipad, ios, k = platform == 'ipad', platform != 'android', w / (1500 if platform == 'ipad' else 1080)
     top = (430 if ios else 420) * k if h / w < 2 else 505 * k
     cut = 0 if ios else 118  # the phone's status bar, in capture pixels
     from PIL import Image
     sw, _ = Image.open(src).size
-    width = (840 if h / w < 2 else 872) * k
+    width = (1230 if ipad else 840 if h / w < 2 else 872) * k
     edge = f'border: {2 * k}px solid {"#DEDBEC" if skin == "paper" else "#363052"};' if skin in ('paper', 'night') else ''
     css = f"""
     body {{ background: {bg}; --brush: {brush}; }}
@@ -123,14 +125,14 @@ def scene(platform, lang, number, item, w, h):
     header {{ position: absolute; inset: {84 * k}px {80 * k}px auto; }}
     h1 {{ color: {ink}; font-size: {(92 if lang == 'en' else 96) * k}px; line-height: {1.12 if lang == 'en' else 1.3}; }}
     p {{ color: {soft}; font-size: {35 * k}px; line-height: 1.45; margin-top: {(22 if lang == 'en' else 14) * k}px; text-wrap: balance; }}
-    .shot {{ width: {width}px; top: {top}px; left: {(w - width) / 2}px; height: {h}px; border-radius: {(72 if ios else 52) * k}px; {edge} box-shadow: 0 {30 * k}px {90 * k}px rgba(18, 15, 32, .28); background: {PAPER}; }}
+    .shot {{ width: {width}px; top: {top}px; left: {(w - width) / 2}px; height: {h}px; border-radius: {(40 if ipad else 72 if ios else 52) * k}px; {edge} box-shadow: 0 {30 * k}px {90 * k}px rgba(18, 15, 32, .28); background: {PAPER}; }}
     .shot img {{ margin-top: {-cut * width / sw}px; }}
     """
     body = f"""<body dir="{'rtl' if lang == 'ar' else 'ltr'}" lang="{lang}">
     <svg class="letter" viewBox="0 0 100 100"><path d="{LETTER}" fill="{letter}"/></svg>
     <header><h1>{marked(head)}</h1><p>{html.escape(line)}</p></header>
     <div class="shot"><img src="{src.as_uri()}"></div>"""
-    folder = STORE / ('appstore' if ios else 'play') / lang
+    folder = STORE / ('appstore/ipad' if ipad else 'appstore' if ios else 'play') / lang
     render(body, css, folder / f'{number:02d}_{name}.png', w, h)
 
 
@@ -195,6 +197,8 @@ def main():
             # A simulator reports the Mac's memory on the page of the models.
             if what in ('all', 'appstore') and item[0] != 'ai':
                 scene('ios', lang, i, item, 1320, 2868)
+            if what in ('all', 'ipad') and item[0] in IPAD:
+                scene('ipad', lang, i, item, 2064, 2752)
         if what in ('all', 'feature'):
             feature(lang)
         if what in ('all', 'portfolio'):

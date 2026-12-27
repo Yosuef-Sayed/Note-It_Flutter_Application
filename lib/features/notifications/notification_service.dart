@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/drift.dart' show OrderingTerm, Value;
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:drift/drift.dart' show ComparableExpr, OrderingTerm, TableUpdateQuery, Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -40,6 +41,8 @@ class NotificationService extends GetxService {
   final exactAlarms = true.obs;
   String _tzName = 'UTC';
   Timer? _rescheduleDebounce;
+  StreamSubscription<Object?>? _changes;
+  Future<void> _rebuilds = Future.value();
 
   static const chReminders = 'reminders';
   static const chSummary = 'summary';
@@ -181,8 +184,29 @@ class NotificationService extends GetxService {
   /// Battery saver exemption, which some phones need for on-time alarms.
   final batteryUnrestricted = true.obs;
 
-  AndroidScheduleMode get _mode =>
-      exactAlarms.value ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle;
+  /// How to ask Android for a notification at a set minute. ColorOS (Oppo,
+  /// Realme, OnePlus) gives every ordinary exact alarm a one-hour window; only
+  /// an alarm-clock request keeps its minute there. Elsewhere that would just
+  /// put an alarm icon in the status bar for every reminder.
+  @visibleForTesting
+  static AndroidScheduleMode modeFor({required bool exact, required String maker}) => !exact
+      ? AndroidScheduleMode.inexactAllowWhileIdle
+      : const {'oppo', 'realme', 'oneplus'}.contains(maker.toLowerCase())
+      ? AndroidScheduleMode.alarmClock
+      : AndroidScheduleMode.exactAllowWhileIdle;
+
+  static String? _maker;
+
+  Future<AndroidScheduleMode> _mode({bool? exact}) async {
+    if (_maker == null) {
+      try {
+        _maker = Platform.isAndroid ? (await DeviceInfoPlugin().androidInfo).manufacturer : '';
+      } catch (_) {
+        _maker = '';
+      }
+    }
+    return modeFor(exact: exact ?? exactAlarms.value, maker: _maker!);
+  }
 
   NotificationDetails _details(
     String channel, {
@@ -202,14 +226,45 @@ class NotificationService extends GetxService {
     iOS: const DarwinNotificationDetails(threadIdentifier: 'noteit'),
   );
 
+  static const settle = Duration(seconds: 1);
+
   /// Debounced full rebuild, triggered by data changes.
   void scheduleRefresh() {
     _rescheduleDebounce?.cancel();
-    _rescheduleDebounce = Timer(const Duration(seconds: 2), rescheduleAll);
+    _rescheduleDebounce = Timer(settle, rescheduleAll);
   }
 
-  /// Rebuilds every reminder from the database (source of truth).
-  Future<void> rescheduleAll() async {
+  /// Keeps reminders in step with tasks and cards no matter which screen,
+  /// widget or notification button changed them.
+  void follow() {
+    _changes ??= _db
+        .tableUpdates(TableUpdateQuery.onAllTables([_db.tasks, _db.taskCompletions, _db.cards]))
+        .listen((_) => scheduleRefresh());
+  }
+
+  /// Finishes a waiting rebuild now: the app may be closed any moment.
+  Future<void> flush() async {
+    if (!(_rescheduleDebounce?.isActive ?? false)) return;
+    _rescheduleDebounce!.cancel();
+    await rescheduleAll();
+  }
+
+  @override
+  void onClose() {
+    _rescheduleDebounce?.cancel();
+    _changes?.cancel();
+    super.onClose();
+  }
+
+  /// Rebuilds every reminder from the database (source of truth). One at a
+  /// time: two at once could each leave a copy of the same reminder.
+  Future<void> rescheduleAll() {
+    final run = _rebuilds.then((_) => _rescheduleAll());
+    _rebuilds = run.catchError((_) {});
+    return run;
+  }
+
+  Future<void> _rescheduleAll() async {
     if (permissionGranted.value == false) return;
     final tasks = await sl<TaskRepository>().allActive();
     final auto = Get.find<SettingsService>().autoReminders.value;
@@ -242,11 +297,19 @@ class NotificationService extends GetxService {
     }
     planned.sort((a, b) => a.at.compareTo(b.at));
 
-    // Cancel what we scheduled before, then schedule the new window.
+    // Cancel what we scheduled before, then schedule the new window. One that
+    // already fired may still be on screen: it stays until its task is done.
+    final open = {for (final t in tasks) t.id: t};
     for (final row in await _db.select(_db.scheduledNotifications).get()) {
+      if (row.fireAt.isBefore(now) && now.difference(row.fireAt).inDays < 2) {
+        final task = open[row.entityId];
+        final date = task == null || !task.isRecurring ? null : _dateOf(row.payload);
+        final done = task == null || task.isDone || (date != null && keys.contains(TaskPlanner.key(task.id, date)));
+        if (!done) continue;
+      }
       await _plugin.cancel(id: row.id + 100);
+      await (_db.delete(_db.scheduledNotifications)..where((r) => r.id.equals(row.id))).go();
     }
-    await _db.delete(_db.scheduledNotifications).go();
 
     for (final p in planned.take(_maxPending - 2)) {
       final id = await _db
@@ -274,6 +337,14 @@ class NotificationService extends GetxService {
     }
     await _scheduleDailySummary(tasks, keys);
     await _scheduleFlashcards();
+  }
+
+  static LocalDate? _dateOf(String? payload) {
+    try {
+      return LocalDate.tryParse((jsonDecode(payload ?? '{}') as Map)['date'] as String?);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Minutes before the due time to remind, or null for none. An explicit
@@ -327,7 +398,7 @@ class NotificationService extends GetxService {
         body: row.body,
         scheduledDate: tz.TZDateTime.from(row.fireAt, tz.local),
         notificationDetails: _details(chReminders, actions: actions),
-        androidScheduleMode: _mode,
+        androidScheduleMode: await _mode(),
         payload: row.payload,
       );
     } on PlatformException {
@@ -435,7 +506,7 @@ class NotificationService extends GetxService {
         body: body,
         scheduledDate: when,
         notificationDetails: details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: await _mode(exact: true),
         payload: payload,
       );
     } on PlatformException {
@@ -543,14 +614,17 @@ class NotificationService extends GetxService {
         ),
         iOS: const DarwinNotificationDetails(),
       ),
-      androidScheduleMode: _mode,
+      androidScheduleMode: await _mode(),
       payload: jsonEncode({'type': 'clock', 'route': Routes.clock, 'alarm': nativeId}),
     );
   }
 
   /// Upcoming reminders for the in-app reminders screen.
   Future<List<ScheduledNotificationRow>> upcoming() =>
-      (_db.select(_db.scheduledNotifications)..orderBy([(r) => OrderingTerm.asc(r.fireAt)])).get();
+      (_db.select(_db.scheduledNotifications)
+            ..where((r) => r.fireAt.isBiggerThanValue(DateTime.now()))
+            ..orderBy([(r) => OrderingTerm.asc(r.fireAt)]))
+          .get();
 
   /// Routes a notification tap or action. Payloads are app-generated JSON
   /// and are still parsed defensively.
@@ -578,13 +652,14 @@ class NotificationService extends GetxService {
           return;
         }
         if (actionId == 'snooze') {
+          if (Platform.isAndroid) exactAlarms.value = await _android?.canScheduleExactNotifications() ?? false;
           await _plugin.zonedSchedule(
             id: 3000000 + id.hashCode.abs() % 100000,
             title: task.title,
             body: 'notif_snooze'.tr,
             scheduledDate: tz.TZDateTime.now(tz.local).add(const Duration(minutes: 10)),
             notificationDetails: _details(chReminders),
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            androidScheduleMode: await _mode(),
             payload: payload,
           );
           return;

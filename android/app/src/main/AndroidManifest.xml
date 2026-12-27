@@ -20,6 +20,12 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" tools:node="remove" />
     <!-- Alarm tones are bundled assets; no shared-storage access needed. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- Files are opened from the app's own folder and picked with the system
+         picker, so the plugins' media and Do Not Disturb access isn't needed. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -149,6 +155,13 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <!-- The plugins leave these open to every app on the phone, which could
+             ring or silence an alarm. The system and the app itself still reach
+             them when they are closed. -->
+        <receiver android:name="com.gdelataillade.alarm.alarm.AlarmReceiver" android:exported="false" tools:replace="android:exported" />
+        <receiver android:name="com.gdelataillade.alarm.alarm.BootReceiver" android:exported="false" tools:replace="android:exported" />
+        <receiver android:name="com.pravera.flutter_foreground_task.service.RebootReceiver" android:exported="false" tools:replace="android:exported" />
 
         <!-- Scheduled notifications survive reboot / app update. -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />

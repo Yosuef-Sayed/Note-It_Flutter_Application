@@ -11,7 +11,15 @@ flutter build appbundle --release --dart-define-from-file=env/local.json
 
 Release builds are signed with the upload key described in `android/key.properties` (git-ignored: `storePassword`, `keyPassword`, `keyAlias`, `storeFile`). Without that file they are signed with the debug key and can't be uploaded. **Keep a copy of the key and its password somewhere safe:** Google can replace a lost upload key, but that takes days.
 
-The app id is `com.codejoint.noteit`. Android refuses to install a release build over a debug build, because the signatures differ. Uninstalling deletes everything in the app, so make a backup in the app first.
+The app id is `com.codejoint.noteit`. Android refuses to install a build over one signed with another key, and uninstalling deletes everything in the app. To update a phone that has an earlier build signed with this computer's debug key, sign the release the same way:
+
+```bash
+flutter build apk --release --target-platform android-arm64 --dart-define-from-file=env/local.json --android-project-arg=localInstall=true
+```
+
+Moving that phone to the store version later needs a backup in the app, an uninstall and a restore.
+
+Plugins add permissions and open receivers of their own. The manifest takes back those the app doesn't need, and `test/platform/android_manifest_test.dart` keeps it that way. After updating a plugin, look at the merged manifest again.
 
 ## iOS
 
@@ -27,10 +35,12 @@ Needs an Apple Developer account: a team for the app and the `NoteItWidgets` ext
 - [ ] Supabase on a paid plan, if a plan with file sync is sold (see its limits in [SUPABASE.md](SUPABASE.md#limits-to-know))
 - [ ] The four secrets in Supabase
 - [ ] Play Console: subscriptions `noteit_smart` and `noteit_genius`, each with a monthly base plan; licence testers; real-time notifications to `play-notifications`
-- [ ] Privacy policy at a public address
+- [ ] Privacy policy and account deletion page at a public address (`store/site`, see [store/README.md](../store/README.md))
 - [ ] Data safety form: email address and the content someone chooses to sync, encrypted on the way, deletable in the app; no ads, no tracking, nothing sold
 - [ ] Reasons for permissions: microphone (voice notes), camera (scanner), notifications, exact alarms and full-screen alarms (the alarm clock), foreground services (recording, downloads)
 - [ ] A new personal Play account needs a closed test with 12 testers for 14 days before production
+
+The texts, pictures and icon for both stores are in [store](../store/README.md).
 
 ## Known limits
 

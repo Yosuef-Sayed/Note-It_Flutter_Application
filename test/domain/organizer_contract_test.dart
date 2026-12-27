@@ -199,6 +199,19 @@ void main() {
       expect(r.leftover, isEmpty);
     });
 
+    test('joining words between two entries are not offered as something said', () {
+      final r = _run(said, [
+        _item('I need to finish my Flutter project tomorrow', 'task', 'Finish my Flutter project'),
+        _item('buy groceries on Friday', 'task', 'Buy groceries'),
+        _item('remember this idea for a new application', 'idea', 'Idea for a new application'),
+      ]);
+      expect(r.items, hasLength(3));
+      expect(r.leftover, isEmpty, reason: '"and I also want" says nothing');
+      const ar = 'أشتري لبن بكرة وكمان أنا عايز ممكن أكلم أحمد يوم الخميس';
+      final b = _run(ar, [_item('أشتري لبن بكرة', 'task', 'أشتري لبن')]);
+      expect(b.leftover.single, contains('أكلم أحمد'), reason: 'real words stay');
+    });
+
     test('two things with their own days are split even if the model merged them', () {
       const s = 'لازم أعمل review للكود بتاع أحمد النهارده وبعدين أحضر الـ presentation بتاعت يوم الاتنين';
       final r = _run(s, [_item(s, 'task', 'review للكود')]);

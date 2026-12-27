@@ -874,7 +874,8 @@ class OrganizerValidator {
       }
       if (from < m.end) gaps.add(source.substring(from, m.end));
       for (final g in gaps) {
-        if (Evidence.tokenize(g).length >= 4) out.add(_trimEdges(g));
+        final said = Evidence(g);
+        if (said.tokens.length >= 4 && said.contentWords(0, g.length) > 0) out.add(_trimEdges(g));
       }
     }
     return out;

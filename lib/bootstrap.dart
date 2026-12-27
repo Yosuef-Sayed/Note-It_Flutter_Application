@@ -114,6 +114,7 @@ Future<void> _bootstrapIdle() async {
   await _guard(Get.find<RecorderService>().init);
   await _guard(() => EmptyItems(sl(), sl(), sl(), sl()).sweep());
   await _guard(Get.find<NotificationService>().rescheduleAll);
+  Get.find<NotificationService>().follow();
   await _guard(HomeWidgetService.to.init);
   await _guard(Get.find<SyncService>().init);
   await _guard(Get.find<BillingService>().init);
