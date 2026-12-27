@@ -47,7 +47,7 @@ class ClockView extends StatelessWidget {
               for (final (icon, label) in [
                 (Icons.schedule_rounded, 'clock'.tr),
                 (Icons.alarm_rounded, 'alarms'.tr),
-                (Icons.hourglass_bottom_rounded, 'timer'.tr),
+                (Icons.hourglass_empty_rounded, 'timer'.tr),
                 (Icons.timer_outlined, 'stopwatch'.tr),
               ])
                 Tab(

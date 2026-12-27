@@ -238,7 +238,8 @@ class _PressableState extends State<Pressable> {
           scale: _down ? widget.scale : 1,
           duration: Motion.fast,
           curve: Motion.stroke,
-          child: widget.child,
+          // A label replaces what the child would say, so it is not read twice.
+          child: ExcludeSemantics(excluding: widget.semanticLabel != null, child: widget.child),
         ),
       ),
     );

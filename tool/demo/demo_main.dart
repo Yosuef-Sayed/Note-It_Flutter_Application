@@ -38,16 +38,19 @@ import 'package:note_it/features/voice_recording/capture_pipeline.dart';
 import 'package:note_it/routes/app_routes.dart';
 import 'package:path_provider/path_provider.dart';
 
-// On the simulator these come from Documents/demo.txt (one word per line), so
-// one build does for every combination.
+// A file demo.txt (one word per line) in the app's documents on the simulator,
+// or in its external folder on a phone, changes these without a new build.
 var _lang = const String.fromEnvironment('DEMO_LANG', defaultValue: 'en');
 var _theme = const String.fromEnvironment('DEMO_THEME', defaultValue: 'light');
 var _tour = const String.fromEnvironment('DEMO_TOUR');
 File? _out;
 
+/// Where the scripts can put files: photos, recordings, models, demo.txt.
+Future<String> _exchange() async =>
+    (Platform.isAndroid ? (await getExternalStorageDirectory())! : await getApplicationDocumentsDirectory()).path;
+
 Future<void> _options() async {
-  if (!Platform.isIOS) return;
-  final dir = (await getApplicationDocumentsDirectory()).path, f = File('$dir/demo.txt');
+  final dir = await _exchange(), f = File('$dir/demo.txt');
   if (!f.existsSync()) return;
   final [lang, theme, tour, ...] = [...f.readAsLinesSync(), '', '', ''];
   if (lang.isNotEmpty) _lang = lang;
@@ -59,7 +62,7 @@ Future<void> _options() async {
 const _version = '2';
 const _tables = [
   'notes', 'note_revisions', 'tasks', 'task_completions', 'folders', 'tags', 'decks', 'cards', 'card_reviews', //
-  'counters', 'counter_events', 'pomodoro_sessions', 'sync_outbox',
+  'counters', 'counter_events', 'pomodoro_sessions', 'captures', 'sync_outbox',
 ];
 
 /// To the log, and on the simulator to a file the script reads.
@@ -555,8 +558,6 @@ Future<void> _walk(AppDatabase db) async {
   say('TOUR-DONE');
 }
 
-/// Installs a speech and an organizer option (`voice`, `voice1`, `voice2`) the way the buttons do,
-/// then sends every recording in Documents/voice through the real pipeline.
 /// Installs options the way the On-device AI page does.
 Future<bool> _install(List<ModelOption> options) async {
   final models = Get.find<ModelManager>();
@@ -577,12 +578,12 @@ Future<bool> _install(List<ModelOption> options) async {
   return true;
 }
 
-/// Reads every photo in Documents/scan with the real scanner screen, then
+/// Reads every photo in the folder scan with the real scanner screen, then
 /// sorts the last one into tasks and notes.
 Future<void> _scan(int tier) async {
   await Future<void>.delayed(const Duration(seconds: 3));
   if (!await _install([scannerOptions[tier]])) return say('SCAN-DONE failed');
-  final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/scan');
+  final dir = Directory('${await _exchange()}/scan');
   final files = dir.listSync().whereType<File>().map((f) => f.path).toList()..sort();
   for (final f in files) {
     final name = f.split('/').last, clock = Stopwatch()..start();
@@ -603,12 +604,14 @@ Future<void> _scan(int tier) async {
   say('SCAN-DONE');
 }
 
+/// Installs a speech and an organizer option (`voice`, `voice1`, `voice2`),
+/// then sends every recording in the folder voice through the real pipeline.
 Future<void> _voice(int tier) async {
   await Future<void>.delayed(const Duration(seconds: 3));
   final pipeline = Get.find<CapturePipeline>();
   final captures = sl<CaptureRepository>();
   if (!await _install([speechOptions[tier], organizerOptions[tier]])) return say('VOICE-DONE failed');
-  final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/voice');
+  final dir = Directory('${await _exchange()}/voice');
   final files = dir.listSync().whereType<File>().where((f) => f.path.endsWith('.wav')).toList()
     ..sort((a, b) => a.path.compareTo(b.path));
   for (final f in files) {

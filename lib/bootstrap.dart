@@ -61,9 +61,12 @@ Future<void> bootstrap() async {
   Get.put(NotificationService(), permanent: true);
   // Clock tools restore their state before the first frame so a running
   // timer / Pomodoro shows the right time immediately.
-  await Get.put(StopwatchService(), permanent: true).restore(kv);
-  await Get.put(TimerService(), permanent: true).restore(kv);
-  await Get.put(PomodoroService(), permanent: true).restore(kv);
+  final stopwatch = Get.put(StopwatchService(), permanent: true);
+  final timer = Get.put(TimerService(), permanent: true);
+  final pomodoro = Get.put(PomodoroService(), permanent: true);
+  await _guard(() => stopwatch.restore(kv));
+  await _guard(() => timer.restore(kv));
+  await _guard(() => pomodoro.restore(kv));
   Get.put(AlarmService(), permanent: true);
 }
 

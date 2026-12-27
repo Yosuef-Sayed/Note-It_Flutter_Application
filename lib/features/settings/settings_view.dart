@@ -28,6 +28,9 @@ import 'accent_row.dart';
 
 const kSupportEmail = 'yousef.sayed.hafeez@gmail.com';
 
+/// The page in store/site, which the stores ask for too.
+const kPrivacyPolicy = 'https://yosuef-sayed.github.io/Note-It_Flutter_Application/privacy.html';
+
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key});
 
@@ -338,6 +341,15 @@ class SettingsView extends StatelessWidget {
                   subtitle: Padding(
                     padding: const EdgeInsets.only(top: Gap.xs),
                     child: Text('privacy_summary'.tr),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.policy_outlined),
+                  title: Text('privacy_policy'.tr),
+                  trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                  onTap: () => launchUrl(
+                    Uri.parse(kPrivacyPolicy).replace(fragment: Get.locale?.languageCode == 'ar' ? 'ar' : null),
+                    mode: LaunchMode.externalApplication,
                   ),
                 ),
                 FutureBuilder<PackageInfo>(

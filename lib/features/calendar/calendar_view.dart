@@ -470,7 +470,14 @@ class _MonthGrid extends StatelessWidget {
               children: [
                 for (final wd in order)
                   Expanded(
-                    child: Center(child: Text(Fmt.weekdayShort(wd), style: context.text.labelSmall)),
+                    // Arabic has no short names: "الأربعاء" and "الخميس" would touch.
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(Fmt.weekdayShort(wd), style: context.text.labelSmall),
+                      ),
+                    ),
                   ),
               ],
             ),

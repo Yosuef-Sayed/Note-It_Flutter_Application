@@ -321,11 +321,12 @@ class _FolderCard extends StatelessWidget {
               const Spacer(),
               AutoDirText(folder.name, maxLines: 1, style: context.text.titleMedium),
               const SizedBox(height: 2),
-              Text(
-                ['n_notes'.trCount(usage.notes), if (usage.tasks > 0) 'n_tasks'.trCount(usage.tasks)].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.labelSmall?.copyWith(color: t.inkSoft),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  ['n_notes'.trCount(usage.notes), if (usage.tasks > 0) 'n_tasks'.trCount(usage.tasks)].join(' · '),
+                  style: context.text.labelSmall?.copyWith(color: t.inkSoft),
+                ),
               ),
             ],
           ),
