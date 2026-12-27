@@ -102,11 +102,12 @@ class TableSnapshot {
         )
         .get();
     return [
-      for (final r in rows) {for (final c in _columns) _field(c): _out(c, r.data[c.name])},
+      for (final r in rows) {for (final c in _columns) _field(c): toJson(c, r.data[c.name])},
     ];
   }
 
-  Object? _out(GeneratedColumn c, Object? v) {
+  /// A stored value as JSON.
+  Object? toJson(GeneratedColumn c, Object? v) {
     if (v == null) return null;
     if (c.type == DriftSqlType.dateTime) {
       return DateTime.fromMillisecondsSinceEpoch((v as int) * 1000, isUtc: true).toIso8601String();
@@ -128,7 +129,7 @@ class TableSnapshot {
   static bool isId(Object? v) => v is String && _id.hasMatch(v);
 
   /// The SQL value for [c], or null when [v] doesn't fit it.
-  Object? _in(GeneratedColumn c, Object? v) {
+  Object? fromJson(GeneratedColumn c, Object? v) {
     if (v == null) return null;
     final key = '${table.actualTableName}.${c.name}';
     switch (c.type) {
@@ -174,7 +175,7 @@ class TableSnapshot {
       if (fixed.containsKey(c.name)) {
         values[c.name] = fixed[c.name];
       } else if (row.containsKey(field)) {
-        final v = _in(c, row[field]);
+        final v = fromJson(c, row[field]);
         if (v == null && !c.$nullable) {
           // A required value that is missing or malformed: use the column's
           // default if it has one, otherwise the row can't be trusted.
@@ -286,8 +287,13 @@ class TableSnapshot {
     captures(db),
   ];
 
-  static TableSnapshot attachments(AppDatabase db) =>
-      TableSnapshot('attachments', db.attachments, skip: const {'remote_key'}, rename: const {'relative_path': 'path'});
+  static TableSnapshot attachments(AppDatabase db) => TableSnapshot(
+    'attachments',
+    db.attachments,
+    entity: SyncEntity.attachments,
+    skip: const {'remote_key'},
+    rename: const {'relative_path': 'path'},
+  );
 
   static TableSnapshot captures(AppDatabase db) =>
       TableSnapshot('recordings', db.captures, rename: const {'audio_path': 'path'});

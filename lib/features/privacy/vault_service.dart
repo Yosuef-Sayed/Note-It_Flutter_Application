@@ -14,6 +14,7 @@ import '../../core/security/vault_crypto.dart';
 import '../../core/services/file_storage.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/services/note_sealer.dart';
+import 'vault_move.dart';
 
 enum VaultMethod { device, pin, password, pattern }
 
@@ -137,6 +138,9 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   /// Editors save here before the key is gone.
   final beforeLock = <Future<void> Function()>[];
 
+  /// Things that need the key and had to wait for it.
+  final whenOpened = <Future<void> Function()>[];
+
   void apply(Map<String, String> kv) {
     try {
       _data = (jsonDecode(kv[_record] ?? '{}') as Map).cast<String, Object?>();
@@ -215,6 +219,35 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
       for (final k in const ['v', 'id', 'recoverySalt', 'recovery']) k: portable[k],
       'method': VaultMethod.pin.name,
     });
+  }
+
+  /// A new recovery code was made on another device of the same account.
+  Future<void> takeRecovery(Map<Object?, Object?> portable) async {
+    if (!isPortable(portable) || portable['id'] != id) return;
+    await _store({
+      ..._data,
+      for (final k in const ['recoverySalt', 'recovery']) k: portable[k],
+    });
+  }
+
+  /// Moves everything private on this phone into the space [portable] of the
+  /// person's account, opened with that space's recovery code. Afterwards a
+  /// lock has to be chosen again, as on a new phone.
+  ///
+  /// Can be repeated if it was interrupted: what has moved is recognised by
+  /// opening with the new key. The record that says which key is in use
+  /// changes last.
+  Future<bool> join(Map<Object?, Object?> portable, String recoveryCode) async {
+    final to = keyOf(portable, recoveryCode);
+    if (to == null) return false;
+    await moveToKey(_db, _files, from: _need, to: to);
+    if (method.value == VaultMethod.device) await _keys.deleteBehindLock(_lockKey);
+    await _store({
+      for (final k in const ['v', 'id', 'recoverySalt', 'recovery']) k: portable[k],
+      'method': VaultMethod.pin.name,
+    });
+    await _opened(to);
+    return true;
   }
 
   /// The key of another private space, to bring its notes into this one.
@@ -381,6 +414,9 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     open.value = true;
     await _shield(on: true);
     _refresh();
+    for (final f in [...whenOpened]) {
+      unawaited(f().catchError((Object _) {}));
+    }
   }
 
   // -------------------------------------------------------------- closing

@@ -16,8 +16,11 @@ abstract final class SyncEntity {
   static const cardReviews = 'card_reviews';
   static const counters = 'counters';
 
+  /// Only with a plan that syncs files.
+  static const attachments = 'attachments';
+
   /// Push/pull order: parents before children.
-  static const all = [folders, tags, notes, tasks, completions, decks, cards, cardReviews, counters];
+  static const all = [folders, tags, notes, tasks, completions, decks, cards, cardReviews, counters, attachments];
 }
 
 /// Records local changes in the outbox while cloud sync is enabled.
@@ -47,18 +50,14 @@ class ChangeTracker {
 
   Future<void> track(String entity, String id) async {
     if (!_enabled) return;
+    // Replacing gives the entry a new number. An upload that is under way
+    // removes only the number it read, so a change made meanwhile stays
+    // queued.
     await _db
         .into(_db.syncOutbox)
         .insert(
           SyncOutboxCompanion.insert(entity: entity, entityId: id, enqueuedAt: DateTime.now().toUtc()),
-          onConflict: DoUpdate(
-            (old) => SyncOutboxCompanion(
-              enqueuedAt: Value(DateTime.now().toUtc()),
-              attempts: const Value(0),
-              nextAttemptAt: const Value(null),
-            ),
-            target: [_db.syncOutbox.entity, _db.syncOutbox.entityId],
-          ),
+          mode: InsertMode.insertOrReplace,
         );
     _changes.add(null);
   }
@@ -66,21 +65,13 @@ class ChangeTracker {
   /// Queues every existing synced row (first sign-in / re-enable).
   Future<void> enqueueEverything() async {
     final now = DateTime.now().toUtc();
-    Future<void> queue(String entity, String table) => _db.customStatement(
-      'INSERT OR IGNORE INTO sync_outbox(entity, entity_id, enqueued_at, attempts) '
-      'SELECT ?, id, ?, 0 FROM $table',
-      [entity, now.millisecondsSinceEpoch ~/ 1000],
-    );
     await _db.transaction(() async {
-      await queue(SyncEntity.folders, 'folders');
-      await queue(SyncEntity.tags, 'tags');
-      await queue(SyncEntity.notes, 'notes');
-      await queue(SyncEntity.tasks, 'tasks');
-      await queue(SyncEntity.completions, 'task_completions');
-      await queue(SyncEntity.decks, 'decks');
-      await queue(SyncEntity.cards, 'cards');
-      await queue(SyncEntity.cardReviews, 'card_reviews');
-      await queue(SyncEntity.counters, 'counters');
+      for (final t in SyncEntity.all) {
+        await _db.customStatement(
+          'INSERT OR IGNORE INTO sync_outbox(entity, entity_id, enqueued_at, attempts) SELECT ?, id, ?, 0 FROM $t',
+          [t, now.millisecondsSinceEpoch ~/ 1000],
+        );
+      }
     });
     _changes.add(null);
   }
