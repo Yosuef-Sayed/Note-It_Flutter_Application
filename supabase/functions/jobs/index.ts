@@ -3,7 +3,7 @@
 //
 // Secrets for the morning emails: SMTP_USER and SMTP_PASSWORD, a Gmail address
 // and an app password made for it.
-import nodemailer from "npm:nodemailer@11.4.1";
+import nodemailer from "npm:nodemailer@10.6.11";
 import { admin, body, failed, json, rpc } from "../_shared/server.ts";
 import { check } from "../_shared/purchases.ts";
 import { type Digest, digest } from "../_shared/digest.ts";
@@ -20,8 +20,17 @@ async function digests() {
     for (const d of due) {
       const m = digest(d);
       if (m) {
-        await mail.sendMail({ from: { name: "Note It!", address: user }, to: d.email, ...m });
-        sent++;
+        try {
+          await mail.sendMail({ from: { name: "Note It!", address: user }, to: { name: "", address: d.email }, ...m });
+          sent++;
+        } catch (e) {
+          // An address that takes no mail must not hold up everyone after it.
+          // Anything else (password, connection, daily limit) ends this round.
+          const { code, responseCode = 0 } = e as { code?: string; responseCode?: number };
+          if (code !== "EENVELOPE" || responseCode < 500) throw e;
+          // The answer can contain the address, so only its number is logged.
+          console.warn("undeliverable", responseCode);
+        }
       }
       // Only now, so that whoever didn't get one is next in line again.
       await rpc("srv_digest_sent", { p_user: d.user_id, p_day: d.today });
@@ -62,7 +71,8 @@ Deno.serve(async (req) => {
   if (secret.length !== 64 || !await rpc<boolean>("srv_is_scheduler", { p_secret: secret })) {
     return json(401, { error: "unauthorized" });
   }
-  const job = jobs[String((await body(req))?.job)];
+  const name = String((await body(req))?.job);
+  const job = Object.hasOwn(jobs, name) ? jobs[name] : null;
   if (!job) return json(400, { error: "bad_request" });
   try {
     return json(200, await job());

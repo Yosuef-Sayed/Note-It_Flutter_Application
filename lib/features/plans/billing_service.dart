@@ -43,6 +43,7 @@ class BillingService extends GetxService {
 
   List<ProductDetails> _all = const [];
   StreamSubscription<List<PurchaseDetails>>? _sub;
+  StreamSubscription<String?>? _userSub;
   Timer? _settle;
 
   SyncService get _sync => Get.find<SyncService>();
@@ -53,7 +54,9 @@ class BillingService extends GetxService {
     // Listening from the start: purchases finished while the app was closed
     // arrive here.
     _sub = InAppPurchase.instance.purchaseStream.listen(_onPurchases, onError: (_) => buying.value = null);
+    _userSub = _sync.userEmail.listen((email) => email == null ? null : settle());
     await load();
+    await settle();
     return this;
   }
 
@@ -171,7 +174,7 @@ class BillingService extends GetxService {
     }
   }
 
-  Future<void> _confirm(PurchaseDetails p, Plan plan) async {
+  Future<void> _confirm(PurchaseDetails p, Plan plan, {bool quiet = false}) async {
     if (_sync.api.user == null) return; // Looked at again after signing in.
     try {
       final r = await _sync.api.checkPurchase({
@@ -180,7 +183,7 @@ class BillingService extends GetxService {
       });
       if (r['error'] case final String error) {
         // Restoring quietly finds purchases of other accounts too.
-        if (p.status == PurchaseStatus.purchased || buying.value != null) {
+        if (!quiet && (p.status == PurchaseStatus.purchased || buying.value != null)) {
           Toast.show(
             (error == 'other_account' ? 'plans_other_account' : 'plans_check_failed').tr,
             kind: ToastKind.error,
@@ -197,19 +200,22 @@ class BillingService extends GetxService {
       }
     } catch (_) {
       // Paid, but the server can't be reached. Tried again until it can.
-      Toast.show('plans_check_later'.tr, kind: ToastKind.error);
+      if (!quiet) Toast.show('plans_check_later'.tr, kind: ToastKind.error);
       _settle?.cancel();
-      _settle = Timer(const Duration(minutes: 1), () => _confirm(p, plan));
+      _settle = Timer(const Duration(minutes: 1), () => _confirm(p, plan, quiet: true));
     }
   }
 
   /// After signing in: a subscription on this phone the server hasn't heard
-  /// of, e.g. because the app was closed right after paying.
+  /// of, e.g. because the app was closed right after paying. Says nothing
+  /// unless it finds one.
   Future<void> settle() async {
-    if (!_android || _sub == null || _sync.api.user == null || PlanService.to.plan.value != Plan.basic) return;
+    if (!_android || _sub == null || _sync.api.user == null) return;
     try {
+      await _sync.refreshPlan(ifOlderThan: const Duration(minutes: 1));
+      if (PlanService.to.plan.value != Plan.basic) return;
       final now = await _current();
-      if (now != null) await _confirm(now, planOf(now.productID)!);
+      if (now != null) await _confirm(now, planOf(now.productID)!, quiet: true);
     } catch (_) {
       // The store isn't there; the plans screen offers to restore.
     }
@@ -224,6 +230,7 @@ class BillingService extends GetxService {
   @override
   void onClose() {
     _sub?.cancel();
+    _userSub?.cancel();
     _settle?.cancel();
     super.onClose();
   }
