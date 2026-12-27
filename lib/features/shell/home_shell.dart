@@ -144,14 +144,17 @@ class HubButton extends StatelessWidget {
     final t = context.tokens;
     return Tooltip(
       message: 'tools'.tr,
-      child: Material(
-        color: t.ink,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: ToolsHub.open,
-          onLongPress: () => Get.toNamed(Routes.settings),
-          child: SizedBox(width: 44, height: 44, child: Icon(Icons.apps_rounded, size: 22, color: t.paper)),
+      child: Semantics(
+        button: true,
+        child: Material(
+          color: t.ink,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: ToolsHub.open,
+            onLongPress: () => Get.toNamed(Routes.settings),
+            child: SizedBox(width: 44, height: 44, child: Icon(Icons.apps_rounded, size: 22, color: t.paper)),
+          ),
         ),
       ),
     );
@@ -329,35 +332,30 @@ class CaptureButton extends StatelessWidget {
     final rec = Get.isRegistered<RecorderService>() ? Get.find<RecorderService>() : null;
     return Positioned(
       top: 0,
-      child: Semantics(
-        button: true,
-        label: 'nav_capture'.tr,
-        child: Pressable(
-          scale: 0.92,
-          onTap: () => Get.toNamed(Routes.capture),
-          onLongPress: () => Get.toNamed(Routes.capture, arguments: {'autostart': true}),
-          child: Container(
-            width: 100,
-            height: 100,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.transparent,
-              boxShadow: [
-                BoxShadow(color: t.accent.withValues(alpha: 0.35), blurRadius: 22, offset: const Offset(0, 6)),
-              ],
-            ),
-            child: ClipOval(
-              child: Obx(() {
-                final recording = rec?.state.value == RecorderState.recording;
-                return LiveOrb(
-                  color: recording ? t.danger : t.accent,
-                  size: 76,
-                  recording: recording,
-                  level: () => (rec != null && rec.levels.isNotEmpty) ? rec.levels.last : 0,
-                  child: Icon(recording ? Icons.stop_rounded : Icons.mic_rounded, color: Colors.white, size: 30),
-                );
-              }),
-            ),
+      child: Pressable(
+        semanticLabel: 'nav_capture'.tr,
+        scale: 0.92,
+        onTap: () => Get.toNamed(Routes.capture),
+        onLongPress: () => Get.toNamed(Routes.capture, arguments: {'autostart': true}),
+        child: Container(
+          width: 100,
+          height: 100,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.transparent,
+            boxShadow: [BoxShadow(color: t.accent.withValues(alpha: 0.35), blurRadius: 22, offset: const Offset(0, 6))],
+          ),
+          child: ClipOval(
+            child: Obx(() {
+              final recording = rec?.state.value == RecorderState.recording;
+              return LiveOrb(
+                color: recording ? t.danger : t.accent,
+                size: 76,
+                recording: recording,
+                level: () => (rec != null && rec.levels.isNotEmpty) ? rec.levels.last : 0,
+                child: Icon(recording ? Icons.stop_rounded : Icons.mic_rounded, color: Colors.white, size: 30),
+              );
+            }),
           ),
         ),
       ),

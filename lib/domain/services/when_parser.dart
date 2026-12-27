@@ -307,6 +307,10 @@ class WhenParser {
 
   LocalDate _weekday(int wd) => today.addDays((wd - today.weekday) % 7);
 
+  /// "Sunday", said on a Sunday, can also mean a week from now.
+  WhenMention _bareWeekday(WhenMention Function(LocalDate?) at, LocalDate coming) =>
+      coming == today ? _with(at(coming), other: coming.addDays(7)) : at(coming);
+
   static LocalDate? _safe(int y, int m, int d) =>
       m < 1 || m > 12 || d < 1 || d > LocalDate.daysInMonth(y, m) ? null : LocalDate(y, m, d);
 
@@ -595,7 +599,8 @@ class WhenParser {
       (m, at) {
         final wd = _weekdays[m[2]!]!;
         final coming = _weekday(wd);
-        if (m[1] != 'next ') return at(coming);
+        if (m[1] == 'this ') return at(coming);
+        if (m[1] != 'next ') return _bareWeekday(at, coming);
         if (coming == today) return at(today.addDays(7));
         return _with(at(coming), other: coming.addDays(7));
       },
@@ -603,7 +608,7 @@ class WhenParser {
     yield* _find(
       f,
       '$_b(?:on|next|this|by|until|before) (${_any(_shortWeekdays.keys)})$_e',
-      (m, at) => at(_weekday(_shortWeekdays[m[1]!]!)),
+      (m, at) => _bareWeekday(at, _weekday(_shortWeekdays[m[1]!]!)),
     );
     yield* _find(
       f,
@@ -611,7 +616,8 @@ class WhenParser {
       (m, at) {
         final coming = _weekday(_weekdays[m[1]!]!);
         if (m[3] != null) return at((coming == today ? today.addDays(7) : coming).addDays(7));
-        return at(m[2] != null && coming == today ? today.addDays(7) : coming);
+        if (m[2] == null) return _bareWeekday(at, coming);
+        return at(coming == today ? today.addDays(7) : coming);
       },
     );
     yield* _find(
@@ -619,7 +625,8 @@ class WhenParser {
       '$_b(?:yom )?(${_any(_weekdays.keys.where((k) => k.startsWith('el ')))})(?: (el ?gay|el ?gaya))?$_e',
       (m, at) {
         final coming = _weekday(_weekdays[m[1]!]!);
-        return at(m[2] != null && coming == today ? today.addDays(7) : coming);
+        if (m[2] == null) return _bareWeekday(at, coming);
+        return at(coming == today ? today.addDays(7) : coming);
       },
     );
 

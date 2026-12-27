@@ -10,11 +10,20 @@ class AppTranslations extends Translations {
 
 extension TrArgs on String {
   /// `'tasks_left'.trArgs({'count': '3'})` → replaces `@count`.
+  ///
+  /// A value in the other script («مراجعة Pull Request» in an English
+  /// sentence) is isolated, or the sentence around it would reorder its words.
   String trWith(Map<String, Object?> params) {
     var s = tr;
-    params.forEach((k, v) => s = s.replaceAll('@$k', '${v ?? ''}'));
+    final foreign = Get.locale?.languageCode == 'ar' ? _latin : _arabic;
+    params.forEach((k, v) {
+      final value = '${v ?? ''}';
+      s = s.replaceAll('@$k', foreign.hasMatch(value) && !_isolated.hasMatch(value) ? '\u2068$value\u2069' : value);
+    });
     return s;
   }
+
+  static final _latin = RegExp('[A-Za-z]'), _arabic = RegExp('[\u0620-\u06FF]'), _isolated = RegExp('[\u2066-\u2069]');
 }
 
 extension TrPlural on String {

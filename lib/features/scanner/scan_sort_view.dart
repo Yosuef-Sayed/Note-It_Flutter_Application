@@ -181,7 +181,7 @@ class _Proposal extends StatelessWidget {
     ].join(' ');
     final meta = [
       'item_${item.kind.name}'.tr,
-      if (when.isNotEmpty) item.isDeadline ? 'by_date'.trWith({'date': when}) : when,
+      if (item.date case final d? when item.isDeadline) Fmt.by(d, minute: item.minute) else if (when.isNotEmpty) when,
       if (item.repeat case final r?) Fmt.recurrence(r),
       if (item.priority != TaskPriority.none) 'priority_${item.priority.name}'.tr,
     ];

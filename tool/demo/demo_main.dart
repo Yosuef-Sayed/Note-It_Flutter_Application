@@ -28,6 +28,9 @@ import 'package:note_it/features/flashcards/study_view.dart';
 import 'package:note_it/features/model_management/model_catalog.dart';
 import 'package:note_it/features/model_management/model_manager.dart';
 import 'package:note_it/features/notes/appearance_sheet.dart';
+import 'package:note_it/features/scanner/page_reader.dart';
+import 'package:note_it/features/scanner/scan_controller.dart';
+import 'package:note_it/features/scanner/scan_view.dart';
 import 'package:note_it/features/shell/home_shell.dart';
 import 'package:note_it/features/shell/tools_hub.dart';
 import 'package:note_it/features/tasks/tasks_view.dart';
@@ -554,24 +557,57 @@ Future<void> _walk(AppDatabase db) async {
 
 /// Installs a speech and an organizer option (`voice`, `voice1`, `voice2`) the way the buttons do,
 /// then sends every recording in Documents/voice through the real pipeline.
-Future<void> _voice(int tier) async {
-  await Future<void>.delayed(const Duration(seconds: 3));
-  final models = Get.find<ModelManager>(), pipeline = Get.find<CapturePipeline>();
-  final captures = sl<CaptureRepository>();
-  for (final o in [speechOptions[tier], organizerOptions[tier]]) {
+/// Installs options the way the On-device AI page does.
+Future<bool> _install(List<ModelOption> options) async {
+  final models = Get.find<ModelManager>();
+  for (final o in options) {
     final clock = Stopwatch()..start();
     if (!models.isInstalled(o)) await models.download(o);
     var last = '';
     while (!models.isInstalled(o)) {
       final x = models.stateOf(o), line = '${x.phase.name} ${(x.progress * 10).floor() * 10}%';
-      if (line != last) say('VOICE ${o.id} $line');
+      if (line != last) say('INSTALL ${o.id} $line');
       last = line;
-      if (x.phase == ModelPhase.failed || clock.elapsed.inMinutes > 15) return say('VOICE-DONE failed');
+      if (x.phase == ModelPhase.failed || clock.elapsed.inMinutes > 15) return false;
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     await models.select(o);
-    say('VOICE ${o.id} installed after ${clock.elapsed.inSeconds} s');
+    say('INSTALL ${o.id} installed after ${clock.elapsed.inSeconds} s');
   }
+  return true;
+}
+
+/// Reads every photo in Documents/scan with the real scanner screen, then
+/// sorts the last one into tasks and notes.
+Future<void> _scan(int tier) async {
+  await Future<void>.delayed(const Duration(seconds: 3));
+  if (!await _install([scannerOptions[tier]])) return say('SCAN-DONE failed');
+  final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/scan');
+  final files = dir.listSync().whereType<File>().map((f) => f.path).toList()..sort();
+  for (final f in files) {
+    final name = f.split('/').last, clock = Stopwatch()..start();
+    final c = ScanController(Get.find<PageReader>());
+    unawaited(Get.to<void>(() => ScanView(controller: c)));
+    await Future<void>.delayed(const Duration(seconds: 1));
+    final bad = await c.add([f]);
+    say('SCAN $name opened after ${clock.elapsedMilliseconds} ms, bad=$bad, edges found=${c.pages.first.found}');
+    await Future<void>.delayed(const Duration(seconds: 6));
+    clock.reset();
+    await c.read();
+    say('SCAN $name read after ${clock.elapsedMilliseconds} ms: ${c.stage.value.name} ${c.problem.value?.name}');
+    say('SCAN-TEXT $name ${jsonEncode(c.texts)}');
+    await Future<void>.delayed(const Duration(seconds: 6));
+    if (f != files.last) Get.back<void>();
+    await Future<void>.delayed(const Duration(seconds: 1));
+  }
+  say('SCAN-DONE');
+}
+
+Future<void> _voice(int tier) async {
+  await Future<void>.delayed(const Duration(seconds: 3));
+  final pipeline = Get.find<CapturePipeline>();
+  final captures = sl<CaptureRepository>();
+  if (!await _install([speechOptions[tier], organizerOptions[tier]])) return say('VOICE-DONE failed');
   final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/voice');
   final files = dir.listSync().whereType<File>().where((f) => f.path.endsWith('.wav')).toList()
     ..sort((a, b) => a.path.compareTo(b.path));
@@ -635,6 +671,8 @@ Future<void> main() async {
   }
   if (mine && _tour.startsWith('voice')) {
     unawaited(_voice(int.tryParse(_tour.substring(5)) ?? 0).catchError((Object e) => say('VOICE-DONE error $e')));
+  } else if (mine && _tour.startsWith('scan') && _tour.length == 5) {
+    unawaited(_scan(int.parse(_tour.substring(4))).catchError((Object e) => say('SCAN-DONE error $e')));
   } else if (mine && _tour.isNotEmpty) {
     final before = FlutterError.onError;
     FlutterError.onError = (d) {

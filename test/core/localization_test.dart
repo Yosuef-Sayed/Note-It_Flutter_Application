@@ -1,6 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:note_it/core/localization/app_translations.dart';
 import 'package:note_it/core/localization/strings_ar.dart';
 import 'package:note_it/core/localization/strings_en.dart';
 import 'package:note_it/domain/entities/entities.dart';
@@ -87,6 +90,19 @@ void main() {
       all('model_part_', o.parts.map((x) => x.role), '_${o.kind.name}');
     }
     expect(missing, isEmpty);
+  });
+
+  test('words in the other script keep their order inside a sentence', () {
+    Get.addTranslations(AppTranslations().keys);
+    addTearDown(() => Get.locale = null);
+    Get.locale = const Locale('en');
+    expect(
+      'scan_written'.trWith({'quote': 'مراجعة Pull Request رقم 218'}),
+      'Written: “\u2068مراجعة Pull Request رقم 218\u2069”',
+    );
+    expect('scan_written'.trWith({'quote': 'Call Sara'}), 'Written: “Call Sara”');
+    Get.locale = const Locale('ar');
+    expect('scan_written'.trWith({'quote': 'Pull Request'}), 'مكتوب: «\u2068Pull Request\u2069»');
   });
 
   test('the exclamation mark of the name stays on its right side in Arabic', () {

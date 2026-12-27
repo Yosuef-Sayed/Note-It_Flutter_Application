@@ -45,6 +45,17 @@ void main() {
     );
   });
 
+  test('the name of today asks whether it means a week from now', () {
+    // It is Saturday.
+    for (final s in ['قبل يوم السبت', 'on Saturday', 'send it by sat']) {
+      final w = _one(s);
+      expect((w.date?.key, w.otherDate?.key), ('2026-12-19', '2026-12-26'), reason: s);
+    }
+    expect(_one('this Saturday').otherDate, isNull);
+    expect(_one('السبت الجاي').otherDate, isNull);
+    expect(_one('on Sunday').otherDate, isNull);
+  });
+
   test('Egyptian Arabic days', () {
     const cases = {
       'النهارده هخلص التقرير': '2026-12-19',

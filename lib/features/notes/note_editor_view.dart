@@ -508,11 +508,16 @@ class _ToolBtn extends StatelessWidget {
           borderRadius: BorderRadius.circular(Radii.sm),
           canRequestFocus: false,
           onTap: onTap,
-          child: Tooltip(
-            message: tooltip,
-            child: SizedBox(
-              width: 44,
-              child: Icon(icon, size: 22, color: onTap == null ? t.line : (active || accent ? t.accent : t.inkSoft)),
+          child: Semantics(
+            button: true,
+            enabled: onTap != null,
+            selected: active,
+            child: Tooltip(
+              message: tooltip,
+              child: SizedBox(
+                width: 44,
+                child: Icon(icon, size: 22, color: onTap == null ? t.line : (active || accent ? t.accent : t.inkSoft)),
+              ),
             ),
           ),
         ),

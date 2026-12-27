@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -219,10 +221,17 @@ abstract final class Dialogs {
       builder: (c) => OnDispose(
         onDispose: onDisposed,
         child: Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
-          child: SizedBox(
-            width: double.infinity,
-            child: scroll ? SingleChildScrollView(child: child) : child,
+          // Above the keyboard, or the system's own strip at the bottom.
+          padding: EdgeInsets.only(
+            bottom: math.max(MediaQuery.viewInsetsOf(c).bottom, MediaQuery.viewPaddingOf(c).bottom),
+          ),
+          child: MediaQuery.removePadding(
+            context: c,
+            removeBottom: true,
+            child: SizedBox(
+              width: double.infinity,
+              child: scroll ? SingleChildScrollView(child: child) : child,
+            ),
           ),
         ),
       ),
@@ -404,13 +413,16 @@ class IconCircleButton extends StatelessWidget {
     final t = context.tokens;
     return Tooltip(
       message: tooltip ?? '',
-      child: Material(
-        color: background ?? t.raised,
-        shape: CircleBorder(side: BorderSide(color: t.line)),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 21, color: color ?? t.ink)),
+      child: Semantics(
+        button: true,
+        child: Material(
+          color: background ?? t.raised,
+          shape: CircleBorder(side: BorderSide(color: t.line)),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 21, color: color ?? t.ink)),
+          ),
         ),
       ),
     );

@@ -55,15 +55,19 @@ abstract final class Fmt {
     return DateFormat.yMMMd(_loc).format(dt);
   }
 
+  /// "By tomorrow", "By Friday 5:00 PM".
+  static String by(LocalDate date, {int? minute}) {
+    final near = LocalDate.today().daysUntil(date).abs() <= 1;
+    final day = near && _loc == 'en' ? relativeDate(date).toLowerCase() : relativeDate(date);
+    return 'by_date'.trWith({'date': minute == null ? day : '$day ${minuteOfDay(minute)}'});
+  }
+
   /// "Tomorrow · 5:00 PM", or "By tomorrow · 5:00 PM" for a deadline.
   static String due(TaskItem task) {
     final d = task.dueDate;
     if (d == null) return '';
     final rel = relativeDate(d);
-    final near = LocalDate.today().daysUntil(d).abs() <= 1;
-    final day = !task.isDeadline || task.isEvent
-        ? rel
-        : 'by_date'.trWith({'date': near && _loc == 'en' ? rel.toLowerCase() : rel});
+    final day = !task.isDeadline || task.isEvent ? rel : by(d);
     return task.dueMinute == null ? day : '$day · ${minuteOfDay(task.dueMinute!)}';
   }
 
