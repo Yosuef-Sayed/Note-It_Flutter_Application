@@ -2,10 +2,11 @@
 
 **Say it. Note it. Done.** — an offline-first notes, tasks and routines app with an on-device AI voice assistant, optional cloud sync, and full Arabic/English (RTL) support. Built with Flutter for Android and iOS.
 
-- **Local-first.** Everything works without an account or internet: notes, rich text, tasks, routines, reminders, attachments, search, backups.
-- **Private AI.** Speak naturally; whisper.cpp transcribes on the device and a local LLM splits your words into separate tasks and notes with dates. Nothing is sent to a server.
-- **Optional sync.** Sign in to sync notes, tasks, routines, folders and tags through Supabase. Media sync is a separate, server-verified one-time purchase.
-- **Bilingual.** English and Arabic with real RTL layouts, Arabic-aware search, and per-paragraph text direction in mixed-language notes.
+- **Works offline.** Notes, tasks, routines, flashcards, reminders, files, search and backups need no account and no internet.
+- **AI on the phone.** Speak naturally and get separate tasks, events and notes with the right dates; scan a page and get an editable note. No recording, page or text is sent to an AI service.
+- **Made for Arabic and English.** Right-to-left throughout, Egyptian Arabic in voice notes and dates («كمان ٣ أيام»), both languages in one note.
+- **Private notes** are really encrypted, with a PIN, password, pattern or fingerprint.
+- **Sync if you want it.** Free for text; the paid plans add files and more space.
 
 ## Quick start
 
@@ -15,10 +16,10 @@ dart run build_runner build      # Drift database code
 flutter run                      # local-only build (sync disabled)
 ```
 
-To enable cloud sync, create `env/dev.json` (git-ignored) from `env/example.json` and run:
+For cloud sync, create `env/local.json` (git-ignored) from `env/example.json` and run:
 
 ```bash
-flutter run --dart-define-from-file=env/dev.json
+flutter run --dart-define-from-file=env/local.json
 ```
 
 Requirements: Flutter 3.47+ / Dart 3.13+, Android SDK 37 + NDK 30, Xcode 26+ (iOS 16.4+ deployment target). The project uses Swift Package Manager for iOS plugins (no CocoaPods).
@@ -27,17 +28,18 @@ Requirements: Flutter 3.47+ / Dart 3.13+, Android SDK 37 + NDK 30, Xcode 26+ (iO
 
 | Area | What's there |
 |---|---|
-| Notes | Rich text (headings, lists, checklists, quotes), paper tints, pin, favorite, archive, trash, folders, tags, edit history, auto direction for Arabic/English paragraphs |
-| Tasks | Priorities, due date + time, reminders, subtasks, lists, tags, "My Day", natural-language quick add ("call mom tomorrow 5pm", «بكرة الساعة ٥») |
-| Routines | Daily / weekly (weekdays) / monthly / yearly / custom intervals, end date or count, per-occurrence completion, streaks, 30-day rate |
-| Calendar | Month grid with load dots and day agenda including routine occurrences |
-| Voice capture | Record → transcribe (whisper.cpp) → organize (llama.cpp) → tasks & notes, resumable queue, notification when done |
-| Models | Download manager with device-aware recommendations, compatibility gating, pause/resume, SHA-256 verification |
-| Files | Attach any file; previews for images/text/audio, external open for everything else; private storage |
-| Reminders | Offline local notifications, exact alarms when allowed, daily summary, Mark done / Snooze actions |
-| Portability | `.noteit` full backup/restore, Markdown and CSV export, text/Markdown/CSV import |
-| Sync | Outbox-based offline-first sync with conflict copies, tombstones, retries |
-| Shortcuts | Android Quick Settings tile + launcher shortcuts; iOS App Intent (Shortcuts, Siri, Action Button) |
+| Notes | Rich text, tables, checklists, files between the lines, notebook lines, edit history, colours and textured card edges, folders and tags, drag to reorder |
+| Code notes | Highlighting, line numbers, search and replace, a bar of code keys |
+| Private notes | Encrypted single notes or whole folders, hidden from search, widgets and notifications |
+| Tasks | Priorities and an Eisenhower matrix, subtasks, events, deadlines, repeating tasks with streaks, quick add in both languages |
+| Calendar | Month, week, day and agenda, drag to another day |
+| Voice | Record → transcribe (whisper.cpp) → check the text → organize (llama.cpp); goes on after an interruption |
+| Scanner | Finds the page, straightens and cleans it, reads print and handwriting into a note or into tasks |
+| Study | Flashcards with FSRS spaced repetition, a pomodoro clock, counters |
+| Clock | World clock, alarms, timer, stopwatch |
+| Home screen | Five widgets on Android and iOS, Quick Settings tile, shortcuts, Siri |
+| Your data | Full backups, Markdown, PDF, Word, text and CSV |
+| Account | Sign-in with an email code, sync for several devices, plans through Google Play, promo codes |
 
 ## Documentation
 
@@ -52,9 +54,10 @@ Requirements: Flutter 3.47+ / Dart 3.13+, Android SDK 37 + NDK 30, Xcode 26+ (iO
 ## Tests
 
 ```bash
-flutter test                 # unit, repository, sync-safety, AI-contract, localization tests
-flutter analyze
-python3 -I tool/verify_model_catalog.py lib/features/model_management/model_catalog.dart   # re-checks model sizes/hashes against Hugging Face
+flutter test                              # rules, database, sync between devices, screens in both languages
+sh supabase/tests/run.sh                  # the server's tables and access rules (needs Postgres)
+sh supabase/tests/functions.sh            # the server functions (needs Deno)
+python3 tool/verify_model_catalog.py      # sizes and hashes of the models on Hugging Face
 ```
 
 ## License & credits

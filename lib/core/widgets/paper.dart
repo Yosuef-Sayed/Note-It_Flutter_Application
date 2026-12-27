@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -34,22 +35,46 @@ class _DotGridPainter extends CustomPainter {
   final Color color;
   final double spacing;
 
-  static const _scale = 3.0;
-  static final _tiles = <(Color, double), ui.ImageShader>{};
+  static ui.Vertices? _dots;
+  static (Size, double)? _dotsFor;
 
-  /// One dot rendered into a small tile, repeated by the GPU. Drawing ~800
-  /// separate round points instead made every frame of every screen slow.
-  ui.ImageShader _shader() => _tiles[(color, spacing)] ??= () {
-    final side = (spacing * _scale).round();
-    final rec = ui.PictureRecorder();
-    Canvas(rec).drawCircle(Offset(side / 2, side / 2), 0.8 * _scale, Paint()..color = color);
-    final image = rec.endRecording().toImageSync(side, side);
-    final m = Matrix4.diagonal3Values(spacing / side, spacing / side, 1);
-    return ui.ImageShader(image, TileMode.repeated, TileMode.repeated, m.storage);
-  }();
+  /// All dots as one mesh. A texture over the whole screen looked the same but
+  /// made the phone touch every pixel again in each frame, and ~800 separate
+  /// round points were slower still.
+  static ui.Vertices _mesh(Size size, double spacing) {
+    if (_dotsFor == (size, spacing)) return _dots!;
+    // At this size a square turned on its corner looks round.
+    const corners = 4, radius = 1.0;
+    final cols = (size.width / spacing).ceil(), rows = (size.height / spacing).ceil();
+    final points = Float32List(cols * rows * corners * 2);
+    final indices = Uint16List(cols * rows * (corners - 2) * 3);
+    var v = 0, i = 0;
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < cols; x++) {
+        final first = v ~/ 2;
+        for (var c = 0; c < corners; c++) {
+          final a = c * 2 * math.pi / corners;
+          points[v++] = (x + 0.5) * spacing + math.cos(a) * radius;
+          points[v++] = (y + 0.5) * spacing + math.sin(a) * radius;
+        }
+        for (var c = 1; c < corners - 1; c++) {
+          indices[i++] = first;
+          indices[i++] = first + c;
+          indices[i++] = first + c + 1;
+        }
+      }
+    }
+    _dots?.dispose();
+    _dotsFor = (size, spacing);
+    return _dots = ui.Vertices.raw(ui.VertexMode.triangles, points, indices: indices);
+  }
 
   @override
-  void paint(Canvas canvas, Size size) => canvas.drawRect(Offset.zero & size, Paint()..shader = _shader());
+  void paint(Canvas canvas, Size size) {
+    // Indices have 16 bits; that is a screen of 16,000 dots.
+    if (size.isEmpty || !size.isFinite || size.width * size.height > 16000 * spacing * spacing) return;
+    canvas.drawVertices(_mesh(size, spacing), BlendMode.srcOver, Paint()..color = color);
+  }
 
   @override
   bool shouldRepaint(_DotGridPainter old) => old.color != color || old.spacing != spacing;

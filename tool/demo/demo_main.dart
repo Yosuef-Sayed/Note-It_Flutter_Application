@@ -1,0 +1,435 @@
+// The real app with made-up content in it, for store pictures and for trying
+// every screen. Never shipped: nothing in lib/ refers to it.
+//
+//   flutter build apk --profile --target-platform android-arm64 -t tool/demo/demo_main.dart \
+//     --dart-define=DEMO_LANG=ar --dart-define=DEMO_THEME=dark
+//
+// It fills an empty database, or replaces what an earlier run put there. A
+// database with anything else in it is left alone.
+// ignore_for_file: avoid_print
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show Value, Variable;
+import 'package:flutter/material.dart';
+import 'package:get/get.dart' hide Value;
+import 'package:note_it/app.dart';
+import 'package:note_it/bootstrap.dart';
+import 'package:note_it/core/di/injector.dart';
+import 'package:note_it/core/services/settings_service.dart';
+import 'package:note_it/data/database/app_database.dart';
+import 'package:note_it/data/repositories/counter_repository.dart';
+import 'package:note_it/data/repositories/flashcard_repository.dart';
+import 'package:note_it/domain/entities/entities.dart';
+import 'package:note_it/domain/repositories/repositories.dart';
+
+const _lang = String.fromEnvironment('DEMO_LANG', defaultValue: 'en');
+const _theme = String.fromEnvironment('DEMO_THEME', defaultValue: 'light');
+const _version = '1';
+const _tables = [
+  'notes', 'note_revisions', 'tasks', 'task_completions', 'folders', 'tags', 'decks', 'cards', 'card_reviews', //
+  'counters', 'counter_events', 'pomodoro_sessions', 'sync_outbox',
+];
+
+String t(String en, String ar) => _lang == 'ar' ? ar : en;
+
+/// Lines of a note: `# ` a heading, `- ` a bullet, `[x] `/`[ ] ` a checkbox.
+(String body, String plain) page(String text) {
+  final ops = <Map<String, Object>>[], plain = StringBuffer();
+  for (final line in text.trim().split('\n')) {
+    final m = RegExp(r'^(# |- |\[x\] |\[ \] )?(.*)$').firstMatch(line.trim())!;
+    if (m[2]!.isNotEmpty) ops.add({'insert': m[2]!});
+    final attributes = switch (m[1]) {
+      '# ' => {'header': 2},
+      '- ' => {'list': 'bullet'},
+      '[x] ' => {'list': 'checked'},
+      '[ ] ' => {'list': 'unchecked'},
+      _ => null,
+    };
+    ops.add({'insert': '\n', 'attributes': ?attributes});
+    plain.writeln(m[2]);
+  }
+  return (jsonEncode(ops), plain.toString().trim());
+}
+
+Future<bool> _makeRoom(AppDatabase db) async {
+  final mine = await db.getKv('demo.content');
+  if (mine == '$_lang$_version') return false;
+  if (mine == null) {
+    final n = await db
+        .customSelect('SELECT (SELECT count(*) FROM notes) + (SELECT count(*) FROM tasks) AS n')
+        .getSingle();
+    if (n.read<int>('n') > 0) {
+      print('DEMO this database has other content, nothing was changed');
+      return false;
+    }
+  }
+  for (final table in _tables) {
+    await db.customStatement('DELETE FROM $table');
+  }
+  await db.customStatement('DELETE FROM search_index');
+  return true;
+}
+
+Future<void> _fill(AppDatabase db) async {
+  final notes = sl<NoteRepository>(), tasks = sl<TaskRepository>(), org = sl<OrganizationRepository>();
+  final today = LocalDate.today();
+  const iris = 0xFF5B4CF0, sun = 0xFFE8A400, mint = 0xFF2FA58A, coral = 0xFFE0607E, sky = 0xFF3C8CE7;
+
+  final work = await org.createFolder(t('Work', 'الشغل'), iris);
+  final home = await org.createFolder(t('Home', 'البيت'), mint);
+  final study = await org.createFolder(t('Study', 'المذاكرة'), sky);
+  final ideas = await org.createFolder(t('Ideas', 'أفكار'), sun);
+  final travel = await org.createTag(t('travel', 'سفر'), coral);
+  final reading = await org.createTag(t('reading', 'قراءة'), sky);
+  final design = await org.createTag(t('design', 'تصميم'), iris);
+  final food = await org.createTag(t('food', 'أكل'), sun);
+
+  Future<void> note(
+    String title,
+    String text, {
+    Folder? folder,
+    List<Tag> tags = const [],
+    int tint = 0,
+    String? style,
+    bool pinned = false,
+    bool favorite = false,
+    int hoursAgo = 1,
+    NoteSource source = NoteSource.manual,
+  }) async {
+    final (body, plain) = page(text);
+    final n = await notes.create(
+      title: title,
+      body: body,
+      plainText: plain,
+      folderId: folder?.id,
+      tagIds: [for (final x in tags) x.id],
+      source: source,
+    );
+    await notes.save(n.copyWith(tint: tint, cardStyle: style, isPinned: pinned, isFavorite: favorite));
+    final at = DateTime.now().subtract(Duration(hours: hoursAgo)).millisecondsSinceEpoch ~/ 1000;
+    await db.customStatement('UPDATE notes SET updated_at = ?, created_at = ? WHERE id = ?', [at, at, n.id]);
+  }
+
+  await note(
+    t('Books for the new year', 'كتب السنة الجديدة'),
+    t(
+      'One a month, no hurry.\n[x] The Little Prince\n[x] Palace Walk\n[ ] Season of Migration to the North\n[ ] Invisible Cities\n[ ] The Book of Tea',
+      'كتاب كل شهر، من غير استعجال.\n[x] الأمير الصغير\n[x] بين القصرين\n[ ] موسم الهجرة إلى الشمال\n[ ] مدن لا مرئية\n[ ] كتاب الشاي',
+    ),
+    folder: study,
+    tags: [reading],
+    tint: 3,
+    hoursAgo: 96,
+  );
+  await note(
+    t('Lentil soup', 'شوربة عدس'),
+    t(
+      '# You need\n- 2 cups of red lentils\n- 1 onion, 1 carrot, 1 tomato\n- Cumin, salt, a lemon\n# How\nBoil everything for 25 minutes, blend, then add the cumin and the lemon at the very end.',
+      '# المقادير\n- كوبايتين عدس أصفر\n- بصلة وجزرة وطماطم\n- كمون وملح ولمونة\n# الطريقة\nنسلق كله ٢٥ دقيقة، نضربه في الخلاط، وبعدين الكمون واللمون في الآخر خالص.',
+    ),
+    folder: home,
+    tags: [food],
+    tint: 2,
+    style: 'satin',
+    hoursAgo: 75,
+  );
+  await note(
+    t('Light and shadow, chapter 4', 'النور والضل، الفصل الرابع'),
+    t(
+      'Soft light wraps around a shape, hard light cuts it.\n- Move the lamp, not the object\n- Shadows are never fully black\n- Squint to see the big shapes first',
+      'النور الناعم بيلف حوالين الشكل، والنور القوي بيقطعه.\n- حرّك اللمبة مش الحاجة\n- الضل عمره ما بيبقى أسود خالص\n- ضيّق عينك عشان تشوف الأشكال الكبيرة الأول',
+    ),
+    folder: study,
+    tags: [design, reading],
+    tint: 4,
+    hoursAgo: 28,
+  );
+  await note(
+    t('Website redesign', 'تصميم الموقع الجديد'),
+    t(
+      '# Decided today\n- Fewer pages, bigger pictures\n- Prices on the first page\n# Still open\n- Who writes the Arabic text?\n- Photos: ours or bought?',
+      '# اتفقنا على\n- صفحات أقل وصور أكبر\n- الأسعار في أول صفحة\n# لسه مفتوح\n- مين هيكتب النص الإنجليزي؟\n- الصور: بتاعتنا ولا نشتريها؟',
+    ),
+    folder: work,
+    tags: [design],
+    tint: 6,
+    style: 'fractured',
+    hoursAgo: 20,
+  );
+  await note(
+    t('App idea: what can I cook?', 'فكرة تطبيق: أطبخ إيه؟'),
+    t(
+      'You tell it what is in the fridge and it suggests three things you can cook in half an hour. No shopping, no accounts.',
+      'تقوله إيه اللي في التلاجة وهو يقترح تلات أكلات تتعمل في نص ساعة. من غير ما تنزل تشتري ومن غير حساب.',
+    ),
+    folder: ideas,
+    tint: 1,
+    favorite: true,
+    source: NoteSource.voice,
+    hoursAgo: 5,
+  );
+  await note(
+    t('Weekend in Aswan', 'أجازة أسوان'),
+    t(
+      'Train on Thursday night, back on Sunday.\n[x] Book the train\n[x] Hotel near the river\n[ ] Boat to the Nubian village\n[ ] Pack the camera and a warm jacket',
+      'القطر الخميس بالليل والرجوع الأحد.\n[x] حجز القطر\n[x] فندق قريب من النيل\n[ ] مركب لغرب سهيل\n[ ] الكاميرا وجاكيت تقيل',
+    ),
+    tags: [travel],
+    tint: 5,
+    style: 'haze',
+    pinned: true,
+    hoursAgo: 2,
+  );
+  const code = '''from collections import Counter
+
+def top_words(text, n=5):
+    """The most frequent words, longest first."""
+    words = [w.lower() for w in text.split() if len(w) > 3]
+    return Counter(words).most_common(n)
+
+print(top_words(open("notes.txt").read()))
+''';
+  final c = await notes.create(
+    title: 'top_words.py',
+    body: code,
+    plainText: code,
+    kind: NoteKind.code,
+    codeLanguage: 'python',
+    folderId: work.id,
+  );
+  final at = DateTime.now().subtract(const Duration(hours: 9)).millisecondsSinceEpoch ~/ 1000;
+  await db.customStatement('UPDATE notes SET updated_at = ?, created_at = ? WHERE id = ?', [at, at, c.id]);
+
+  Future<TaskItem> task(
+    String title, {
+    int? day,
+    int? at,
+    int? remind,
+    TaskPriority priority = TaskPriority.none,
+    Folder? folder,
+    List<Tag> tags = const [],
+    TaskKind kind = TaskKind.task,
+    RecurrenceRule? repeat,
+    bool deadline = false,
+    bool done = false,
+    List<(String, bool)> steps = const [],
+  }) async {
+    final x = await tasks.create(
+      title: title,
+      dueDate: day == null ? null : today.addDays(day),
+      dueMinute: at,
+      reminderMinutesBefore: remind,
+      priority: priority,
+      folderId: folder?.id,
+      tagIds: [for (final x in tags) x.id],
+      kind: kind,
+      recurrence: repeat,
+      isDeadline: deadline,
+    );
+    for (final (s, ok) in steps) {
+      final sub = await tasks.create(title: s, parentId: x.id);
+      if (ok) await tasks.setDone(sub.id, true);
+    }
+    if (done) await tasks.setDone(x.id, true);
+    return x;
+  }
+
+  await task(t('Send the invoice to the printer', 'أبعت الفاتورة للمطبعة'), day: 0, folder: work, done: true);
+  await task(t('Morning walk', 'مشي الصبح'), day: 0, folder: home, done: true);
+  await task(
+    t('Finish the landing page', 'أخلّص صفحة الموقع الأولى'),
+    day: 0,
+    at: 17 * 60,
+    priority: TaskPriority.high,
+    folder: work,
+    tags: [design],
+    deadline: true,
+    steps: [
+      (t('Header and menu', 'الهيدر والقايمة'), true),
+      (t('Prices', 'الأسعار'), true),
+      (t('Contact form', 'فورم التواصل'), false),
+    ],
+  );
+  await task(
+    t('Call the dentist', 'أكلّم دكتور السنان'),
+    day: 0,
+    at: 12 * 60 + 30,
+    remind: 10,
+    priority: TaskPriority.medium,
+  );
+  await task(t('Dinner with Sara', 'عشا مع سارة'), day: 0, at: 20 * 60, remind: 30, kind: TaskKind.event, tags: [food]);
+  await task(
+    t('Buy groceries', 'أشتري طلبات البيت'),
+    day: 1,
+    folder: home,
+    steps: [(t('Milk and eggs', 'لبن وبيض'), false), (t('Lentils', 'عدس'), false), (t('Coffee', 'بن'), false)],
+  );
+  await task(t('Team meeting', 'اجتماع الفريق'), day: 1, at: 11 * 60, remind: 10, kind: TaskKind.event, folder: work);
+  await task(
+    t('Pay the electricity bill', 'أدفع فاتورة الكهربا'),
+    day: 3,
+    priority: TaskPriority.medium,
+    folder: home,
+    deadline: true,
+  );
+  await task(
+    t('Train to Aswan', 'قطر أسوان'),
+    day: 4,
+    at: 22 * 60 + 15,
+    remind: 120,
+    kind: TaskKind.event,
+    tags: [travel],
+  );
+  await task(
+    t('Mock exam', 'امتحان تجريبي'),
+    day: 8,
+    at: 9 * 60,
+    kind: TaskKind.event,
+    folder: study,
+    priority: TaskPriority.high,
+  );
+  await task(t('Send the Arabic text for the website', 'أبعت النص الإنجليزي للموقع'), day: 9, folder: work);
+  await task(t('Return the library books', 'أرجّع كتب المكتبة'), day: 12, folder: study, tags: [reading]);
+  await task(t('Print photos from the trip', 'أطبع صور الرحلة'), folder: ideas, tags: [travel]);
+
+  Future<void> routine(String title, RecurrenceRule rule, Folder folder, Set<int> missed, {bool today_ = false}) async {
+    final x = await task(
+      title,
+      repeat: rule,
+      folder: folder,
+      day: rule.start.daysUntil(today) == 0 ? 0 : -rule.start.daysUntil(today),
+    );
+    for (var ago = today_ ? 0 : 1; ago <= 34; ago++) {
+      final d = today.addDays(-ago);
+      if (rule.occursOn(d) && !missed.contains(ago)) await tasks.setOccurrenceDone(x.id, d, true);
+    }
+  }
+
+  final start = today.addDays(-34);
+  await routine(
+    t('Read for 20 minutes', 'أقرا ٢٠ دقيقة'),
+    RecurrenceRule(frequency: RecurrenceFrequency.daily, start: start),
+    study,
+    {15, 16, 27},
+    today_: true,
+  );
+  await routine(
+    t('Drink water first thing', 'مية أول ما أصحى'),
+    RecurrenceRule(frequency: RecurrenceFrequency.daily, start: start),
+    home,
+    {3, 11, 20, 21},
+  );
+  await routine(
+    t('Water the plants', 'أسقي الزرع'),
+    RecurrenceRule(
+      frequency: RecurrenceFrequency.weekly,
+      start: start,
+      weekdays: {today.weekday, today.addDays(3).weekday},
+    ),
+    home,
+    const {},
+  );
+
+  final cards = sl<FlashcardRepository>();
+  final spanish = await cards.createDeck(name: t('Spanish for travelling', 'إنجليزي للسفر'), color: coral);
+  for (final (f, b)
+      in _lang == 'ar'
+          ? const [
+              ('شباك التذاكر فين؟', 'Where is the ticket office?'),
+              ('ممكن الحساب؟', 'Could we have the bill, please?'),
+              ('القطر متأخر', 'The train is delayed'),
+              ('على اليمين', 'On the right'),
+              ('بكام ده؟', 'How much is this?'),
+              ('محتاج مساعدة', 'I need help'),
+            ]
+          : const [
+              ('Where is the station?', '¿Dónde está la estación?'),
+              ('The bill, please', 'La cuenta, por favor'),
+              ('The train is late', 'El tren llega tarde'),
+              ('On the right', 'A la derecha'),
+              ('How much is it?', '¿Cuánto cuesta?'),
+              ('I need help', 'Necesito ayuda'),
+            ]) {
+    await cards.createCard(deckId: spanish.id, front: f, back: b);
+  }
+  final bones = await cards.createDeck(name: t('Colour theory', 'نظرية الألوان'), color: sky);
+  for (final (f, b) in [
+    (t('Complement of blue', 'مكمّل الأزرق'), t('Orange', 'البرتقالي')),
+    (t('What is a tint?', 'يعني إيه درجة فاتحة؟'), t('A colour with white added', 'لون مضاف له أبيض')),
+    (t('Warm colours', 'الألوان الدافية'), t('Red, orange, yellow', 'أحمر وبرتقالي وأصفر')),
+  ]) {
+    await cards.createCard(deckId: bones.id, front: f, back: b);
+  }
+
+  final counters = sl<CounterRepository>();
+  final water = await counters.create(
+    name: t('Glasses of water', 'كوبايات المية'),
+    color: sky,
+    icon: 'water_drop',
+    target: 8,
+  );
+  for (var i = 0; i < 5; i++) {
+    await counters.add(water.id, 1);
+  }
+  final tasbih = await counters.create(name: t('Tasbih', 'تسبيح'), color: mint, icon: 'mosque', target: 33);
+  await counters.add(tasbih.id, 21);
+  final push = await counters.create(
+    name: t('Push-ups', 'ضغط'),
+    color: coral,
+    icon: 'fitness_center',
+    target: 100,
+    step: 10,
+  );
+  await counters.add(push.id, 40);
+
+  final now = DateTime.now();
+  for (final (ago, sessions) in const [(0, 3), (1, 5), (2, 4), (3, 6), (4, 2), (5, 5), (6, 3)]) {
+    for (var i = 0; i < sessions; i++) {
+      final s = DateTime(now.year, now.month, now.day - ago, 8).add(Duration(minutes: 30 * i));
+      if (s.isAfter(now)) continue;
+      await db
+          .into(db.pomodoroSessions)
+          .insert(
+            PomodoroSessionsCompanion.insert(
+              kind: 0,
+              startedAt: s.toUtc(),
+              endedAt: s.add(const Duration(minutes: 25)).toUtc(),
+              plannedSeconds: 1500,
+              actualSeconds: 1500,
+              completed: true,
+              taskId: const Value(null),
+            ),
+          );
+    }
+  }
+  // Nothing here waits to be sent anywhere.
+  await db.customStatement('DELETE FROM sync_outbox');
+}
+
+Future<void> main() async {
+  await bootstrap();
+  final db = sl<AppDatabase>(), s = Get.find<SettingsService>();
+  var fresh = false;
+  if (await _makeRoom(db)) {
+    await _fill(db);
+    await db.setKv('demo.content', '$_lang$_version');
+    final n = await db
+        .customSelect('SELECT count(*) AS n FROM notes WHERE title <> ?', variables: [const Variable('')])
+        .getSingle();
+    print('DEMO filled, ${n.read<int>('n')} notes');
+    fresh = true;
+  }
+  if (fresh) {
+    s.localeCode.value = _lang;
+    s.onboardingDone.value = true;
+  }
+  runApp(const NoteItApp());
+  if (fresh) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await s.setLocale(_lang);
+      await s.setThemeMode(_theme == 'dark' ? ThemeMode.dark : ThemeMode.light);
+      await s.completeOnboarding();
+      await s.setTourDone(true);
+    });
+  }
+}

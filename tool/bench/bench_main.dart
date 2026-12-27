@@ -9,8 +9,10 @@
 // ignore_for_file: avoid_print
 import 'dart:async';
 
+import 'package:note_it/features/shell/home_shell.dart';
+
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:get/get.dart' hide Value;
 import 'package:note_it/app.dart';
 import 'package:note_it/bootstrap.dart';
@@ -74,19 +76,57 @@ Future<void> main() async {
       raster.add(f.rasterDuration.inMicroseconds);
     }
   });
-  Timer.periodic(const Duration(seconds: 4), (_) {
-    if (build.isEmpty) {
-      print('BENCH idle: 0 frames in 4s');
-      return;
-    }
-    String stat(List<int> v) {
-      final s = [...v]..sort();
-      double at(double q) => s[((s.length - 1) * q).round()] / 1000;
-      return 'p50=${at(.5).toStringAsFixed(1)} p90=${at(.9).toStringAsFixed(1)} p99=${at(.99).toStringAsFixed(1)} max=${(s.last / 1000).toStringAsFixed(1)}';
+  String stat(List<int> v) {
+    if (v.isEmpty) return 'none';
+    final s = [...v]..sort();
+    double at(double q) => s[((s.length - 1) * q).round()] / 1000;
+    return 'p50=${at(.5).toStringAsFixed(1)} p90=${at(.9).toStringAsFixed(1)} p99=${at(.99).toStringAsFixed(1)}';
+  }
+
+  ScrollPosition? longest() {
+    ScrollPosition? best;
+    void visit(Element e) {
+      if (e is StatefulElement && e.state is ScrollableState && TickerMode.valuesOf(e).enabled) {
+        final p = (e.state as ScrollableState).position;
+        final box = e.renderObject;
+        if (p.axis == Axis.vertical &&
+            box is RenderBox &&
+            box.hasSize &&
+            p.maxScrollExtent > (best?.maxScrollExtent ?? 800))
+          best = p;
+      }
+      e.visitChildren(visit);
     }
 
-    print('BENCH frames=${build.length} build[${stat(build)}] raster[${stat(raster)}] ms');
-    build.clear();
-    raster.clear();
-  });
+    WidgetsBinding.instance.rootElement!.visitChildren(visit);
+    return best;
+  }
+
+  await Future<void>.delayed(const Duration(seconds: 3));
+  Get.find<ShellController>().go(1);
+  await Future<void>.delayed(const Duration(seconds: 2));
+  final settings = Get.find<SettingsService>();
+  for (final dark in [true, false]) {
+    settings.themeMode.value = dark ? ThemeMode.dark : ThemeMode.light;
+    for (final (tab, name) in const [(1, 'notes'), (2, 'tasks'), (0, 'today')]) {
+      Get.find<ShellController>().go(tab);
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      final list = longest();
+      build.clear();
+      raster.clear();
+      if (list == null) {
+        await Future<void>.delayed(const Duration(seconds: 3));
+      } else {
+        final to = list.maxScrollExtent.clamp(0, 3600).toDouble();
+        final time = Duration(milliseconds: (to / 2.4).round());
+        await list.animateTo(to, duration: time, curve: Curves.linear);
+        await list.animateTo(0, duration: time, curve: Curves.linear);
+      }
+      print(
+        'BENCH ${dark ? 'dark' : 'light'} $name ${list == null ? 'still' : 'scrolling'} '
+        'frames=${build.length} build[${stat(build)}] raster[${stat(raster)}] ms',
+      );
+    }
+  }
+  print('BENCH done');
 }

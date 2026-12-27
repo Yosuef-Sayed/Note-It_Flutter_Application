@@ -1,48 +1,40 @@
-# Build, release & store checklist
+# Build and release
+
+`env/local.json` turns the cloud on (see [SUPABASE.md](SUPABASE.md)); leave the flag out for a build without it.
 
 ## Android
 
 ```bash
-flutter build apk --release --split-per-abi --dart-define-from-file=env/prod.json   # sideload APKs (~64–76 MB each)
-flutter build appbundle --release --dart-define-from-file=env/prod.json             # Play Store
+flutter build apk --release --split-per-abi --dart-define-from-file=env/local.json
+flutter build appbundle --release --dart-define-from-file=env/local.json
 ```
 
-Release signing reads `android/key.properties` (git-ignored):
+Release builds are signed with the upload key described in `android/key.properties` (git-ignored: `storePassword`, `keyPassword`, `keyAlias`, `storeFile`). Without that file they are signed with the debug key and can't be uploaded. **Keep a copy of the key and its password somewhere safe:** Google can replace a lost upload key, but that takes days.
 
-```properties
-storePassword=…
-keyPassword=…
-keyAlias=upload
-storeFile=/absolute/path/upload-keystore.jks
-```
-
-Create the keystore once: `keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`. Without it, release builds are signed with the debug key — **fine for local testing, never upload them.**
-
-Configured: application id `com.codejoint.noteit`, minSdk 26, compileSdk 37, R8 + resource shrinking, HTTPS-only network config, backups excluded (private data), microphone foreground service, exact-alarm optional, Quick Settings tile, adaptive + themed icon, Android 12 splash.
+The app id is `com.codejoint.noteit`. Android refuses to install a release build over a debug build, because the signatures differ. Uninstalling deletes everything in the app, so make a backup in the app first.
 
 ## iOS
 
 ```bash
-flutter build ios --release --dart-define-from-file=env/prod.json
+flutter build ios --release --dart-define-from-file=env/local.json
 open ios/Runner.xcworkspace   # Product → Archive
 ```
 
-Configured: bundle id `com.codejoint.noteit`, deployment target 16.4, Swift Package Manager, microphone usage string, `audio` background mode, en/ar localizations, App Intent "Start Voice Capture", opaque 1024 icon.
+Needs an Apple Developer account: a team for the app and the `NoteItWidgets` extension, and the App Group `group.com.codejoint.noteit` for both. Purchases on iOS are written but switched off until there are products in App Store Connect.
 
-Still required from the account owner: Apple Developer Team + signing certificate & provisioning profile, In-App Purchase capability, App Store Connect app record, privacy manifest review (`PrivacyInfo.xcprivacy` from plugins is aggregated by Xcode; add an app-level one declaring file-timestamp/user-defaults API reasons before submission).
+## Before a store release
 
-## Store listing checklist
+- [ ] Supabase on a paid plan, if a plan with file sync is sold (see its limits in [SUPABASE.md](SUPABASE.md#limits-to-know))
+- [ ] The four secrets in Supabase
+- [ ] Play Console: subscriptions `noteit_smart` and `noteit_genius`, each with a monthly base plan; licence testers; real-time notifications to `play-notifications`
+- [ ] Privacy policy at a public address
+- [ ] Data safety form: email address and the content someone chooses to sync, encrypted on the way, deletable in the app; no ads, no tracking, nothing sold
+- [ ] Reasons for permissions: microphone (voice notes), camera (scanner), notifications, exact alarms and full-screen alarms (the alarm clock), foreground services (recording, downloads)
+- [ ] A new personal Play account needs a closed test with 12 testers for 14 days before production
 
-- [ ] Privacy policy URL (data stays on device; optional sync stores text in Supabase; no tracking, no ads).
-- [ ] Data safety (Play) / App Privacy (Apple): email (account, optional), user content (optional sync), no data sold, no tracking.
-- [ ] Permission explanations: microphone (voice capture), notifications (reminders), exact alarms (on-time reminders).
-- [ ] Media Sync product created with a confirmed price in both stores → set `MEDIA_SYNC_PRODUCT_ID` and verify-purchase secrets.
-- [ ] Account deletion available in-app (Settings → Account & sync → Delete account).
-- [ ] Screenshots from the real app (see `store/`).
+## Known limits
 
-## Known limitations
-
-- iOS cannot start microphone recording from the background; Shortcuts/Action Button open the app first.
-- If the OS suspends the app mid-processing (iOS especially), the capture resumes on the next launch rather than finishing in the background.
-- Model RAM figures are conservative estimates; on-device benchmarks per model were not run in this development session (models were intentionally not downloaded).
-- Media upload/download UI for the paid add-on is not implemented yet; the entitlement, storage bucket and policies are.
+- iOS can't start recording in the background: shortcuts open the app first. Alarms ring only while the app is alive.
+- When the system stops the app while a recording is being processed, it goes on at the next start.
+- The most accurate scanner and organizer models need about 12 GB of memory and were not measured on such a phone.
+- Backups contain the files that are on the device, not those that are only in the cloud.

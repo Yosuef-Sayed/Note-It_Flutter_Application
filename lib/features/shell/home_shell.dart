@@ -183,8 +183,10 @@ class TabHeader extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (overline != null)
+                if (overline != null) ...[
                   Text(overline!, style: context.text.labelMedium?.copyWith(color: context.tokens.inkSoft)),
+                  const SizedBox(height: 3),
+                ],
                 Flexible(
                   child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: title),
                 ),
@@ -231,18 +233,24 @@ class InkDock extends StatelessWidget {
               child: Container(
                 key: TourKeys.dock,
                 decoration: BoxDecoration(
-                  color: t.raised.withValues(alpha: 0.97),
+                  color: t.raised,
                   borderRadius: BorderRadius.circular(Radii.xl),
                   border: Border.all(color: t.line),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: t.isDark ? 0.4 : 0.10),
-                      blurRadius: 30,
-                      offset: const Offset(0, 12),
-                    ),
-                  ],
+                  // On a dark page a shadow can't be seen, only paid for.
+                  boxShadow: t.isDark
+                      ? null
+                      : [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.10),
+                            blurRadius: 30,
+                            offset: const Offset(0, 12),
+                          ),
+                        ],
                 ),
-                child: Row(children: [item(0), item(1), const SizedBox(width: 80), item(2), item(3)]),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Row(children: [item(0), item(1), const SizedBox(width: 72), item(2), item(3)]),
+                ),
               ),
             ),
             CaptureButton(key: TourKeys.capture),

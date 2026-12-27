@@ -30,16 +30,16 @@ class InkOrbPainter extends CustomPainter {
         i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
       }
       path.close();
-      final alpha = layer == 0 ? 1.0 : 0.22 - layer * 0.05;
+      if (layer > 0) {
+        // Too faint to show a gradient, and this is drawn all the time.
+        canvas.drawPath(path, Paint()..color = color.withValues(alpha: (0.22 - layer * 0.05) * 0.93));
+        continue;
+      }
       canvas.drawPath(
         path,
         Paint()
-          ..shader = RadialGradient(
-            colors: [
-              Color.lerp(color, Colors.white, layer == 0 ? 0.25 : 0)!.withValues(alpha: alpha),
-              color.withValues(alpha: alpha * 0.85),
-            ],
-          ).createShader(Rect.fromCircle(center: c, radius: base * 2)),
+          ..shader = RadialGradient(colors: [Color.lerp(color, Colors.white, 0.25)!, color.withValues(alpha: 0.85)])
+              .createShader(Rect.fromCircle(center: c, radius: base * 2)),
       );
     }
   }
