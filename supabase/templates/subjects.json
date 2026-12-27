@@ -1,0 +1,7 @@
+{
+  "confirm_signup": "{{ .Token }} is your Note It! code",
+  "magic_link": "{{ .Token }} is your Note It! code",
+  "change_email": "{{ .Token }} confirms your new Note It! email",
+  "reset_password": "{{ .Token }} is your Note It! recovery code",
+  "reauthentication": "{{ .Token }} confirms it's you"
+}

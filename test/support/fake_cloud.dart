@@ -12,7 +12,7 @@ class FakeCloud implements CloudApi {
   Map<String, dynamic> state;
 
   /// The code that works.
-  static const code = '123456';
+  static const code = '12345678';
   final sent = <String>[];
   final saved = <Map<String, Object?>>[];
   final redeemed = <String>[];

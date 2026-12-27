@@ -51,12 +51,12 @@ void main() {
     expect(find.text('Enter the code from the email.'), findsOneWidget);
     await t.enterText(find.byType(TextField), '12 34');
     await press(t, 'Continue');
-    expect(find.text('The code has 6 digits.'), findsOneWidget);
-    await t.enterText(find.byType(TextField), '999999');
+    expect(find.text('That\'s not the whole code. Copy every digit from the email.'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '99999999');
     await press(t, 'Continue');
     expect(find.textContaining('wrong or too old'), findsOneWidget);
     // Typed on an Arabic keyboard.
-    await t.enterText(find.byType(TextField), '١٢٣٤٥٦');
+    await t.enterText(find.byType(TextField), '١٢٣٤٥٦٧٨');
     await press(t, 'Continue');
     expect(find.text('mona@example.com'), findsOneWidget);
     expect(find.text('Sync now'), findsOneWidget);

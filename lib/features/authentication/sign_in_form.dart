@@ -34,7 +34,8 @@ class _SignInFormState extends State<SignInForm> {
   int _wait = 0;
   Timer? _tick;
 
-  static const _codeLength = 6;
+  /// Codes have six to ten digits: the project's settings decide.
+  static const _shortestCode = 6;
 
   @override
   void dispose() {
@@ -87,7 +88,7 @@ class _SignInFormState extends State<SignInForm> {
 
   Future<void> _enter() async {
     final code = _code.text.trim();
-    if (code.length < _codeLength) {
+    if (code.length < _shortestCode) {
       setState(() => _error = (code.isEmpty ? 'code_required' : 'code_short').tr);
       return;
     }

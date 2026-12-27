@@ -1115,7 +1115,7 @@ const Map<String, String> enStrings = {
   'code_sent': 'We sent a code to @email. It can take a minute. If it isn\'t there, look in spam.',
   'code_field': 'Code',
   'code_required': 'Enter the code from the email.',
-  'code_short': 'The code has 6 digits.',
+  'code_short': 'That\'s not the whole code. Copy every digit from the email.',
   'code_wrong': 'That code is wrong or too old. Check it, or ask for a new one.',
   'code_too_often': 'Too many tries. Wait a few minutes, then try again.',
   'code_again': 'Send a new code',
