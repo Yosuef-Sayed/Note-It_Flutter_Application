@@ -5,6 +5,7 @@ import '../../core/di/injector.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/repositories/repositories.dart';
 
@@ -27,7 +28,7 @@ abstract final class NoteHistorySheet {
               Text('history_explain'.tr, style: context.text.bodySmall),
               const SizedBox(height: Gap.md),
               if (!snap.hasData)
-                const Center(child: CircularProgressIndicator())
+                const BrandLoader()
               else if (revs.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(Gap.lg),

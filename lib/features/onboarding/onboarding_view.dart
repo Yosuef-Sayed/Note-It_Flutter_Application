@@ -7,11 +7,11 @@ import '../../core/services/settings_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/paper.dart';
 import '../../routes/app_routes.dart';
 import '../settings/accent_row.dart';
 import '../synchronization/sync_service.dart';
-import 'brand_mark.dart';
 import 'product_tour.dart';
 
 /// Three short screens: language → appearance (with live preview) →
@@ -114,7 +114,8 @@ class _OnboardingViewState extends State<OnboardingView> {
 typedef _Finish = Future<void> Function({bool tour, String? thenRoute, Object? arguments});
 
 class _Page extends StatelessWidget {
-  const _Page({required this.title, required this.body, required this.child});
+  const _Page({required this.title, required this.body, required this.child, this.lead});
+  final Widget? lead;
   final String title;
   final String body;
   final Widget child;
@@ -122,6 +123,7 @@ class _Page extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.symmetric(horizontal: Gap.xxl, vertical: Gap.xl),
     children: [
+      if (lead case final lead?) ...[lead, const SizedBox(height: Gap.xl)],
       HighlightTitle(title, style: context.text.displaySmall),
       const SizedBox(height: Gap.md),
       Text(body, style: context.text.bodyLarge?.copyWith(color: context.tokens.inkSoft, height: 1.55)),
@@ -165,6 +167,7 @@ class _LanguagePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = Get.find<SettingsService>();
     return _Page(
+      lead: const Align(alignment: AlignmentDirectional.centerStart, child: BrandMotion(size: 128)),
       title: 'onb_lang_title'.tr,
       body: 'onb_lang_body'.tr,
       child: Obx(() {

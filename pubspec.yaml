@@ -114,10 +114,6 @@ flutter:
   config:
     enable-swift-package-manager: true
   assets:
-    - assets/brand/
-    - assets/illustrations/
-    - assets/lottie/
-    - assets/models/
     - assets/sounds/
     # Note card edges (tool/textures/make_textures.py).
     - assets/textures/
@@ -130,16 +126,18 @@ flutter:
     - family: Readex
       fonts:
         - asset: assets/fonts/ReadexPro-Variable.ttf
-    - family: Fraunces
+    - family: Kufam
       fonts:
-        - asset: assets/fonts/Fraunces-Variable.ttf
+        - asset: assets/fonts/Kufam-Variable.ttf
 
 flutter_native_splash:
-  color: "#F6F2E9"
-  color_dark: "#111018"
-  image: assets/brand/splash_logo_768.png
+  color: "#F5F4FB"
+  color_dark: "#120F20"
+  image: assets/brand/splash_light_768.png
+  image_dark: assets/brand/splash_dark_768.png
   android_12:
-    color: "#F6F2E9"
-    color_dark: "#111018"
-    image: assets/brand/splash_logo_768.png
+    color: "#F5F4FB"
+    color_dark: "#120F20"
+    image: assets/brand/splash_light_768.png
+    image_dark: assets/brand/splash_dark_768.png
   web: false

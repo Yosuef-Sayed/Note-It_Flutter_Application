@@ -47,6 +47,7 @@ void main() {
     await sync.init();
   });
   tearDown(() async {
+    await sync.finished();
     for (final d in phones) {
       await d.dispose();
     }

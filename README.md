@@ -59,4 +59,4 @@ python3 -I tool/verify_model_catalog.py lib/features/model_management/model_cata
 
 ## License & credits
 
-App code © Yousef Sayed. Third-party: whisper.cpp (MIT), llama.cpp (MIT), Qwen models (Apache-2.0), Whisper models (MIT), Readex Pro & Fraunces fonts (SIL OFL 1.1). Model files are downloaded by users from Hugging Face and are not bundled.
+App code © Yousef Sayed. Third-party: whisper.cpp (MIT), llama.cpp (MIT), Qwen models (Apache-2.0), Whisper models (MIT), Readex Pro and Kufam fonts (SIL OFL 1.1). Model files are downloaded by users from Hugging Face and are not bundled.

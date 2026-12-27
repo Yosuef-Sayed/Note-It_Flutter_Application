@@ -37,7 +37,7 @@ class PdfLayout {
 
   static const ink = PdfColor.fromInt(0xFF1B1726);
   static const soft = PdfColor.fromInt(0xFF6B6580);
-  static const accent = PdfColor.fromInt(0xFF5B4BE0);
+  static const accent = PdfColor.fromInt(0xFF5B4CF0);
   static const _picture = 0xFFFC; // stands for an emoji while ordering
 
   PdfFont _fontFor(DocSpan s, DocLine l, int rune) {

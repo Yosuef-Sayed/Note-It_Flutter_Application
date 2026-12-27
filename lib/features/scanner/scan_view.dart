@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../routes/app_routes.dart';
@@ -296,7 +297,7 @@ class _ScanViewState extends State<ScanView> {
 
   Widget _review(BuildContext context) {
     final body = _body;
-    if (body == null) return const Center(child: CircularProgressIndicator());
+    if (body == null) return const BrandLoader();
     final t = context.tokens;
     return ListView(
       padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
@@ -355,11 +356,11 @@ class _Start extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => busy
-      ? const Center(child: CircularProgressIndicator())
+      ? const BrandLoader()
       : Center(
           child: SingleChildScrollView(
             child: EmptyState(
-              illustration: Illustration.files,
+              illustration: Illustration.scan,
               title: 'scan_start_title'.tr,
               body: 'scan_start_body'.tr,
               action: Column(

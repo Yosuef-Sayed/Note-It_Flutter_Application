@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
@@ -25,7 +26,7 @@ class RemindersView extends StatelessWidget {
       body: FutureBuilder<List<ScheduledNotificationRow>>(
         future: ns.rescheduleAll().then((_) => ns.upcoming()),
         builder: (context, snap) {
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (!snap.hasData) return const BrandLoader();
           final rows = snap.data!;
           return ListView(
             padding: const EdgeInsets.all(Gap.xl),
@@ -44,7 +45,7 @@ class RemindersView extends StatelessWidget {
                     : const SizedBox.shrink(),
               ),
               if (rows.isEmpty)
-                EmptyState(compact: true, illustration: Illustration.calendar, title: 'reminders_empty'.tr, body: '')
+                EmptyState(compact: true, illustration: Illustration.reminders, title: 'reminders_empty'.tr, body: '')
               else
                 for (final r in rows)
                   ListTile(

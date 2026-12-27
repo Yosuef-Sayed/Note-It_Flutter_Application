@@ -29,6 +29,9 @@ class HomeShell extends StatelessWidget {
 
   static const dockHeight = 72.0;
 
+  /// How far the record button stands out above the dock.
+  static const captureRise = 36.0;
+
   /// Bottom padding a scrollable tab needs so content clears the dock.
   ///
   /// The shell's Scaffold uses `extendBody`, so inside a tab the bottom
@@ -44,11 +47,21 @@ class HomeShell extends StatelessWidget {
     final c = Get.put(ShellController());
     return Scaffold(
       extendBody: true,
-      body: Obx(
-        () => FadeThroughStack(
-          index: c.index.value,
-          children: const [TodayView(), NotesView(), TasksView(), CalendarView()],
-        ),
+      // The strip beside the raised button belongs to the page: it is seen
+      // and touched through, so it doesn't count as covered.
+      body: Builder(
+        builder: (context) {
+          final m = MediaQuery.of(context);
+          return MediaQuery(
+            data: m.copyWith(padding: m.padding.copyWith(bottom: math.max(0, m.padding.bottom - captureRise))),
+            child: Obx(
+              () => FadeThroughStack(
+                index: c.index.value,
+                children: const [TodayView(), NotesView(), TasksView(), CalendarView()],
+              ),
+            ),
+          );
+        },
       ),
       bottomNavigationBar: Obx(() => InkDock(index: c.index.value, onTap: c.go)),
     );
@@ -209,26 +222,28 @@ class InkDock extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, math.max(bottom, Gap.md)),
       child: SizedBox(
-        height: HomeShell.dockHeight,
+        height: HomeShell.dockHeight + HomeShell.captureRise,
         child: Stack(
-          clipBehavior: Clip.none,
           alignment: Alignment.center,
           children: [
-            Container(
-              key: TourKeys.dock,
-              decoration: BoxDecoration(
-                color: t.raised.withValues(alpha: 0.97),
-                borderRadius: BorderRadius.circular(Radii.xl),
-                border: Border.all(color: t.line),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: t.isDark ? 0.4 : 0.10),
-                    blurRadius: 30,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
+            Padding(
+              padding: const EdgeInsets.only(top: HomeShell.captureRise),
+              child: Container(
+                key: TourKeys.dock,
+                decoration: BoxDecoration(
+                  color: t.raised.withValues(alpha: 0.97),
+                  borderRadius: BorderRadius.circular(Radii.xl),
+                  border: Border.all(color: t.line),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: t.isDark ? 0.4 : 0.10),
+                      blurRadius: 30,
+                      offset: const Offset(0, 12),
+                    ),
+                  ],
+                ),
+                child: Row(children: [item(0), item(1), const SizedBox(width: 80), item(2), item(3)]),
               ),
-              child: Row(children: [item(0), item(1), const SizedBox(width: 80), item(2), item(3)]),
             ),
             CaptureButton(key: TourKeys.capture),
           ],
@@ -305,7 +320,7 @@ class CaptureButton extends StatelessWidget {
     final t = context.tokens;
     final rec = Get.isRegistered<RecorderService>() ? Get.find<RecorderService>() : null;
     return Positioned(
-      top: -36,
+      top: 0,
       child: Semantics(
         button: true,
         label: 'nav_capture'.tr,

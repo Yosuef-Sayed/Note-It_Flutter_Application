@@ -1,27 +1,32 @@
 import 'package:flutter/material.dart';
 
-/// Raw palette for the "Ink & Margin" design language.
+/// Raw palette: ink on cool white paper, and the sun yellow of the note in
+/// the logo.
 ///
 /// Widgets should not read these directly; use [Theme.of] and the
 /// [NoteItTokens] theme extension so light/dark/accent switching works.
 abstract final class AppColors {
+  // Brand
+  static const iris = Color(0xFF5B4CF0);
+  static const sun = Color(0xFFFFC83D);
+
   // Paper (light)
-  static const paper = Color(0xFFF6F2E9);
-  static const paperRaised = Color(0xFFFFFDF8);
-  static const paperSunken = Color(0xFFEDE7DA);
-  static const paperLine = Color(0xFFE2DACB);
-  static const ink = Color(0xFF1D1B24);
-  static const inkSoft = Color(0xFF5E5A69);
-  static const inkFaint = Color(0xFF928D9C);
+  static const paper = Color(0xFFF5F4FB);
+  static const paperRaised = Color(0xFFFFFFFF);
+  static const paperSunken = Color(0xFFE9E7F4);
+  static const paperLine = Color(0xFFDEDBEC);
+  static const ink = Color(0xFF1A1630);
+  static const inkSoft = Color(0xFF58536F);
+  static const inkFaint = Color(0xFF8A85A1);
 
   // Night (dark)
-  static const night = Color(0xFF111018);
-  static const nightRaised = Color(0xFF1A1922);
-  static const nightHigh = Color(0xFF23222D);
-  static const nightLine = Color(0xFF2F2D3A);
-  static const moon = Color(0xFFEFEBF4);
-  static const moonSoft = Color(0xFFB2ADBD);
-  static const moonFaint = Color(0xFF7D7889);
+  static const night = Color(0xFF120F20);
+  static const nightRaised = Color(0xFF1C1831);
+  static const nightHigh = Color(0xFF272240);
+  static const nightLine = Color(0xFF363052);
+  static const moon = Color(0xFFF1EEFA);
+  static const moonSoft = Color(0xFFB7B1CE);
+  static const moonFaint = Color(0xFF837D9C);
 
   // Semantic
   static const success = Color(0xFF1F9D6B);
@@ -67,12 +72,12 @@ abstract final class AppColors {
 }
 
 /// User-selectable accent. The accent drives primary actions, the capture
-/// button glow and the highlighter swash.
+/// button glow and the drawings.
 @immutable
 class AccentOption {
   const AccentOption._(this.name, this.light, this.dark, [this.seed]);
 
-  static const iris = AccentOption._('iris', Color(0xFF5B4CF0), Color(0xFFA79CFF));
+  static const iris = AccentOption._('iris', AppColors.iris, Color(0xFFA79CFF));
   static const values = [
     iris,
     AccentOption._('ember', Color(0xFFE5532D), Color(0xFFFF9A7E)),

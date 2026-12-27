@@ -6,7 +6,10 @@ import 'app_colors.dart';
 import 'app_tokens.dart';
 
 const kBodyFont = 'Readex';
-const kDisplayFont = 'Fraunces';
+
+/// Headings. Drawn for Arabic and Latin together, so a title looks the same
+/// in both.
+const kDisplayFont = 'Kufam';
 
 /// Design tokens that Material's [ColorScheme] does not model.
 @immutable
@@ -147,7 +150,7 @@ abstract final class AppTheme {
       inkFaint: dark ? AppColors.moonFaint : AppColors.inkFaint,
       accent: accentColor,
       accentSoft: accentColor.withValues(alpha: dark ? 0.22 : 0.12),
-      highlighter: accentColor.withValues(alpha: dark ? 0.34 : 0.22),
+      highlighter: AppColors.sun.withValues(alpha: dark ? 0.3 : 0.62),
       success: AppColors.success,
       warning: AppColors.warning,
       danger: AppColors.danger,
@@ -197,7 +200,7 @@ abstract final class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: textTheme.titleLarge,
+        titleTextStyle: textTheme.headlineSmall?.copyWith(fontSize: compact ? 18.5 : 20),
         systemOverlayStyle: dark
             ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent)
             : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent),
@@ -363,8 +366,6 @@ abstract final class AppTheme {
 
   static TextTheme _textTheme(NoteItTokens t, {bool compact = false}) {
     final k = compact ? 0.9 : 1.0;
-    // Display styles use Fraunces for Latin glyphs and fall back to Readex for
-    // Arabic so mixed-script titles render with consistent weight.
     const fallback = [kBodyFont];
     TextStyle display(double size, FontWeight w, {double h = 1.12}) => TextStyle(
       fontFamily: kDisplayFont,
@@ -372,13 +373,8 @@ abstract final class AppTheme {
       fontSize: size,
       fontWeight: w,
       height: h,
-      letterSpacing: -0.4,
       color: t.ink,
-      fontVariations: [
-        FontVariation('wght', w.value.toDouble()),
-        const FontVariation('SOFT', 60),
-        const FontVariation('opsz', 48),
-      ],
+      fontVariations: [FontVariation('wght', w.value.toDouble())],
     );
     TextStyle body(double size, FontWeight w, Color c, {double h = 1.45}) => TextStyle(
       fontFamily: kBodyFont,
@@ -389,12 +385,12 @@ abstract final class AppTheme {
       fontVariations: [FontVariation('wght', w.value.toDouble())],
     );
     return TextTheme(
-      displayLarge: display(44 * k, FontWeight.w600),
-      displayMedium: display(36 * k, FontWeight.w600),
-      displaySmall: display(30 * k, FontWeight.w600),
-      headlineLarge: display(28 * k, FontWeight.w600, h: 1.18),
-      headlineMedium: display(24 * k, FontWeight.w600, h: 1.2),
-      headlineSmall: display(21 * (compact ? 0.94 : 1.0), FontWeight.w600, h: 1.22),
+      displayLarge: display(44 * k, FontWeight.w700),
+      displayMedium: display(36 * k, FontWeight.w700),
+      displaySmall: display(29 * k, FontWeight.w700),
+      headlineLarge: display(27 * k, FontWeight.w700, h: 1.18),
+      headlineMedium: display(23 * k, FontWeight.w700, h: 1.2),
+      headlineSmall: display(20 * (compact ? 0.94 : 1.0), FontWeight.w600, h: 1.22),
       titleLarge: body(compact ? 18 : 19, FontWeight.w600, t.ink, h: 1.3),
       titleMedium: body(16, FontWeight.w600, t.ink, h: 1.35),
       titleSmall: body(14, FontWeight.w600, t.ink, h: 1.35),

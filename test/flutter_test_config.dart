@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// draws every letter as a wide square.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   TestWidgetsFlutterBinding.ensureInitialized();
-  for (final (family, file) in [('Readex', 'ReadexPro-Variable.ttf'), ('Fraunces', 'Fraunces-Variable.ttf')]) {
+  for (final (family, file) in [('Readex', 'ReadexPro-Variable.ttf'), ('Kufam', 'Kufam-Variable.ttf')]) {
     final bytes = File('assets/fonts/$file').readAsBytesSync();
     await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
   }

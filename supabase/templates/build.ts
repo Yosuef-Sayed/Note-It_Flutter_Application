@@ -5,15 +5,15 @@
 //   npx deno@2.9.10 run -A --no-lock supabase/templates/build.ts
 import { layout } from "../functions/_shared/email.ts";
 
-const code = `<p dir="ltr" style="margin:20px 0;padding:16px 0;background:#EDE7DA;border-radius:12px;text-align:center;font-family:'SF Mono',Menlo,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:8px;color:#1D1B24;">{{ .Token }}</p>`;
+const code = `<p dir="ltr" style="margin:20px 0;padding:16px 0;background:#EFEDF8;border-radius:12px;text-align:center;font-family:'SF Mono',Menlo,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:8px;color:#1A1630;">{{ .Token }}</p>`;
 const p = (s: string) => `<p style="margin:0 0 8px;">${s}</p>`;
 const ar = (title: string, ...lines: string[]) =>
-  `<div dir="rtl" lang="ar" style="margin-top:20px;padding-top:20px;border-top:1px solid #E2DACB;text-align:right;"><h2 style="margin:0 0 8px;font-size:19px;line-height:1.4;">${title}</h2>${lines.map(p).join("")}</div>`;
+  `<div dir="rtl" lang="ar" style="margin-top:20px;padding-top:20px;border-top:1px solid #DEDBEC;text-align:right;"><h2 style="margin:0 0 8px;font-size:19px;line-height:1.4;">${title}</h2>${lines.map(p).join("")}</div>`;
 
 const minutes = "It works once, for one hour.", minutesAr = "الرمز ده بيشتغل مرة واحدة ولمدة ساعة.";
 const never = "Nobody from Note It! will ever ask you for this code.";
 const neverAr = "محدش من <bdi>Note It!</bdi> هيطلب منك الرمز ده أبدًا.";
-const footer = `${never}<br><span dir="rtl" lang="ar">${neverAr}</span><br><br>Need help? Write to <a href="mailto:yousef.sayed.hafeez@gmail.com" style="color:#5B4BE0;">yousef.sayed.hafeez@gmail.com</a>`;
+const footer = `${never}<br><span dir="rtl" lang="ar">${neverAr}</span><br><br>Need help? Write to <a href="mailto:yousef.sayed.hafeez@gmail.com" style="color:#5B4CF0;">yousef.sayed.hafeez@gmail.com</a>`;
 
 const emails: Record<string, { subject: string; title: string; before: string; after: string; arabic: string }> = {
   // New people get the first, returning ones the second. Both just sign in.

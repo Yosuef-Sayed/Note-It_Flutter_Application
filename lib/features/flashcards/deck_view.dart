@@ -129,7 +129,7 @@ class _DeckViewState extends State<DeckView> {
                         ? SliverToBoxAdapter(
                             child: EmptyState(
                               compact: true,
-                              illustration: Illustration.notes,
+                              illustration: Illustration.cards,
                               title: _query.isEmpty ? 'deck_empty_title'.tr : 'search_empty'.tr,
                               body: _query.isEmpty ? 'deck_empty_body'.tr : '',
                             ),

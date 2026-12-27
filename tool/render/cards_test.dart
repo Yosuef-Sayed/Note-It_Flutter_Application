@@ -28,7 +28,7 @@ void main() {
       await Harness.setUp();
       for (final (family, file) in [
         ('Readex', 'assets/fonts/ReadexPro-Variable.ttf'),
-        ('Fraunces', 'assets/fonts/Fraunces-Variable.ttf'),
+        ('Kufam', 'assets/fonts/Kufam-Variable.ttf'),
       ]) {
         await (FontLoader(family)..addFont(rootBundle.load(file))).load();
       }

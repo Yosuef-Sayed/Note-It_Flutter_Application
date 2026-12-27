@@ -7,6 +7,7 @@ import '../../core/di/injector.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/paper.dart';
@@ -127,7 +128,7 @@ class _TaskDetailViewState extends State<TaskDetailView> {
       ),
       body: Obx(() {
         final task = c.task.value;
-        if (task == null) return const Center(child: CircularProgressIndicator());
+        if (task == null) return const BrandLoader();
         final store = Get.find<TaskStore>();
         final org = Get.find<OrganizationStore>();
         final folder = org.folder(task.folderId);

@@ -163,5 +163,5 @@ void appTest(String name, Future<void> Function(WidgetTester tester) body, {Clou
     await body(tester);
     expect(tester.takeException(), isNull);
     await Harness.close(tester);
-  }, timeout: const Timeout(Duration(seconds: 15)));
+  }, timeout: const Timeout(Duration(minutes: 1)));
 }

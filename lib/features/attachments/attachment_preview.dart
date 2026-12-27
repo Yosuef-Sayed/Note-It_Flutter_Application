@@ -15,6 +15,7 @@ import 'package:video_player/video_player.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../notes/code/code_languages.dart';
@@ -149,7 +150,7 @@ class _TextPreview extends StatelessWidget {
               style: context.text.bodyMedium?.copyWith(fontFamily: 'monospace', height: 1.5),
             ),
           )
-        : const Center(child: CircularProgressIndicator()),
+        : const BrandLoader(),
   );
 }
 
@@ -272,7 +273,7 @@ class _VideoViewState extends State<_VideoView> {
     if (_failed) {
       return Center(child: Text('preview_unsupported'.tr, style: context.text.bodyMedium));
     }
-    if (!_c.value.isInitialized) return const Center(child: CircularProgressIndicator());
+    if (!_c.value.isInitialized) return const BrandLoader();
     final v = _c.value;
     return Column(
       children: [
@@ -414,7 +415,7 @@ class _CodePreviewState extends State<_CodePreview> {
   @override
   Widget build(BuildContext context) {
     final c = _c;
-    if (c == null) return const Center(child: CircularProgressIndicator());
+    if (c == null) return const BrandLoader();
     final t = context.tokens;
     return Directionality(
       textDirection: TextDirection.ltr,

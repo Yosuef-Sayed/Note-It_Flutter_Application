@@ -193,7 +193,7 @@ class NotesView extends StatelessWidget {
                       padding: EdgeInsets.only(bottom: HomeShell.bottomInset(context)),
                       child: c.filtered
                           ? EmptyState(
-                              illustration: Illustration.notes,
+                              illustration: Illustration.search,
                               title: 'notes_filtered_title'.tr,
                               body: 'notes_filtered_body'.tr,
                               action: OutlinedButton.icon(

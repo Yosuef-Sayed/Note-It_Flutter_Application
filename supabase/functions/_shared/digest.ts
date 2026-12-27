@@ -63,10 +63,10 @@ export function digest(d: Digest): { subject: string; html: string; text: string
     if (!list.length) return "";
     const rows = list.slice(0, 15).map((t) =>
       `<li style="margin:0 0 6px;"><bdi>${escape(t.title)}</bdi>${
-        t.minute === null ? "" : ` <span style="color:#5E5A69;">· ${escape(time(t.minute, lang))}</span>`
+        t.minute === null ? "" : ` <span style="color:#58536F;">· ${escape(time(t.minute, lang))}</span>`
       }</li>`
     );
-    const more = list.length > 15 ? `<p style="margin:0 0 12px;color:#5E5A69;">${w.more(list.length - 15)}</p>` : "";
+    const more = list.length > 15 ? `<p style="margin:0 0 12px;color:#58536F;">${w.more(list.length - 15)}</p>` : "";
     return `<h2 style="margin:16px 0 8px;font-size:16px;">${name}</h2><ul style="margin:0 0 8px;padding-inline-start:20px;">${
       rows.join("")
     }</ul>${more}`;

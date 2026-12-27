@@ -8,6 +8,7 @@ import '../../core/services/settings_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
@@ -62,7 +63,7 @@ class _NoteEditorViewState extends State<NoteEditorView> {
             actions: [_Actions(controller: c)],
           ),
           body: c.loading.value
-              ? const Center(child: CircularProgressIndicator())
+              ? const BrandLoader()
               : Column(
                   children: [
                     Expanded(

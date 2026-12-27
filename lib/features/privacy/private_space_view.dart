@@ -167,7 +167,7 @@ class _Intro extends StatelessWidget {
     body: Center(
       child: SingleChildScrollView(
         child: EmptyState(
-          illustration: Illustration.notes,
+          illustration: Illustration.privacy,
           title: 'private_intro_title'.tr,
           body: 'private_intro_body'.tr,
           action: FilledButton.icon(
@@ -197,7 +197,7 @@ class _NotesState extends State<_Notes> {
       final notes = snap.data;
       if (notes == null) return const SkeletonList();
       if (notes.isEmpty) {
-        return EmptyState(illustration: Illustration.notes, title: 'private_empty'.tr, body: 'private_empty_body'.tr);
+        return EmptyState(illustration: Illustration.privacy, title: 'private_empty'.tr, body: 'private_empty_body'.tr);
       }
       return ListView.separated(
         padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.sm, Gap.xl, 110),

@@ -16,29 +16,35 @@ mkdir -p "$R/mipmap-anydpi-v26"
 cat > "$R/mipmap-anydpi-v26/ic_launcher.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background"/>
+    <background android:drawable="@drawable/ic_launcher_background"/>
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
     <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>
 </adaptive-icon>
 XML
-cat > "$R/values/ic_launcher_background.xml" <<XML
+# Same colours as BrandTilePainter.gradient.
+cat > "$R/drawable/ic_launcher_background.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="ic_launcher_background">#5B4CF0</color>
-</resources>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#6B5EF2" android:endColor="#5244D5"/>
+</shape>
 XML
-# Play Store listing icon (512, rounded).
-sips -z 512 512 "$B/icon_rounded_1024.png" --out "$B/play_store_icon_512.png" >/dev/null
-# iOS: single universal 1024 icon, opaque (alpha removed via JPEG round-trip).
+# Play Store listing icon: a full square, Google Play rounds it.
+sips -z 512 512 "$B/icon_ios_1024.png" --out "$B/play_store_icon_512.png" >/dev/null
+# iOS: one 1024 icon for each look of the home screen, without transparency.
 I=ios/Runner/Assets.xcassets/AppIcon.appiconset
+T=$(mktemp -d)
 rm -f "$I"/*.png
-sips -s format jpeg "$B/icon_ios_1024.png" --out /tmp/noteit_icon.jpg >/dev/null
-sips -s format png /tmp/noteit_icon.jpg --out "$I/AppIcon-1024.png" >/dev/null
-rm -f /tmp/noteit_icon.jpg
+for look in "" -dark -tinted; do
+  sips -s format jpeg -s formatOptions 100 "$B/icon_ios${look/-/_}_1024.png" --out "$T/icon.jpg" >/dev/null
+  sips -s format png "$T/icon.jpg" --out "$I/AppIcon${look}-1024.png" >/dev/null
+done
+rm -rf "$T"
 cat > "$I/Contents.json" <<JSON
 {
   "images" : [
-    { "filename" : "AppIcon-1024.png", "idiom" : "universal", "platform" : "ios", "size" : "1024x1024" }
+    { "filename" : "AppIcon-1024.png", "idiom" : "universal", "platform" : "ios", "size" : "1024x1024" },
+    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "AppIcon-dark-1024.png", "idiom" : "universal", "platform" : "ios", "size" : "1024x1024" },
+    { "appearances" : [ { "appearance" : "luminosity", "value" : "tinted" } ], "filename" : "AppIcon-tinted-1024.png", "idiom" : "universal", "platform" : "ios", "size" : "1024x1024" }
   ],
   "info" : { "author" : "xcode", "version" : 1 }
 }

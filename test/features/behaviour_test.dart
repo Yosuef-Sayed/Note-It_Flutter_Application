@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:note_it/core/di/injector.dart';
@@ -13,6 +14,7 @@ import 'package:note_it/features/flashcards/deck_view.dart';
 import 'package:note_it/features/flashcards/study_view.dart';
 import 'package:note_it/features/notes/notes_view.dart';
 import 'package:note_it/features/settings/settings_view.dart';
+import 'package:note_it/features/shell/home_shell.dart';
 import 'package:note_it/features/tasks/task_actions.dart';
 import 'package:note_it/routes/app_routes.dart';
 
@@ -70,6 +72,32 @@ void main() {
       expect(c.sort.value, sort);
     }
     expect(settings.notesGrid.value, grid);
+  });
+
+  appTest('all of the record button can be tapped, and nothing beside it is covered', (tester) async {
+    await Harness.pump(tester, const HomeShell());
+    await Harness.settle(tester, 5);
+    final button = tester.getRect(find.byType(CaptureButton));
+    bool onButton(Offset at) {
+      final target = tester.renderObject(find.byType(CaptureButton));
+      final hit = tester.hitTestOnBinding(at).path.map((e) => e.target).toSet();
+      var found = false;
+      void visit(RenderObject o) {
+        found = found || hit.contains(o);
+        o.visitChildren(visit);
+      }
+
+      visit(target);
+      return found;
+    }
+
+    expect(button.width, button.height);
+    expect(onButton(button.topCenter + const Offset(0, 6)), isTrue);
+    expect(onButton(button.bottomCenter - const Offset(0, 6)), isTrue);
+    // Next to the raised part, a touch goes to the page.
+    final beside = button.topLeft + const Offset(-40, 10);
+    final page = tester.renderObject(find.byType(FadeThroughStack));
+    expect(tester.hitTestOnBinding(beside).path.any((e) => e.target == page || e.target is RenderIndexedStack), isTrue);
   });
 
   appTest('reviewing an empty deck says the deck is empty', (tester) async {

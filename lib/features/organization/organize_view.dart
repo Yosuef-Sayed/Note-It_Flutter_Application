@@ -89,7 +89,7 @@ class _OrganizeViewState extends State<OrganizeView> {
     if (list.isEmpty) {
       return Center(
         child: SingleChildScrollView(
-          child: EmptyState(illustration: Illustration.files, title: 'folders_empty_title'.tr, body: 'no_folders'.tr),
+          child: EmptyState(illustration: Illustration.folders, title: 'folders_empty_title'.tr, body: 'no_folders'.tr),
         ),
       );
     }
@@ -121,7 +121,7 @@ class _OrganizeViewState extends State<OrganizeView> {
     if (list.isEmpty) {
       return Center(
         child: SingleChildScrollView(
-          child: EmptyState(illustration: Illustration.search, title: 'tags_empty_title'.tr, body: 'no_tags'.tr),
+          child: EmptyState(illustration: Illustration.folders, title: 'tags_empty_title'.tr, body: 'no_tags'.tr),
         ),
       );
     }

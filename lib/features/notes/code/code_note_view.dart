@@ -361,7 +361,7 @@ class CodeNoteView extends StatelessWidget {
                     fontSize: c.fontSize.value,
                     fontFamily: mono,
                     fontHeight: 1.45,
-                    backgroundColor: dark ? const Color(0xFF1B1D23) : const Color(0xFFFFFDF8),
+                    backgroundColor: dark ? const Color(0xFF1B1D23) : Colors.white,
                     cursorColor: t.accent,
                     selectionColor: t.accent.withValues(alpha: 0.25),
                     cursorLineColor: t.ink.withValues(alpha: 0.04),

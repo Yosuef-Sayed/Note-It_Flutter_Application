@@ -2,7 +2,7 @@
 // that is what mail apps understand.
 
 export type Lang = "en" | "ar";
-const colors = { paper: "#F6F2E9", card: "#FFFDF8", line: "#E2DACB", ink: "#1D1B24", soft: "#5E5A69", accent: "#5B4BE0" };
+const colors = { paper: "#F5F4FB", card: "#FFFFFF", line: "#DEDBEC", ink: "#1A1630", soft: "#58536F", accent: "#5B4CF0", sun: "#FFC83D" };
 
 export const escape = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -30,8 +30,8 @@ export function layout({ lang, preview, title, content, footer }: {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${colors.paper};">
 <tr><td align="center" style="padding:32px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;">
-<tr><td dir="ltr" align="${side}" style="padding:0 4px 16px;font-family:${font};font-size:20px;font-weight:800;color:${colors.ink};">Note&nbsp;It<span style="color:${colors.accent};">!</span></td></tr>
-<tr><td dir="${dir}" align="${side}" style="background:${colors.card};border:1px solid ${colors.line};border-${side}:4px solid ${colors.accent};border-radius:16px;padding:28px 24px;font-family:${font};font-size:16px;line-height:1.6;color:${colors.ink};">
+<tr><td dir="ltr" align="${side}" style="padding:0 4px 16px;font-family:${font};font-size:20px;line-height:36px;font-weight:800;color:${colors.ink};"><span style="display:inline-block;width:36px;height:36px;margin-right:10px;border-radius:9px;background:${colors.accent};color:#FFFFFF;text-align:center;font-size:24px;line-height:32px;vertical-align:middle;">ن</span><span style="vertical-align:middle;">Note&nbsp;It!</span></td></tr>
+<tr><td dir="${dir}" align="${side}" style="background:${colors.card};border:1px solid ${colors.line};border-top:5px solid ${colors.sun};border-radius:16px;padding:28px 24px;font-family:${font};font-size:16px;line-height:1.6;color:${colors.ink};">
 <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;">${title}</h1>
 ${content}
 </td></tr>

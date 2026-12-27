@@ -110,7 +110,7 @@ class _FlashcardsViewState extends State<FlashcardsView> {
                   if (snap.hasData && all.isEmpty)
                     SliverToBoxAdapter(
                       child: EmptyState(
-                        illustration: Illustration.notes,
+                        illustration: Illustration.cards,
                         title: _archived ? 'archive'.tr : 'decks_empty_title'.tr,
                         body: _archived ? '' : 'decks_empty_body'.tr,
                       ),

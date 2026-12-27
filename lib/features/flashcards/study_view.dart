@@ -8,6 +8,7 @@ import '../../core/di/injector.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/formatted_text.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/illustrations.dart';
@@ -125,9 +126,7 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
                 child: LinearProgressIndicator(value: (_i / q.length).clamp(0, 1), minHeight: 4),
               ),
       ),
-      body: q == null
-          ? const Center(child: CircularProgressIndicator())
-          : (_i >= q.length ? _summary(context) : _card(context, q[_i])),
+      body: q == null ? const BrandLoader() : (_i >= q.length ? _summary(context) : _card(context, q[_i])),
     );
   }
 
@@ -137,7 +136,7 @@ class _StudyViewState extends State<StudyView> with SingleTickerProviderStateMix
     if (!_hasCards) {
       return Center(
         child: EmptyState(
-          illustration: Illustration.notes,
+          illustration: Illustration.cards,
           title: 'deck_empty_title'.tr,
           body: 'deck_empty_body'.tr,
           action: args.deckId == null

@@ -239,6 +239,16 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     }
   }
 
+  /// Done with everything that was started. Nothing may close the database
+  /// before that.
+  @visibleForTesting
+  Future<void> finished() async {
+    while (_running != null) {
+      await _running;
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+
   Future<void> _sync() async {
     _retry?.cancel();
     status.value = SyncStatus.syncing;

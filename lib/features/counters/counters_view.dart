@@ -60,7 +60,7 @@ class CountersView extends StatelessWidget {
             final list = snap.data ?? const <Counter>[];
             if (snap.hasData && list.isEmpty) {
               return EmptyState(
-                illustration: Illustration.routines,
+                illustration: Illustration.counter,
                 title: 'counters_empty_title'.tr,
                 body: 'counters_empty_body'.tr,
                 action: Wrap(

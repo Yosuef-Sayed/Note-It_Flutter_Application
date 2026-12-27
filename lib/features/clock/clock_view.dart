@@ -318,7 +318,7 @@ class _AlarmsTab extends StatelessWidget {
               if (s.alarms.isEmpty)
                 EmptyState(
                   compact: true,
-                  illustration: Illustration.calendar,
+                  illustration: Illustration.alarm,
                   title: 'alarms_empty_title'.tr,
                   body: 'alarms_empty_body'.tr,
                 ),

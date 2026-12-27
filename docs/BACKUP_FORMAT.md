@@ -9,13 +9,16 @@ files/<attachmentId>/<sanitized original name>
 recordings/<file>
 ```
 
-`data.json` keys: `folders`, `tags`, `notes`, `noteHistory`, `tasks`, `completions`, `decks`, `cards`, `cardReviews`, `counters`, `counterEvents`, `alarms`, `focusSessions`, `glossary`, `attachments`, `recordings`, `preferences`.
+`data.json` keys: `folders`, `tags`, `notes`, `noteHistory`, `tasks`, `completions`, `decks`, `cards`, `cardReviews`, `counters`, `counterEvents`, `alarms`, `focusSessions`, `glossary`, `attachments`, `recordings`, `preferences`, and `vault` if there is a private space.
 
 - Field names are the database columns in camelCase, read from the schema itself (`TableSnapshot`), so a new column is backed up without extra code. A test fails if a new table is neither backed up nor listed as device-only.
 - Timestamps are ISO-8601 UTC; dates are `yyyy-MM-dd`; ids are UUIDs.
 - `notes[].body` is a Quill Delta JSON string; `plainText` is always present so the content is readable without Note It!.
 - `tasks[].recurrence` is the rule object (`freq`, `start`, `interval`, `weekdays`, `until`, `count`).
 - `attachments[]` include the original `fileName`, `mimeType`, `sizeBytes`, `sha256`, layout, and archive `path`.
+- Locked notes and their files stay encrypted. `vault` holds what the recovery code needs to open them: `v`, `id`, `recoverySalt` and `recovery` (the key, encrypted by the code). Without the code they can be restored but not read.
+- Tables in a note are `{"insert": {"table": "<JSON>"}}` in the Delta body, where the JSON is a list of rows of cell texts.
+- Files that are only in the cloud, not on this device, are not in the backup.
 - Left out on purpose: sync revisions and queue, scheduled notifications, running timers, installed AI models, and account state. They describe a device, not the user's data.
 
 **Restore** merges and never deletes:
