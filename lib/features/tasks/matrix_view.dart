@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../core/di/injector.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
@@ -198,10 +199,16 @@ class _QuadrantCard extends StatelessWidget {
                       'quadrant_${quadrant.name}'.tr,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.text.labelLarge?.copyWith(color: color, fontWeight: FontWeight.w700),
+                      style: context.text.labelLarge?.copyWith(
+                        color: AppColors.legible(color, t.raised),
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                  Text('${tasks.length}', style: context.text.labelMedium?.copyWith(color: color)),
+                  Text(
+                    '${tasks.length}',
+                    style: context.text.labelMedium?.copyWith(color: AppColors.legible(color, t.raised)),
+                  ),
                 ],
               ),
             ),

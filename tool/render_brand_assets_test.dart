@@ -67,11 +67,7 @@ void main() {
       _mark(c, r, 0.52, const BrandPainter(letter: Colors.white, fold: Color(0x66FFFFFF), note: Color(0xB3FFFFFF)));
     });
     // Splash: Android 12 shows the middle two thirds as a circle.
-    await _save(
-      'splash_light_768.png',
-      768,
-      (c, r) => _mark(c, r, 0.42, BrandPainter(letter: accent, fold: fold)),
-    );
+    await _save('splash_light_768.png', 768, (c, r) => _mark(c, r, 0.42, BrandPainter(letter: accent, fold: fold)));
     await _save(
       'splash_dark_768.png',
       768,

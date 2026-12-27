@@ -524,6 +524,13 @@ Future<void> _walk(AppDatabase db) async {
   await stop('stopwatch', () => open(Routes.clock, 3));
   await stop('capture', () => open(Routes.capture));
   await stop('captures', () => open(Routes.captures));
+  // The recording with the most results; there is one after a `voice` run.
+  await stop('result', () async {
+    int items(VoiceCapture c) => '"quote"'.allMatches(c.resultJson ?? '').length;
+    final all = await sl<CaptureRepository>().watchRecent().first;
+    all.sort((a, b) => items(b).compareTo(items(a)));
+    open(Routes.captureResult, all.first.id);
+  });
   await stop('scan', () => open(Routes.scan));
   await stop('models', () => open(Routes.models));
   await stop('models2', () => openAt(Routes.models, 900));
@@ -545,13 +552,13 @@ Future<void> _walk(AppDatabase db) async {
   say('TOUR-DONE');
 }
 
-/// Installs the smallest speech and organizer options the way the buttons do,
+/// Installs a speech and an organizer option (`voice`, `voice1`, `voice2`) the way the buttons do,
 /// then sends every recording in Documents/voice through the real pipeline.
-Future<void> _voice() async {
+Future<void> _voice(int tier) async {
   await Future<void>.delayed(const Duration(seconds: 3));
   final models = Get.find<ModelManager>(), pipeline = Get.find<CapturePipeline>();
   final captures = sl<CaptureRepository>();
-  for (final o in [speechOptions.first, organizerOptions.first]) {
+  for (final o in [speechOptions[tier], organizerOptions[tier]]) {
     final clock = Stopwatch()..start();
     if (!models.isInstalled(o)) await models.download(o);
     var last = '';
@@ -626,8 +633,8 @@ Future<void> main() async {
       await s.setTourDone(true);
     });
   }
-  if (mine && _tour == 'voice') {
-    unawaited(_voice().catchError((Object e) => say('VOICE-DONE error $e')));
+  if (mine && _tour.startsWith('voice')) {
+    unawaited(_voice(int.tryParse(_tour.substring(5)) ?? 0).catchError((Object e) => say('VOICE-DONE error $e')));
   } else if (mine && _tour.isNotEmpty) {
     final before = FlutterError.onError;
     FlutterError.onError = (d) {

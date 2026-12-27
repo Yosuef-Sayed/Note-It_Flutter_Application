@@ -53,6 +53,16 @@ void main() {
       expect(r.items.single.title, 'أكلم البنك');
     });
 
+    test('what the person called an idea is kept as one', () {
+      const en = 'I also want to remember this idea for a new application', ar = 'وعندي فكرة تطبيق للوصفات';
+      expect(_run(en, [_item(en, 'note', 'New application')]).items.single.kind, OrganizedKind.idea);
+      expect(_run(ar, [_item(ar, 'note', 'تطبيق للوصفات')]).items.single.kind, OrganizedKind.idea);
+      expect(_run(en, [_item(en, 'task', 'New application')]).items.single.kind, OrganizedKind.idea);
+      expect(OrganizerValidator.titleFrom('and I also want to remember this idea for a new app'), 'A new app');
+      const duty = 'I need to present my idea to Ali';
+      expect(_run(duty, [_item(duty, 'task', 'Present my idea to Ali')]).items.single.kind, OrganizedKind.task);
+    });
+
     test('changed numbers are not accepted', () {
       final r = _run('transfer 500 pounds to Ali', [
         _item('transfer 500 pounds to Ali', 'task', 'Transfer 5000 pounds to Ali'),

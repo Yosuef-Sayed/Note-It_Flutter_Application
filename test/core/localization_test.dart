@@ -3,6 +3,17 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:note_it/core/localization/strings_ar.dart';
 import 'package:note_it/core/localization/strings_en.dart';
+import 'package:note_it/domain/entities/entities.dart';
+import 'package:note_it/domain/repositories/repositories.dart';
+import 'package:note_it/domain/services/organizer_contract.dart';
+import 'package:note_it/domain/services/task_planner.dart';
+import 'package:note_it/domain/services/transcript_gate.dart';
+import 'package:note_it/features/home_widgets/home_widget_service.dart';
+import 'package:note_it/features/home_widgets/widget_design.dart';
+import 'package:note_it/features/model_management/model_catalog.dart';
+import 'package:note_it/features/plans/plan.dart';
+import 'package:note_it/features/scanner/page_image.dart';
+import 'package:note_it/features/tasks/tasks_view.dart';
 
 void main() {
   test('English and Arabic have exactly the same keys', () {
@@ -37,6 +48,43 @@ void main() {
         final found = enStrings.containsKey(key) || (m[2] == 'trCount' && enStrings.containsKey('${key}_other'));
         if (!found) missing.add('$key (${f.path})');
       }
+    }
+    expect(missing, isEmpty);
+  });
+
+  test('every text built from a name exists too', () {
+    final missing = <String>[];
+    void all(String prefix, Iterable<Enum> values, [String suffix = '']) {
+      for (final v in values) {
+        final key = '$prefix${v.name}$suffix';
+        if (!enStrings.containsKey(key) || !arStrings.containsKey(key)) missing.add(key);
+      }
+    }
+
+    all('capture_status_', CaptureStatus.values);
+    all('capture_problem_', TranscriptProblem.values);
+    all('priority_', TaskPriority.values);
+    all('quadrant_', Quadrant.values);
+    all('quadrant_', Quadrant.values, '_hint');
+    all('filter_', TaskFilter.values);
+    all('sort_', NoteSort.values);
+    all('item_', OrganizedKind.values);
+    all('ask_', Clarify.values);
+    all('plan_', Plan.values);
+    all('plan_', Plan.values, '_line');
+    all('perk_', Perk.values);
+    all('scan_look_', PageLook.values);
+    all('widget_kind_', HomeWidgetKind.values);
+    all('widget_kind_', HomeWidgetKind.values, '_desc');
+    all('widget_design_', WidgetDesign.values);
+    all('models_', ModelKind.values);
+    all('models_', ModelKind.values, '_desc');
+    all('model_tier_', ModelTier.values);
+    for (final kind in ModelKind.values) {
+      all('model_${kind.name}_', ModelTier.values);
+    }
+    for (final o in allOptions) {
+      all('model_part_', o.parts.map((x) => x.role), '_${o.kind.name}');
     }
     expect(missing, isEmpty);
   });

@@ -412,12 +412,14 @@ class WhenParser {
     // ---- today, tomorrow …
     yield* _find(
       f,
-      '$_b(?:the )?day after tomorrow$_e|$_pre(?:بعد ?بكره|بعد ?غد|بعد ?غدا|بعد الغد)$_e|${_b}ba3d ?bo?u?kra$_e',
+      '$_b(?:the )?day after tomorrow$_e|$_pre(?:بعد ?بكر[ها]|بعد ?غد|بعد ?غدا|بعد الغد)$_e|${_b}ba3d ?bo?u?kra$_e',
       (_, at) => at(today.addDays(2)),
     );
+    // «بكرت» is how the speech models often write «بكرة» before an hour.
     yield* _find(
       f,
-      '$_b(?:tomorrow|tmrw|tmr)$_e|$_pre(?:بكره|غدا|الغد)$_e|${_b}bo?u?kra$_e',
+      '$_b(?:tomorrow|tmrw|tmr)$_e|$_pre(?:بكره|بكرا|غدا|الغد)$_e|${_b}bo?u?kra$_e'
+      '|$_pre(?:بكرت)(?= (?:الساعه|الصبح|الضهر|الظهر|العصر|المغرب|العشا|بالليل|بليل)$_e)',
       (_, at) => at(today.addDays(1)),
     );
     yield* _find(
@@ -433,7 +435,8 @@ class WhenParser {
 
     // ---- counted from now
     const inEn = '(?:in|after|within)';
-    const inAr = '(?:بعد|كمان|خلال|في خلال|في ظرف)';
+    // «كما ان» is «كمان» misheard; before a number of days it means nothing else.
+    const inAr = '(?:بعد|كمان|كما ان|خلال|في خلال|في ظرف)';
     const inLatin = '(?:ba3d|kaman)';
     WhenMention? counted(RegExpMatch m, WhenMention Function(LocalDate?) at, int days, {int months = 0}) {
       final d = months > 0 ? today.addMonths(months) : today.addDays(days);

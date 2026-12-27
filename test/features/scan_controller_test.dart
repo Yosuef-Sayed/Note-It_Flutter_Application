@@ -40,7 +40,17 @@ void main() {
     dir = await Directory.systemTemp.createTemp('scan_test');
     files = FileStorage(root: dir);
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() async {
+    // A closed scanner clears its own folder in the background, so files can
+    // vanish while this walks through them.
+    while (dir.existsSync()) {
+      try {
+        await dir.delete(recursive: true);
+      } on PathNotFoundException {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    }
+  });
 
   Future<String> save(String name, Pixels p, {int? orientation}) async {
     final i = img.Image.fromBytes(width: p.width, height: p.height, bytes: p.rgba.buffer, numChannels: 4);

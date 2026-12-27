@@ -32,6 +32,19 @@ void main() {
     expect(_p.findAll('the first of many'), isEmpty);
   });
 
+  test('«بكرة» written the way the speech models mishear it', () {
+    final w = _one('بكرت الساعة خمسة العصر عندي اجتماع');
+    expect((w.date?.key, w.minute), ('2026-12-20', _hm(17)));
+    expect(_date('بكرا عندي معاد'), '2026-12-20');
+    expect(_date('وكما أن ثلاثة أيام لازم أدفع الفاتورة'), '2026-12-22');
+    expect(_p.findAll('كما أن الأيام بتعدي بسرعة'), isEmpty);
+    expect(
+      _p.findAll('بكرت النهارده في الشغل').where((w) => w.date?.key == '2026-12-20'),
+      isEmpty,
+      reason: 'came early',
+    );
+  });
+
   test('Egyptian Arabic days', () {
     const cases = {
       'النهارده هخلص التقرير': '2026-12-19',

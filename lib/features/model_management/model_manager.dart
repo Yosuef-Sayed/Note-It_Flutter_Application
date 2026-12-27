@@ -65,8 +65,9 @@ class OptionState {
 
   double get progress => totalBytes == 0 ? 0 : (doneBytes / totalBytes).clamp(0, 1);
 
-  /// Some of it is on the device, but not all.
-  bool get partial => phase != ModelPhase.installed && doneBytes > 0;
+  /// Some of it is on the device, but not all. The small silence filter that
+  /// every speech option shares doesn't make the others half downloaded.
+  bool get partial => phase != ModelPhase.installed && progress > 0.01;
 
   static OptionState of(ModelOption o, PartState Function(String partId) stateOf) {
     final states = {for (final p in o.parts) p: stateOf(p.id)};

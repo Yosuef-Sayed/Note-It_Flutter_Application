@@ -113,7 +113,7 @@ class _CaptureResultViewState extends State<CaptureResultView> {
         final c = snap.data;
         return Scaffold(
           appBar: AppBar(
-            title: Text('processing'.tr),
+            title: Text((c?.status == CaptureStatus.completed ? 'capture_yours' : 'processing').tr),
             actions: [
               if (c != null)
                 IconButton(
@@ -132,12 +132,12 @@ class _CaptureResultViewState extends State<CaptureResultView> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
                   children: [
-                    _Steps(capture: c),
+                    if (c.status != CaptureStatus.completed) ...[_Steps(capture: c), const SizedBox(height: Gap.md)],
                     if (c.status.isWorking ||
                         c.status == CaptureStatus.recorded ||
                         c.status == CaptureStatus.transcribed)
                       Padding(
-                        padding: const EdgeInsets.only(top: Gap.md),
+                        padding: const EdgeInsets.only(bottom: Gap.md),
                         child: Row(
                           children: [
                             Icon(Icons.info_outline_rounded, size: 18, color: t.inkSoft),
@@ -146,7 +146,7 @@ class _CaptureResultViewState extends State<CaptureResultView> {
                           ],
                         ),
                       ),
-                    const SizedBox(height: Gap.xl),
+                    const SizedBox(height: Gap.sm),
                     if (c.status == CaptureStatus.awaitingReview)
                       TranscriptProblem.values.any((p) => p.name == c.quality)
                           ? _Unclear(key: ValueKey('unclear-${c.updatedAt}'), capture: c)
@@ -614,7 +614,12 @@ class _ResultCard extends StatelessWidget {
                       if (entry.quote.isNotEmpty && entry.quote.trim() != title.trim()) ...[
                         const SizedBox(height: 2),
                         AutoDirText(
-                          'capture_said'.trWith({'quote': entry.quote}),
+                          'capture_said'.trWith({
+                            'quote': entry.quote.replaceFirst(
+                              RegExp(r'^(?:and|then|so|but) ', caseSensitive: false),
+                              '',
+                            ),
+                          }),
                           maxLines: 3,
                           style: context.text.bodySmall,
                         ),

@@ -164,6 +164,23 @@ void main() {
     });
   });
 
+  group('Partly downloaded', () {
+    final speech = optionsOf(ModelKind.speech).last;
+    OptionState having(Map<String, PartState> parts) => OptionState.of(speech, (id) => parts[id] ?? PartState.none);
+    final filter = speech.parts.singleWhere((p) => p.fileName.contains('silero'));
+    final main = speech.parts.singleWhere((p) => p != filter);
+
+    test('the shared silence filter alone is not a started download', () {
+      final s = having({filter.id: PartState.done});
+      expect(s.partial, isFalse);
+      expect(s.phase, ModelPhase.notInstalled);
+    });
+    test('part of the model itself is', () {
+      final s = having({filter.id: PartState.done, main.id: const PartState(ModelPhase.notInstalled, progress: .3)});
+      expect(s.partial, isTrue);
+    });
+  });
+
   group('Installing', () {
     late Directory dir;
     late AppDatabase db;

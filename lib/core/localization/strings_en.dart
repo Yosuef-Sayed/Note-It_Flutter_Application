@@ -91,6 +91,9 @@ const Map<String, String> enStrings = {
   'others': 'Others',
   'favorites': 'Favorites',
   'archive': 'Archive',
+  'archive_empty': 'Nothing archived yet',
+  'archive_empty_body':
+      'Archive a note to keep it out of the way without deleting it. Long-press the note, then choose Archive.',
   'archived': 'Archived',
   'unarchive': 'Unarchive',
   'trash': 'Trash',
@@ -267,6 +270,8 @@ const Map<String, String> enStrings = {
   'captures_empty_title': 'No recordings yet',
   'captures_empty_body': 'Say what is on your mind. Tasks, dates and ideas get sorted for you, on this phone.',
   'record_now': 'Record',
+  'capture_status_awaitingReview': 'To review',
+  'capture_yours': 'Your recording',
   'capture_status_recorded': 'Waiting',
   'capture_status_transcribing': 'Transcribing',
   'capture_status_transcribed': 'Transcribed',

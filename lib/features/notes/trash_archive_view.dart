@@ -25,7 +25,11 @@ class ArchiveView extends StatelessWidget {
       builder: (context, snap) {
         final notes = snap.data ?? const <Note>[];
         if (snap.hasData && notes.isEmpty) {
-          return EmptyState(illustration: Illustration.archive, title: 'archive'.tr, body: '');
+          return EmptyState(
+            illustration: Illustration.archive,
+            title: 'archive_empty'.tr,
+            body: 'archive_empty_body'.tr,
+          );
         }
         return ListView.separated(
           padding: const EdgeInsets.all(Gap.xl),

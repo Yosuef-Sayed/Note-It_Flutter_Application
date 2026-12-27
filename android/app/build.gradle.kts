@@ -41,7 +41,13 @@ android {
             create("release") {
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
-                storeFile = file(keystoreProperties["storeFile"] as String)
+                // The key may lie in android/app, in android or next to pubspec.yaml.
+                val name = File(keystoreProperties["storeFile"] as String).name
+                storeFile = listOf(
+                    file(keystoreProperties["storeFile"] as String),
+                    rootProject.file(name),
+                    rootProject.file("../$name"),
+                ).first { it.exists() }
                 storePassword = keystoreProperties["storePassword"] as String
             }
         }
@@ -55,8 +61,10 @@ android {
         release {
             // Without key.properties the release build is signed with the
             // debug key so it can be installed locally; such an APK must
-            // never be uploaded to a store.
-            signingConfig = if (hasReleaseKeystore) {
+            // never be uploaded to a store. The same goes for
+            // `--android-project-arg=localInstall=true`, which updates a phone
+            // that has an earlier local build without losing its notes.
+            signingConfig = if (hasReleaseKeystore && !project.hasProperty("localInstall")) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

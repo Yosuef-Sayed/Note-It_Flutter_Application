@@ -510,6 +510,9 @@ class OrganizerValidator {
     if (kind == OrganizedKind.task && !_duty.hasMatch(folded) && _occasion.hasMatch(folded) && whens.isNotEmpty) {
       kind = OrganizedKind.event;
     }
+    if (kind == OrganizedKind.note && _idea.hasMatch(folded)) kind = OrganizedKind.idea;
+    // "I want to remember this idea" is no task, "I need to present my idea" is.
+    if (kind == OrganizedKind.task && whens.isEmpty && _keepsIdea.hasMatch(folded)) kind = OrganizedKind.idea;
     if (kind.isNote) steps = const [];
 
     var title = _title(d.title, start, end, whens);
@@ -550,6 +553,15 @@ class OrganizerValidator {
       clarify: when.clarify,
     );
   }
+
+  /// The person called it an idea.
+  static final _idea = RegExp(r'\bidea\b|\bfekra\b|(?<![\p{L}])و?(?:ال)?فكره(?![\p{L}])', unicode: true);
+
+  static final _keepsIdea = RegExp(
+    r'\b(?:remember|have|had|got|save|keep|write down|note down|here is) (?:this|an?|the|my)(?: \w+)? idea\b|'
+    r'(?<![\p{L}])و?(?:عندي|عندنا|لدي|جالي|جاتلي|جتلي|افتكر|اتذكر|احفظ|اكتب|سجل) (?:ال)?فكره(?![\p{L}])',
+    unicode: true,
+  );
 
   /// Words that make something a duty rather than an occasion.
   static final _duty = RegExp(
@@ -639,7 +651,7 @@ class OrganizerValidator {
   }
 
   static final _lead = RegExp(
-    r'^(?:(?:so|and|also|then|anyway|okay|ok|well|please|um|uh|i (?:really )?(?:have|need|want|got|would like) to|i(?:’|'
+    r'^(?:(?:so|and|also|then|anyway|okay|ok|well|please|um|uh|i (?:(?:really|also|just|still) )*(?:have|need|want|got|would like) to|(?:remember |save |keep )?(?:this|an?|the|my)(?: \w+)? idea (?:for|about|of|to)|i(?:’|'
     "'"
     r')?d like to|i must|i should|i gotta|gotta|don.?t forget to|remember to|remind me (?:to|about|that)|remind me|'
     r'و?(?:انا )?(?:كمان|برضه|بعدين|المهم|طيب|يعني|لازم|محتاجه?|عايزه?|عاوزه?|نفسي|اريد ان|اريد|احتاج ان|يجب ان|يجب علي ان|علي ان|'
