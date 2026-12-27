@@ -86,8 +86,7 @@ class _ModelsViewState extends State<ModelsView> {
             ),
             const _Section(kind: ModelKind.speech, icon: Icons.graphic_eq_rounded),
             const _Section(kind: ModelKind.organizer, icon: Icons.auto_awesome_rounded),
-            if (scannerOptions.isNotEmpty)
-              const _Section(kind: ModelKind.scanner, icon: Icons.document_scanner_outlined),
+            const _Section(kind: ModelKind.scanner, icon: Icons.document_scanner_outlined),
             if (m.retired.isNotEmpty) _Retired(models: Map.of(m.retired)),
             const SizedBox(height: Gap.lg),
             Center(

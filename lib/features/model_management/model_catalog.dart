@@ -309,7 +309,108 @@ const organizerOptions = <ModelOption>[
 
 // ----------------------------------------------------------------- scanner
 
-const scannerOptions = <ModelOption>[];
+const _nuqtaRepo = 'SalahALHaismawi/Nuqta-Arabic-OCR-0.8B-GGUF';
+const _nuqtaRev = '65f1372ac46f891145b453606af0659fd87e5913';
+
+const _nuqtaSmall = ModelPart(
+  id: 'nuqta-0.8b-q4_k_m',
+  role: PartRole.main,
+  label: 'Nuqta Arabic OCR 0.8B',
+  repo: _nuqtaRepo,
+  revision: _nuqtaRev,
+  remotePath: 'nuqta-ocr-0.8b-Q4_K_M.gguf',
+  fileName: 'nuqta-ocr-0.8b-Q4_K_M.gguf',
+  sizeBytes: 559595520,
+  sha256: 'e68f6da1531330fa499e30f4b8d240936299ee6e1e2865dd01aa8ec482960f07',
+  peakRamMb: 1080,
+  license: 'Apache-2.0',
+);
+
+/// One family of models, trained on printed and handwritten Arabic pages and
+/// good with English. The others we tried read Arabic worse, or lost whole
+/// lines (see docs/AI_MODELS.md).
+///
+/// The first two share the model that writes the text. What makes the second
+/// better with handwriting is the more exact picture reader.
+const scannerOptions = <ModelOption>[
+  ModelOption(
+    id: 'scanner-low',
+    kind: ModelKind.scanner,
+    tier: ModelTier.low,
+    parts: [
+      _nuqtaSmall,
+      // Nuqta kept the picture reader of the model it was made from, so the
+      // smaller file of that one fits.
+      ModelPart(
+        id: 'qwen3.5-0.8b-vision-q8_0',
+        role: PartRole.vision,
+        label: 'Qwen3.5 0.8B vision',
+        repo: 'ggml-org/Qwen3.5-0.8B-GGUF',
+        revision: '1c0b5292de5ccd62235595d1557c0d70d46c3d9d',
+        remotePath: 'mmproj-Qwen3.5-0.8B-Q8_0.gguf',
+        fileName: 'mmproj-Qwen3.5-0.8B-Q8_0.gguf',
+        sizeBytes: 115923616,
+        sha256: '6c956be1be0cedf25f0c0452c0ec3d084608a5207ffca064f28ced88ace4d84d',
+        peakRamMb: 190,
+        license: 'Apache-2.0',
+      ),
+    ],
+  ),
+  ModelOption(
+    id: 'scanner-mid',
+    kind: ModelKind.scanner,
+    tier: ModelTier.mid,
+    parts: [
+      _nuqtaSmall,
+      ModelPart(
+        id: 'nuqta-0.8b-vision-f16',
+        role: PartRole.vision,
+        label: 'Nuqta Arabic OCR 0.8B vision',
+        repo: _nuqtaRepo,
+        revision: _nuqtaRev,
+        remotePath: 'nuqta-ocr-0.8b-mmproj-f16.gguf',
+        fileName: 'nuqta-ocr-0.8b-mmproj-f16.gguf',
+        sizeBytes: 204986688,
+        sha256: 'ca24aaf3a572147676411ba661f754eeadb66aa1daf8d133dc001e556370ed41',
+        peakRamMb: 300,
+        license: 'Apache-2.0',
+      ),
+    ],
+  ),
+  ModelOption(
+    id: 'scanner-high',
+    kind: ModelKind.scanner,
+    tier: ModelTier.high,
+    parts: [
+      ModelPart(
+        id: 'nuqta-4b-q4_k_m',
+        role: PartRole.main,
+        label: 'Nuqta Arabic OCR 4B',
+        repo: 'SalahALHaismawi/Nuqta-Arabic-OCR-4B-GGUF',
+        revision: '4b464825e9cd34d0a03de04d9905136f8f3d0401',
+        remotePath: 'nuqta-ocr-4b-Q4_K_M.gguf',
+        fileName: 'nuqta-ocr-4b-Q4_K_M.gguf',
+        sizeBytes: 2899676000,
+        sha256: 'f404e54dbedd6984058b512c5401fa3288b3debf14f4213cd1bc2ce31e961e5e',
+        peakRamMb: 3500,
+        license: 'Apache-2.0',
+      ),
+      ModelPart(
+        id: 'qwen3.5-4b-vision-q8_0',
+        role: PartRole.vision,
+        label: 'Qwen3.5 4B vision',
+        repo: 'ggml-org/Qwen3.5-4B-GGUF',
+        revision: '8d43d974efc48399cb58957ad49c8b26bf5a109c',
+        remotePath: 'mmproj-Qwen3.5-4B-Q8_0.gguf',
+        fileName: 'mmproj-Qwen3.5-4B-Q8_0.gguf',
+        sizeBytes: 366894560,
+        sha256: '5a5ba634d46f9888599963bfc52194eadf099e1efdbee46d71957d911cf62654',
+        peakRamMb: 450,
+        license: 'Apache-2.0',
+      ),
+    ],
+  ),
+];
 
 // ----------------------------------------------------------------- lookups
 
