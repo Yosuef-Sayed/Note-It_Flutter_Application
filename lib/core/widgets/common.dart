@@ -24,6 +24,18 @@ TextDirection? detectDirection(String text) {
   return null;
 }
 
+/// "#name", with the # in front of the name as its own script is read, also
+/// inside text of the other direction.
+String tagLabel(String name) => '\u2068#$name\u2069';
+
+/// The first line with text in it, for lists where a note has no title.
+String firstLine(String text) {
+  final start = text.trimLeft();
+  final end = start.indexOf('\n');
+  final line = end < 0 ? start : start.substring(0, end);
+  return line.length > 160 ? '${line.characters.take(160)}…' : line;
+}
+
 /// Text that picks its own direction from content, falling back to the
 /// ambient direction for neutral strings (numbers, emoji).
 class AutoDirText extends StatelessWidget {
@@ -102,6 +114,10 @@ class EmptyState extends StatelessWidget {
 class RequiredText {
   RequiredText(this.controller, {this.message = 'field_required'}) {
     controller.addListener(_clear);
+    // Nobody is being asked any more once they leave the empty field.
+    focus.addListener(() {
+      if (!focus.hasFocus) error.value = null;
+    });
   }
   final TextEditingController controller;
   final String message;
@@ -220,17 +236,26 @@ abstract final class Dialogs {
       constraints: const BoxConstraints(maxWidth: 720),
       builder: (c) => OnDispose(
         onDispose: onDisposed,
-        child: Padding(
-          // Above the keyboard, or the system's own strip at the bottom.
-          padding: EdgeInsets.only(
-            bottom: math.max(MediaQuery.viewInsetsOf(c).bottom, MediaQuery.viewPaddingOf(c).bottom),
-          ),
-          child: MediaQuery.removePadding(
-            context: c,
-            removeBottom: true,
-            child: SizedBox(
-              width: double.infinity,
-              child: scroll ? SingleChildScrollView(child: child) : child,
+        child: LayoutBuilder(
+          builder: (_, box) => ConstrainedBox(
+            // A strip of the page stays in view above a long sheet, to tap it
+            // away: iOS keeps taps on the status bar for itself.
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.viewInsetsOf(c).bottom > 0 ? box.maxHeight : math.max(0, box.maxHeight - 56),
+            ),
+            child: Padding(
+              // Above the keyboard, or the system's own strip at the bottom.
+              padding: EdgeInsets.only(
+                bottom: math.max(MediaQuery.viewInsetsOf(c).bottom, MediaQuery.viewPaddingOf(c).bottom),
+              ),
+              child: MediaQuery.removePadding(
+                context: c,
+                removeBottom: true,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: scroll ? SingleChildScrollView(child: child) : child,
+                ),
+              ),
             ),
           ),
         ),
@@ -295,7 +320,11 @@ abstract final class Toast {
         content: Row(
           children: [
             if (icon != null || k == ToastKind.error) ...[
-              Icon(icon ?? Icons.error_outline_rounded, color: k == ToastKind.error ? t.danger : t.paper, size: 20),
+              Icon(
+                icon ?? Icons.error_outline_rounded,
+                color: k == ToastKind.error ? AppColors.legible(t.danger, t.ink) : t.paper,
+                size: 20,
+              ),
               const SizedBox(width: Gap.sm),
             ],
             Expanded(child: Text(message)),
@@ -303,7 +332,13 @@ abstract final class Toast {
         ),
         action: actionLabel == null
             ? null
-            : SnackBarAction(label: actionLabel, textColor: t.accent, onPressed: onAction ?? () {}),
+            : SnackBarAction(
+                label: actionLabel,
+                // The bar is the page's ink colour, the opposite of what the
+                // accent is made to be read on.
+                textColor: AppColors.legible(t.accent, t.ink),
+                onPressed: onAction ?? () {},
+              ),
       ),
     );
   }

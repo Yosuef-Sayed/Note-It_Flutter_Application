@@ -27,6 +27,34 @@ import '../note_actions.dart';
 import '../note_export.dart';
 import 'code_languages.dart';
 
+/// Cut, copy, paste and select all, in the phone's own style. The editor
+/// package brings none of its own.
+final _menu = MobileSelectionToolbarController(
+  builder: ({required context, required anchors, required controller, required onDismiss, required onRefresh}) {
+    ContextMenuButtonItem item(ContextMenuButtonType type, VoidCallback run, {bool again = false}) =>
+        ContextMenuButtonItem(
+          type: type,
+          onPressed: () {
+            run();
+            again ? onRefresh() : onDismiss();
+          },
+        );
+    final picked = !controller.selection.isCollapsed;
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: anchors,
+      buttonItems: [
+        if (picked) ...[
+          item(ContextMenuButtonType.cut, controller.cut),
+          item(ContextMenuButtonType.copy, controller.copy),
+        ],
+        item(ContextMenuButtonType.paste, controller.paste),
+        if (controller.text.isNotEmpty && !controller.isAllSelected)
+          item(ContextMenuButtonType.selectAll, controller.selectAll, again: true),
+      ],
+    );
+  },
+);
+
 class CodeNoteController extends GetxController {
   CodeNoteController(this.initial);
   final Note initial;
@@ -354,6 +382,7 @@ class CodeNoteView extends StatelessWidget {
                 () => CodeEditor(
                   controller: c.code,
                   findController: c.find,
+                  toolbarController: _menu,
                   wordWrap: false,
                   autofocus: note.plainText.isEmpty,
                   padding: const EdgeInsets.fromLTRB(4, 8, 16, 120),
@@ -372,13 +401,22 @@ class CodeNoteView extends StatelessWidget {
                   ),
                   indicatorBuilder: (context, editing, chunk, notifier) => Row(
                     children: [
+                      const SizedBox(width: Gap.sm),
                       DefaultCodeLineNumber(
                         controller: editing,
                         notifier: notifier,
-                        textStyle: TextStyle(color: t.inkFaint, fontSize: c.fontSize.value * 0.8, fontFamily: mono),
+                        // Smaller figures in a line as tall as the code's, so
+                        // both sit at the same height.
+                        textStyle: TextStyle(
+                          color: t.inkFaint,
+                          fontSize: c.fontSize.value * 0.8,
+                          height: 1.45 / 0.8,
+                          fontFamily: mono,
+                        ),
                         focusedTextStyle: TextStyle(
                           color: t.accent,
                           fontSize: c.fontSize.value * 0.8,
+                          height: 1.45 / 0.8,
                           fontFamily: mono,
                         ),
                       ),

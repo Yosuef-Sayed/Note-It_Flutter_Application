@@ -14,6 +14,7 @@ import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../routes/app_routes.dart';
+import '../privacy/unlock_panel.dart';
 import '../shared/stores.dart';
 import '../shell/home_shell.dart';
 import 'note_import.dart';
@@ -83,6 +84,15 @@ class NotesController extends GetxController {
   }
 
   void toggleTag(String id) => tagIds.contains(id) ? tagIds.remove(id) : tagIds.add(id);
+
+  /// A new note goes into the folder being looked at; anywhere else it would
+  /// seem to have vanished on the way back.
+  Future<void> create({bool code = false}) async {
+    final id = folderId.value;
+    final folder = Get.find<OrganizationStore>().folder(id);
+    if (folder != null && folder.lock != LockLevel.open && !await PrivacyGate.ensure()) return;
+    await Get.toNamed<void>(Routes.note, arguments: {if (code) 'kind': 'code', 'folder': id});
+  }
 
   bool get filtered => folderId.value != null || favoritesOnly.value || tagIds.isNotEmpty;
 
@@ -163,7 +173,7 @@ class NotesView extends StatelessWidget {
                           ),
                         for (final tag in org.tags)
                           _FilterChip(
-                            label: '#${tag.name}',
+                            label: tagLabel(tag.name),
                             dot: Color(tag.color),
                             selected: c.tagIds.contains(tag.id),
                             onTap: () => c.toggleTag(tag.id),
@@ -207,7 +217,7 @@ class NotesView extends StatelessWidget {
                               title: 'notes_empty_title'.tr,
                               body: 'notes_empty_body'.tr,
                               action: FilledButton.icon(
-                                onPressed: () => Get.toNamed(Routes.note),
+                                onPressed: c.create,
                                 icon: const Icon(Icons.edit_rounded),
                                 label: Text('new_note'.tr),
                               ),
@@ -241,7 +251,7 @@ class NotesView extends StatelessWidget {
                     tooltip: 'new_code_note'.tr,
                     backgroundColor: t.raised,
                     foregroundColor: t.ink,
-                    onPressed: () => Get.toNamed(Routes.note, arguments: {'kind': 'code'}),
+                    onPressed: () => c.create(code: true),
                     child: const Icon(Icons.code_rounded),
                   ),
                   const SizedBox(width: Gap.sm),
@@ -249,7 +259,7 @@ class NotesView extends StatelessWidget {
                     heroTag: 'new-note',
                     backgroundColor: t.ink,
                     foregroundColor: t.paper,
-                    onPressed: () => Get.toNamed(Routes.note),
+                    onPressed: c.create,
                     icon: const Icon(Icons.edit_rounded),
                     label: Text('new_note'.tr),
                   ),

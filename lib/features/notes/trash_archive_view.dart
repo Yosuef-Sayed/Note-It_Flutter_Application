@@ -102,7 +102,7 @@ class TrashView extends StatelessWidget {
                         _TrashRow(
                           icon: Icons.sticky_note_2_outlined,
                           title: note.title.isEmpty
-                              ? (note.plainText.isEmpty ? 'untitled'.tr : note.plainText)
+                              ? (note.plainText.trim().isEmpty ? 'untitled'.tr : firstLine(note.plainText))
                               : note.title,
                           when: note.trashedAt,
                           onRestore: () => notes.restore(note.id),

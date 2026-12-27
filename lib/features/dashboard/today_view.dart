@@ -405,7 +405,10 @@ class _QuickCapture extends StatelessWidget {
                   focusedBorder: InputBorder.none,
                   errorBorder: InputBorder.none,
                   focusedErrorBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: Gap.md),
+                  contentPadding: EdgeInsets.only(
+                    top: Gap.md,
+                    bottom: controller.quick.error.value == null ? Gap.md : Gap.xs,
+                  ),
                 ),
               ),
             ),

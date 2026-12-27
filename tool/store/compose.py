@@ -147,11 +147,11 @@ def feature(lang):
     css = f"""
     body {{ background: {IRIS}; --brush: {SUN}; }}
     .letter {{ width: 760px; top: -90px; inset-inline-start: -170px; }}
-    h1 {{ position: absolute; color: #fff; inset-inline-start: 56px; top: {150 if lang == 'en' else 128}px; font-size: {66 if lang == 'en' else 74}px; line-height: {1.2 if lang == 'en' else 1.4}; }}
-    .shot {{ width: 330px; height: 620px; border-radius: 26px; box-shadow: 0 18px 50px rgba(18, 15, 32, .38); background: {PAPER}; }}
+    h1 {{ position: absolute; color: #fff; inset-inline-start: 48px; top: {170 if lang == 'en' else 146}px; font-size: {54 if lang == 'en' else 60}px; line-height: {1.2 if lang == 'en' else 1.4}; }}
+    .shot {{ width: 300px; height: 600px; border-radius: 26px; box-shadow: 0 18px 50px rgba(18, 15, 32, .38); background: {PAPER}; }}
     .shot img {{ margin-top: -36px; }}
-    .a {{ {side}: 236px; top: 96px; transform: rotate(-7deg); }}
-    .b {{ {side}: -28px; top: 34px; transform: rotate(5deg); }}
+    .a {{ {side}: 212px; top: 96px; transform: rotate(-7deg); }}
+    .b {{ {side}: -40px; top: 34px; transform: rotate(5deg); }}
     """
     body = f"""<body dir="{'rtl' if lang == 'ar' else 'ltr'}" lang="{lang}">
     <svg class="letter" viewBox="0 0 100 100"><path d="{LETTER}" fill="#6A5CF5"/></svg><h1>{head}</h1>

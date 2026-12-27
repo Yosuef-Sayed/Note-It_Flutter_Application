@@ -53,7 +53,10 @@ abstract final class NoteHistorySheet {
                                 ),
                                 const SizedBox(height: 4),
                                 AutoDirText(
-                                  [r.title, r.plainText].where((s) => s.trim().isNotEmpty).join(' — '),
+                                  [
+                                    r.title,
+                                    r.plainText.characters.take(200).string,
+                                  ].where((s) => s.trim().isNotEmpty).join(' — '),
                                   maxLines: 2,
                                   style: context.text.bodySmall,
                                 ),

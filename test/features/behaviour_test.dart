@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -7,6 +9,7 @@ import 'package:note_it/core/di/injector.dart';
 import 'package:note_it/core/localization/app_translations.dart';
 import 'package:note_it/core/services/settings_service.dart';
 import 'package:note_it/core/utils/formatters.dart';
+import 'package:note_it/core/widgets/common.dart';
 import 'package:note_it/data/database/app_database.dart';
 import 'package:note_it/data/repositories/empty_items.dart';
 import 'package:note_it/data/repositories/flashcard_repository.dart';
@@ -170,6 +173,47 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Milk');
     await Harness.settle(tester);
     expect(find.text('field_required'.tr), findsNothing);
+  });
+
+  appTest('the reminder to type something stays while typing there, and goes on leaving', (tester) async {
+    await Harness.pump(tester, const Scaffold(body: TodayView()));
+    await tester.tap(find.byType(TextField).first);
+    await Harness.settle(tester);
+    // The keyboard's own Send button gives up the focus by itself.
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await Harness.settle(tester);
+    expect(find.text('field_required'.tr), findsOneWidget);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await Harness.settle(tester);
+    expect(find.text('field_required'.tr), findsNothing);
+  });
+
+  appTest('a note started while looking at a folder is filed there', (tester) async {
+    final folder = await tester.runAsync(() => sl<OrganizationRepository>().createFolder('Work', 0xFF5B4BE0));
+    await Harness.pump(tester, const Scaffold(body: NotesView()));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await Harness.settle(tester);
+    await tester.tap(find.text('Work'));
+    await Harness.settle(tester);
+    unawaited(Get.find<NotesController>().create());
+    await Harness.settle(tester);
+    await tester.enterText(find.byType(TextField).first, 'Plan');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 900)));
+    await Harness.settle(tester);
+    final all = await tester.runAsync(() => sl<NoteRepository>().watchNotes(const NoteQuery()).first);
+    expect(all!.single.title, 'Plan');
+    expect(all.single.folderId, folder!.id);
+  });
+
+  appTest('a long sheet leaves room above it to tap it away', (tester) async {
+    await Harness.pump(tester, const Scaffold());
+    unawaited(Dialogs.sheet<void>(const SizedBox(height: 5000, child: Text('Long'))));
+    await Harness.settle(tester);
+    expect(find.text('Long'), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(BottomSheet)).dy, greaterThanOrEqualTo(56));
+    await tester.tapAt(const Offset(40, 40));
+    await Harness.settle(tester);
+    expect(find.text('Long'), findsNothing);
   });
 
   appTest('a task shows whether it is an event or a deadline, and what was said', (tester) async {

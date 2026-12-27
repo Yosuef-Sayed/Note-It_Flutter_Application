@@ -219,7 +219,7 @@ class _OrganizeViewState extends State<OrganizeView> {
         children: [
           ListTile(
             leading: Icon(Icons.sell_rounded, color: Color(g.color)),
-            title: Text('#${g.name}', style: context.text.titleLarge),
+            title: Text(tagLabel(g.name), style: context.text.titleLarge),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.sm),
@@ -395,7 +395,7 @@ class _TagRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: AutoDirText('#${tag.name}', maxLines: 1, style: context.text.titleMedium)),
+              Expanded(child: AutoDirText(tagLabel(tag.name), maxLines: 1, style: context.text.titleMedium)),
               Text(
                 [
                   if (usage.notes > 0) 'n_notes'.trCount(usage.notes),

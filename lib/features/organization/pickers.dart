@@ -249,7 +249,7 @@ abstract final class TagPicker {
                           children: [
                             for (final tag in org.tags)
                               FilterChip(
-                                label: Text('#${tag.name}'),
+                                label: Text(tagLabel(tag.name)),
                                 selected: chosen.contains(tag.id),
                                 checkmarkColor: t.accent,
                                 avatar: chosen.contains(tag.id)

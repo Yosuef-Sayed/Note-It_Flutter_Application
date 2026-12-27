@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_quill/flutter_quill.dart' as q;
 import 'package:get/get.dart';
 
@@ -10,6 +11,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/ink_slider.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../routes/app_routes.dart';
@@ -34,7 +36,11 @@ class NoteEditorView extends StatefulWidget {
 class _NoteEditorViewState extends State<NoteEditorView> {
   late final String? _id = Get.arguments is String ? Get.arguments as String : null;
   late final String _tag = _id ?? 'new-${identityHashCode(this)}';
-  late final NoteEditorController c = Get.put(NoteEditorController(_id), tag: _tag);
+  late final String? _folder = switch (Get.arguments) {
+    {'folder': final String? folder} => folder,
+    _ => null,
+  };
+  late final NoteEditorController c = Get.put(NoteEditorController(_id, folderId: _folder), tag: _tag);
 
   Future<void> _leave() async {
     await c.close();
@@ -156,12 +162,12 @@ class _Page extends StatelessWidget {
         Obx(() {
           final lined = Get.find<SettingsService>().notebookLines.value;
           final metrics = NoteTextMetrics(fontSize, lined: lined);
-          final body = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AttachmentDropArea(
-                controller: c,
-                child: Directionality(
+          final body = AttachmentDropArea(
+            controller: c,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Directionality(
                   // Lines carry their own direction (see controller).
                   textDirection: TextDirection.ltr,
                   child: q.QuillEditor(
@@ -176,19 +182,24 @@ class _Page extends StatelessWidget {
                       padding: EdgeInsets.zero,
                       autoFocus: false,
                       customStyles: metrics.styles(context),
-                      embedBuilders: [AttachmentEmbedBuilder(c), TableEmbedBuilder(c.quill)],
-                      unknownEmbedBuilder: const _UnknownEmbed(),
+                      embedBuilders: [
+                        for (final b in [AttachmentEmbedBuilder(c), TableEmbedBuilder(c.quill)])
+                          lined ? _OnRuledLines(b, metrics.line) : b,
+                      ],
+                      unknownEmbedBuilder: lined
+                          ? _OnRuledLines(const _UnknownEmbed(), metrics.line)
+                          : const _UnknownEmbed(),
                     ),
                   ),
                 ),
-              ),
-              // Tapping empty writing space continues the text.
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: c.focusEnd,
-                child: SizedBox(height: metrics.line * 8),
-              ),
-            ],
+                // Tapping empty writing space continues the text.
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: c.focusEnd,
+                  child: SizedBox(height: metrics.line * 8),
+                ),
+              ],
+            ),
           );
           if (!lined) return body;
           // One painter behind the text *and* the free space, so the rules are
@@ -226,6 +237,69 @@ class _UnknownEmbed extends q.EmbedBuilder {
   String get key => 'unknown';
   @override
   Widget build(BuildContext context, q.EmbedContext embedContext) => const SizedBox(height: 8);
+}
+
+/// Pictures, files and tables on ruled paper: they take up whole lines, so the
+/// text below them stays on the rules.
+class _OnRuledLines extends q.EmbedBuilder {
+  const _OnRuledLines(this.inner, this.line);
+  final q.EmbedBuilder inner;
+  final double line;
+
+  @override
+  String get key => inner.key;
+  @override
+  bool get expanded => inner.expanded;
+  @override
+  String toPlainText(q.Embed node) => inner.toPlainText(node);
+  @override
+  Widget build(BuildContext context, q.EmbedContext embedContext) =>
+      WholeLines(line: line, child: inner.build(context, embedContext));
+}
+
+/// As tall as its child, rounded up to a whole number of lines.
+class WholeLines extends SingleChildRenderObjectWidget {
+  const WholeLines({super.key, required this.line, super.child});
+  final double line;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWholeLines(line);
+  @override
+  void updateRenderObject(BuildContext context, covariant RenderObject renderObject) =>
+      (renderObject as _RenderWholeLines).line = line;
+}
+
+class _RenderWholeLines extends RenderShiftedBox {
+  _RenderWholeLines(this._line) : super(null);
+
+  double _line;
+  set line(double v) {
+    if (v == _line) return;
+    _line = v;
+    markNeedsLayout();
+  }
+
+  // Heights a hair over a line, from rounding, don't cost another one.
+  double _round(double h) => ((h - 0.5) / _line).ceil().clamp(1, 1 << 20) * _line;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _round(super.computeMinIntrinsicHeight(width));
+  @override
+  double computeMaxIntrinsicHeight(double width) => _round(super.computeMaxIntrinsicHeight(width));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final own = child?.getDryLayout(constraints) ?? Size(constraints.minWidth, 0);
+    return constraints.constrain(Size(own.width, _round(own.height)));
+  }
+
+  @override
+  void performLayout() {
+    child?.layout(constraints, parentUsesSize: true);
+    final own = child?.size ?? Size(constraints.minWidth, 0);
+    size = constraints.constrain(Size(own.width, _round(own.height)));
+    if (child case final c?) (c.parentData! as BoxParentData).offset = Offset(0, (size.height - own.height) / 2);
+  }
 }
 
 /// Line geometry of the note text. In notebook mode every line — body,
@@ -300,7 +374,7 @@ class _MetaRow extends StatelessWidget {
           if (folder != null) MetaPill(label: folder.name, color: Color(folder.color), filled: true),
           if (n != null)
             for (final id in n.tagIds)
-              if (org.tag(id) case final tag?) MetaPill(label: '#${tag.name}', color: Color(tag.color)),
+              if (org.tag(id) case final tag?) MetaPill(label: tagLabel(tag.name), color: Color(tag.color)),
           if (n?.isFavorite ?? false) Icon(Icons.star_rounded, size: 16, color: t.warning),
         ],
       );
@@ -458,12 +532,13 @@ class _SizePanelState extends State<_SizePanel> {
       children: [
         Text('A', style: context.text.bodySmall),
         Expanded(
-          child: Slider(
+          child: InkSlider(
+            name: 'note_text_size'.tr,
             value: _size,
             min: 12,
             max: 30,
             divisions: 18,
-            label: '${_size.round()}',
+            describe: (v) => '${v.round()}',
             onChanged: (v) => setState(() => _size = v),
             onChangeEnd: widget.controller.setFontSize,
           ),

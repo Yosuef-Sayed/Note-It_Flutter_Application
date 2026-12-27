@@ -109,11 +109,17 @@ class _InlineAttachmentState extends State<_InlineAttachment> {
     return LongPressDraggable<AttachmentDrag>(
       data: AttachmentDrag(a.id),
       delay: const Duration(milliseconds: 380),
-      feedback: Material(
-        color: Colors.transparent,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 220, maxHeight: 160),
-          child: Opacity(opacity: 0.92, child: a.isImage ? _image(t) : _card(context)),
+      // The small preview hangs under the finger, and the finger decides where
+      // it lands: a tall picture may have been picked up far from its top.
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: FractionalTranslation(
+        translation: const Offset(-0.5, -0.5),
+        child: Material(
+          color: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220, maxHeight: 160),
+            child: Opacity(opacity: 0.92, child: a.isImage ? _image(t) : _card(context)),
+          ),
         ),
       ),
       childWhenDragging: Opacity(opacity: 0.3, child: face),
@@ -173,8 +179,9 @@ class _InlineAttachmentState extends State<_InlineAttachment> {
   }
 }
 
-/// Wraps the note text: shows where a dragged attachment will land and moves
-/// it to the start of that line on drop.
+/// Wraps the note text and the free space below it: shows where a dragged
+/// attachment will land, and on drop moves it to the start of that line, or
+/// to the end of the note.
 class AttachmentDropArea extends StatefulWidget {
   const AttachmentDropArea({super.key, required this.controller, required this.child});
   final NoteEditorController controller;
@@ -191,12 +198,19 @@ class _AttachmentDropAreaState extends State<AttachmentDropArea> {
   void _track(Offset global) {
     final editor = widget.controller.editorKey.currentState?.renderEditor;
     if (editor == null) return;
-    final pos = editor.getPositionForOffset(global);
-    final caret = editor.getLocalRectForCaret(TextPosition(offset: pos.offset));
-    final line = editor.localToGlobal(caret.topLeft);
     final box = context.findRenderObject()! as RenderBox;
+    final bottom = editor.localToGlobal(Offset(0, editor.size.height));
+    final int? at;
+    final Offset line;
+    if (global.dy > bottom.dy) {
+      at = null;
+      line = bottom;
+    } else {
+      at = editor.getPositionForOffset(global).offset;
+      line = editor.localToGlobal(editor.getLocalRectForCaret(TextPosition(offset: at)).topLeft);
+    }
     setState(() {
-      _offset = pos.offset;
+      _offset = at;
       _y = box.globalToLocal(line).dy;
     });
     _auto ??= EdgeDraggingAutoScroller(Scrollable.of(context), velocityScalar: 24);
@@ -213,12 +227,13 @@ class _AttachmentDropAreaState extends State<AttachmentDropArea> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return DragTarget<AttachmentDrag>(
-      onMove: (d) => _track(d.offset + const Offset(24, 24)),
+      onMove: (d) => _track(d.offset),
       onLeave: (_) => _stop(),
       onAcceptWithDetails: (d) {
         final at = _offset;
+        final aimed = _y != null;
         _stop();
-        if (at == null) return;
+        if (!aimed) return;
         Haptics.light();
         widget.controller.moveAttachment(d.data.id, at);
       },

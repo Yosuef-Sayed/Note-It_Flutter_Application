@@ -87,6 +87,7 @@ class _NoteItAppState extends State<NoteItApp> with WidgetsBindingObserver {
         ],
         initialRoute: s.onboardingDone.value ? Routes.home : Routes.onboarding,
         getPages: AppPages.pages,
+        navigatorObservers: [_LeaveField()],
         defaultTransition: Transition.native,
         builder: (context, child) {
           // Respect the user's font size but cap extreme scales that would
@@ -115,5 +116,14 @@ class _NoteItAppState extends State<NoteItApp> with WidgetsBindingObserver {
         },
       );
     });
+  }
+}
+
+/// Opening another page ends typing on the one below. Otherwise coming back
+/// gives the field its focus again and the keyboard jumps up unasked.
+class _LeaveField extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute && previousRoute != null) FocusManager.instance.primaryFocus?.unfocus();
   }
 }

@@ -59,7 +59,7 @@ class TaskTile extends StatelessWidget {
       if (task.hasReminder) Icon(Icons.notifications_active_outlined, size: 15, color: t.inkFaint),
       if (folder != null) MetaPill(label: folder.name, color: Color(folder.color), filled: true),
       for (final id in task.tagIds.take(2))
-        if (org.tag(id) case final tag?) MetaPill(label: '#${tag.name}', color: Color(tag.color)),
+        if (org.tag(id) case final tag?) MetaPill(label: tagLabel(tag.name), color: Color(tag.color)),
     ];
 
     final tile = Material(
@@ -74,6 +74,7 @@ class TaskTile extends StatelessWidget {
             children: [
               InkCheck(
                 value: _done,
+                label: task.title,
                 color: task.priority.index >= 2 ? t.priorityColor(task.priority.index) : null,
                 onChanged: (_) {
                   if (occurrence != null) {

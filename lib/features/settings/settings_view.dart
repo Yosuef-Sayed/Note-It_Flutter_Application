@@ -12,6 +12,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/card_styles.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/ink_slider.dart';
 import '../../core/widgets/paper.dart';
 import '../../core/widgets/pickers.dart';
 import '../../routes/app_routes.dart';
@@ -456,7 +457,15 @@ class _SliderTileState extends State<_SliderTile> {
               Text(widget.label(value), style: context.text.labelLarge?.copyWith(color: context.tokens.accent)),
             ],
           ),
-          Slider(value: value, min: widget.min, max: widget.max, divisions: widget.divisions, onChanged: _change),
+          InkSlider(
+            name: widget.title,
+            value: value,
+            min: widget.min,
+            max: widget.max,
+            divisions: widget.divisions,
+            describe: widget.label,
+            onChanged: _change,
+          ),
         ],
       ),
     );

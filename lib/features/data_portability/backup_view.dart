@@ -33,6 +33,18 @@ class _BackupViewState extends State<BackupView> {
   final _svc = BackupService(sl<AppDatabase>(), sl<FileStorage>(), sl<ChangeTracker>());
   bool _busy = false;
 
+  /// Waiting for the user, in a system sheet or a dialog: no spinner then.
+  bool _asking = false;
+
+  Future<T> _ask<T>(Future<T> Function() question) async {
+    if (mounted) setState(() => _asking = true);
+    try {
+      return await question();
+    } finally {
+      if (mounted) setState(() => _asking = false);
+    }
+  }
+
   Future<void> _run(Future<void> Function() job) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -48,10 +60,10 @@ class _BackupViewState extends State<BackupView> {
   }
 
   Future<void> _share(File f, String mime) =>
-      SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: mime)]));
+      _ask(() => SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: mime)])));
 
   Future<String?> _pickOne() async {
-    final f = await FilePicker.pickFile(dialogTitle: 'import'.tr);
+    final f = await _ask(() => FilePicker.pickFile(dialogTitle: 'import'.tr));
     if (f == null) return null;
     if (f.path != null) return f.path;
     final tmp = await sl<FileStorage>().tempDir();
@@ -134,9 +146,11 @@ class _BackupViewState extends State<BackupView> {
                 () => _run(() async {
                   final path = await _pickOne();
                   if (path == null) return;
-                  if (!await Dialogs.confirm(title: 'backup_restore_action'.tr, message: 'backup_restore_confirm'.tr))
-                    return;
-                  final r = await _svc.restore(path, foreignKey: _foreignKey);
+                  final sure = await _ask(
+                    () => Dialogs.confirm(title: 'backup_restore_action'.tr, message: 'backup_restore_confirm'.tr),
+                  );
+                  if (!sure) return;
+                  final r = await _svc.restore(path, foreignKey: (vault) => _ask(() => _foreignKey(vault)));
                   await Get.find<AlarmService>().resync();
                   await Get.find<NotificationService>().rescheduleAll();
                   Toast.show(
@@ -167,7 +181,7 @@ class _BackupViewState extends State<BackupView> {
                 Icons.note_add_outlined,
                 'import_text'.tr,
                 'import_text_desc'.tr,
-                () => _run(NoteImport.pickAndImport),
+                () => _run(() => _ask(NoteImport.pickAndImport)),
               ),
               tile(
                 Icons.playlist_add_rounded,
@@ -183,7 +197,7 @@ class _BackupViewState extends State<BackupView> {
               ),
             ],
           ),
-          if (_busy)
+          if (_busy && !_asking)
             Positioned.fill(
               child: ColoredBox(
                 color: t.paper.withValues(alpha: 0.6),

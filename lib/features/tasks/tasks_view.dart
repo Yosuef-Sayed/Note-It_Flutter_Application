@@ -120,7 +120,7 @@ class TasksView extends StatelessWidget {
                                 padding: const EdgeInsetsDirectional.only(end: Gap.sm),
                                 child: FilterChip(
                                   avatar: CircleAvatar(backgroundColor: Color(tag.color), radius: 5),
-                                  label: Text('#${tag.name}'),
+                                  label: Text(tagLabel(tag.name)),
                                   selected: c.tagIds.contains(tag.id),
                                   showCheckmark: false,
                                   onSelected: (v) => v ? c.tagIds.add(tag.id) : c.tagIds.remove(tag.id),

@@ -216,13 +216,16 @@ class _CounterCard extends StatelessWidget {
             onPressed: c.count == 0 ? null : () => _bump(c, -c.step),
             icon: const Icon(Icons.remove_rounded),
           ),
-          Pressable(
-            onTap: () => _bump(c, c.step),
-            child: Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              child: Icon(Icons.add_rounded, color: onColor(color), size: 28),
+          Semantics(
+            label: 'increment'.tr,
+            child: Pressable(
+              onTap: () => _bump(c, c.step),
+              child: Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                child: Icon(Icons.add_rounded, color: onColor(color), size: 28),
+              ),
             ),
           ),
         ],

@@ -5,6 +5,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_tokens.dart';
 import 'common.dart';
+import 'ink_slider.dart';
 
 /// Pick any colour: hue, strength and lightness, or type its code.
 /// [preview] shows what it will really look like.
@@ -152,7 +153,7 @@ class _Track extends StatelessWidget {
               thumbShape: const _RingThumb(),
               padding: const EdgeInsets.symmetric(horizontal: 10),
             ),
-            child: Slider(value: value.clamp(0, 1), label: label, onChanged: onChanged),
+            child: InkSlider(name: label, value: value.clamp(0, 1), onChanged: onChanged),
           ),
         ],
       ),

@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/ink_slider.dart';
 import '../../core/widgets/paper.dart';
 import '../../core/widgets/pickers.dart';
 import '../../data/database/app_database.dart';
@@ -117,7 +118,9 @@ class _PomodoroViewState extends State<PomodoroView> with TickerProviderStateMix
                       Text('$value ${'unit_min'.tr}', style: context.text.labelLarge),
                     ],
                   ),
-                  Slider(
+                  InkSlider(
+                    name: label,
+                    describe: (v) => '${v.round()} ${'unit_min'.tr}',
                     value: value.toDouble(),
                     min: min.toDouble(),
                     max: max.toDouble(),

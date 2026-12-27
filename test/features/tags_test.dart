@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:note_it/core/di/injector.dart';
+import 'package:note_it/core/widgets/common.dart';
 import 'package:note_it/domain/repositories/repositories.dart';
 import 'package:note_it/features/tasks/task_detail_view.dart';
 
@@ -27,7 +28,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await Harness.settle(tester);
     expect(tester.takeException(), isNull);
-    expect(find.text('#home'), findsWidgets);
+    expect(find.text(tagLabel('home')), findsWidgets);
     await tester.tap(find.text('Done'));
     await Harness.settle(tester);
     expect(tester.takeException(), isNull);

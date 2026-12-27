@@ -146,9 +146,10 @@ class _TaskDetailViewState extends State<TaskDetailView> {
                   child: task.isRecurring
                       ? InkCheck(
                           value: store.isOccurrenceDone(task.id, store.today.value),
+                          label: 'mark_done'.tr,
                           onChanged: (_) => store.toggleOccurrence(task, store.today.value),
                         )
-                      : InkCheck(value: task.isDone, onChanged: (_) => store.toggle(task)),
+                      : InkCheck(value: task.isDone, label: 'mark_done'.tr, onChanged: (_) => store.toggle(task)),
                 ),
                 Expanded(
                   child: TextField(
@@ -341,7 +342,7 @@ class _TaskDetailViewState extends State<TaskDetailView> {
                     label: 'tags'.tr,
                     value: task.tagIds.isEmpty
                         ? 'none'.tr
-                        : task.tagIds.map((i) => org.tag(i)?.name).whereType<String>().map((n) => '#$n').join(' '),
+                        : task.tagIds.map((i) => org.tag(i)?.name).whereType<String>().map(tagLabel).join(' '),
                     onTap: () async {
                       final tags = await TagPicker.show(selected: task.tagIds);
                       if (tags != null) await c.saveTask(task.copyWith(tagIds: tags));

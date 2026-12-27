@@ -324,8 +324,18 @@ bool reduceMotion(BuildContext context) =>
 
 /// Round checkbox whose tick is drawn like a pen stroke.
 class InkCheck extends StatelessWidget {
-  const InkCheck({super.key, required this.value, required this.onChanged, this.color, this.size = 26});
+  const InkCheck({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.onChanged,
+    this.color,
+    this.size = 26,
+  });
   final bool value;
+
+  /// What is ticked off, for screen readers.
+  final String label;
   final ValueChanged<bool> onChanged;
   final Color? color;
   final double size;
@@ -336,7 +346,8 @@ class InkCheck extends StatelessWidget {
     final c = color ?? t.accent;
     return Semantics(
       checked: value,
-      button: true,
+      enabled: true,
+      label: label,
       child: InkResponse(
         radius: kMinTouch / 2,
         onTap: () {

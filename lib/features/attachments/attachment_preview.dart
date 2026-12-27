@@ -17,6 +17,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/ink_slider.dart';
 import '../../domain/entities/entities.dart';
 import '../notes/code/code_languages.dart';
 import 'attachment_strip.dart';
@@ -213,7 +214,9 @@ class AudioControls extends StatelessWidget {
                     },
                   ),
                   Expanded(
-                    child: Slider(
+                    child: InkSlider(
+                      name: 'play_position'.tr,
+                      describe: (v) => Fmt.duration(total * v),
                       value: total.inMilliseconds == 0 ? 0 : (p.inMilliseconds / total.inMilliseconds).clamp(0, 1),
                       onChanged: total.inMilliseconds == 0
                           ? null

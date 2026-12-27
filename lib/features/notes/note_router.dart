@@ -26,6 +26,7 @@ class _NoteRouterState extends State<NoteRouter> {
   /// sheet or another page opens on top, so reading it during a rebuild could
   /// replace the open note with an empty editor or create a second code note.
   late final Future<Note?>? _note = switch (Get.arguments) {
+    {'kind': 'code', 'folder': final String? folder} => _createCode(null, folder),
     {'kind': 'code', 'language': final String? language} => _createCode(language),
     {'kind': 'code'} => _createCode(null),
     final String id => _open(id),
@@ -42,8 +43,8 @@ class _NoteRouterState extends State<NoteRouter> {
     return n;
   }
 
-  static Future<Note?> _createCode(String? language) =>
-      sl<NoteRepository>().create(kind: NoteKind.code, codeLanguage: language);
+  static Future<Note?> _createCode(String? language, [String? folderId]) =>
+      sl<NoteRepository>().create(kind: NoteKind.code, codeLanguage: language, folderId: folderId);
 
   /// Captures its own argument when it is created.
   late final Widget _editor = const NoteEditorView();

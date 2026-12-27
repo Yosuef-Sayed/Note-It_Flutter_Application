@@ -23,10 +23,13 @@ enum EditorPanel { none, ai, size }
 typedef EditorLook = ({int tint, int? color, double fontSize, bool exists});
 
 class NoteEditorController extends GetxController {
-  NoteEditorController(this.initialId);
+  NoteEditorController(this.initialId, {this.folderId});
 
   /// null = new note (created lazily on first content).
   final String? initialId;
+
+  /// Where a new note is filed.
+  final String? folderId;
 
   /// Embed type for an attachment placed between lines of text.
   static const embedType = 'attachment';
@@ -213,7 +216,7 @@ class NoteEditorController extends GetxController {
     final n = note.value;
     if (n == null) {
       if (!create && t.isEmpty && plain.isEmpty) return;
-      final made = await _repo.create(title: t, body: body, plainText: plain);
+      final made = await _repo.create(title: t, body: body, plainText: plain, folderId: folderId);
       _createdHere = true;
       if (!isClosed) _attach(made);
       return;
@@ -315,7 +318,19 @@ class NoteEditorController extends GetxController {
     }
     quill.replaceText(i, 0, block, null);
     quill.replaceText(i + 1, 0, '\n', TextSelection.collapsed(offset: i + 2));
+    // Dropped into a checklist, quote or heading, the new line takes on that
+    // style; a picture with a checkbox beside it makes no sense. Nor does an
+    // empty checkbox after one at the end of the note.
+    _plainLine(i);
+    if (i + 2 == quill.document.length - 1) _plainLine(i + 2);
     return i + 2;
+  }
+
+  void _plainLine(int at) {
+    for (final a in quill.document.collectStyle(at, 1).attributes.values.toList()) {
+      final direction = a.key == q.Attribute.direction.key || a.key == q.Attribute.align.key;
+      if (a.scope == q.AttributeScope.block && !direction) quill.formatText(at, 1, q.Attribute.clone(a, null));
+    }
   }
 
   int? _offsetOf(String id) {
@@ -338,10 +353,16 @@ class NoteEditorController extends GetxController {
   }
 
   /// Drag and drop: moves an attachment to the start of the line at
-  /// [offset] in the document.
-  void moveAttachment(String id, int offset) {
-    final line = _lineStart(offset);
+  /// [offset] in the document, or below the last line without one.
+  void moveAttachment(String id, int? offset) {
     final from = _offsetOf(id);
+    if (offset == null) {
+      if (from != null) removeFromText(id);
+      _insertEmbed(quill.document.length - 1, id);
+      _refreshStats();
+      return;
+    }
+    final line = _lineStart(offset);
     if (from != null) {
       if (line == from || line == from + 2) return;
       removeFromText(id);
