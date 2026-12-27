@@ -17,7 +17,7 @@ enum RecorderState { idle, recording, paused }
 
 enum RecordStartResult { started, permissionDenied, busy, failed }
 
-/// Records 16 kHz mono PCM WAV — exactly what whisper.cpp consumes, so no
+/// Records 16 kHz mono PCM WAV - exactly what whisper.cpp consumes, so no
 /// conversion step is needed and nothing is lost to compression.
 ///
 /// On Android a foreground service (type `microphone`) keeps recording

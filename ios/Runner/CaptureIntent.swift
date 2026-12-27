@@ -2,7 +2,7 @@ import AppIntents
 import Flutter
 import Foundation
 
-/// "Start Voice Capture" — available in the Shortcuts app, Siri, Spotlight
+/// "Start Voice Capture" - available in the Shortcuts app, Siri, Spotlight
 /// and assignable to the Action Button on supported iPhones. iOS requires
 /// the app to be in the foreground to start microphone capture, so the
 /// intent opens Note It! and hands it the action; recording starts there.

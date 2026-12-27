@@ -111,7 +111,7 @@ struct whisper_print_user_data
 //
 // Checkout semantics: a request *takes* the parked context (the slot goes
 // empty) and parks it again when done, so the mutex is held only for the
-// swap — never during a decode. Concurrent requests keep running in
+// swap - never during a decode. Concurrent requests keep running in
 // parallel, each on its own context, exactly as without the cache. The lock
 // matters because Dart issues requests from short-lived worker isolates,
 // i.e. from changing threads.
@@ -124,7 +124,7 @@ static struct
     // whisper.cpp keeps VAD state on the context (the VAD model itself and
     // the timestamp mapping of the last VAD run) and only resets it when
     // VAD runs again, so a context that ran VAD may only be reused by a
-    // request with the same VAD model — otherwise a non-VAD request would
+    // request with the same VAD model - otherwise a non-VAD request would
     // get its segment timestamps remapped through a stale speech map, and
     // a request with another VAD model would silently get the first one.
     std::string vad_model;
@@ -383,7 +383,7 @@ json transcribe(json jsonBody) noexcept
         // as conditioning history (whisper clears prompt_past only when
         // no_context is set), so force the clear on reuse: a warm request
         // must transcribe exactly like a cold one. initial_prompt is
-        // unaffected — whisper re-applies it after the clear.
+        // unaffected - whisper re-applies it after the clear.
         wparams.no_context = params.no_context || reused_ctx;
         // Bound how much previously decoded text conditions each following
         // 30 s window inside this request (whisper.cpp CLI `-mc`). 0 stops
@@ -551,7 +551,7 @@ extern "C"
 // wrong early partial does not condition later ones. The window's text is
 // committed and the buffer restarts when an utterance ends
 // (STREAM_PAUSE_SAMPLES of silence) or the window grows past ~25 s (a word
-// straddling that boundary may be clipped — acceptable for a draft). With
+// straddling that boundary may be clipped - acceptable for a draft). With
 // nothing voiced, the window keeps only STREAM_LEAD_IN_SAMPLES, so memory
 // and the cost of each decode stay bounded however long a session pauses.
 //
@@ -793,7 +793,7 @@ extern "C"
             return jsonToChar(jsonResult);
         }
         g_stream.model = model;
-        // A borrowed context must go back on stop — the caller that parked
+        // A borrowed context must go back on stop - the caller that parked
         // it with keep_model_loaded must not silently lose it.
         g_stream.park_on_stop = borrowed || keep_model_loaded;
 
@@ -860,7 +860,7 @@ extern "C"
             }
         }
 
-        // Run only when new *voiced* audio arrived — silence alone
+        // Run only when new *voiced* audio arrived - silence alone
         // never triggers a decode.
         if (g_stream.n_voiced > g_stream.n_transcribed &&
             g_stream.pcmf32.size() - g_stream.n_transcribed >= STREAM_STEP_SAMPLES) {

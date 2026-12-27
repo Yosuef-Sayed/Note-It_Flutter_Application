@@ -20,24 +20,24 @@ _On-device speech-to-text for Flutter, powered by [whisper.cpp](https://github.c
   <a href="https://buymeacoffee.com/sk3llo" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/default-orange.png" alt="Buy Me A Coffee" height="21" width="114"></a>
 </p>
 
-Transcribe audio files or **transcribe live while the user speaks** — fully
+Transcribe audio files or **transcribe live while the user speaks** - fully
 on-device, no server, no API keys.
 
 </div>
 
 ## Highlights
 
-- 🎙 **Live transcription** — partial transcripts stream in while recording,
+- 🎙 **Live transcription** - partial transcripts stream in while recording,
   refined as more audio arrives. The model loads once per session and an
   adaptive energy gate keeps silence from producing hallucinated text.
-- 📄 **File transcription** — one call to transcribe a recording.
-- 📦 **Offline-first** — models download once and are cached, or ship them
+- 📄 **File transcription** - one call to transcribe a recording.
+- 📦 **Offline-first** - models download once and are cached, or ship them
   in your app's assets for fully offline use (see the example app).
-- 🌍 **99 languages** — pick one (`'en'`, `'fr'`, `'de'`, …) or use
+- 🌍 **99 languages** - pick one (`'en'`, `'fr'`, `'de'`, …) or use
   `'auto'` to detect.
-- 🎛 **Decoding controls** — vocabulary biasing, context conditioning, and
+- 🎛 **Decoding controls** - vocabulary biasing, context conditioning, and
   non-speech token suppression exposed from whisper.cpp.
-- ⚡ **Fast** — whisper.cpp v1.9.5 with Accelerate on Apple platforms;
+- ⚡ **Fast** - whisper.cpp v1.9.5 with Accelerate on Apple platforms;
   an 11-second clip transcribes in ~0.4 s with the `base` model on an
   Apple Silicon Mac.
 
@@ -156,7 +156,7 @@ session.partials.listen((text) {
   print(text); // full transcript so far, not a delta
 });
 
-// Later — stop recording, finalize, and free the model:
+// Later - stop recording, finalize, and free the model:
 await recorder.stop();
 final finalText = await session.stop();
 ```
@@ -184,13 +184,13 @@ Good to know:
   annotations like `[door slams]`.
 - **Bring your own model:** pass `modelPath:` instead of `model:` to run
   the session against any local ggml model file. For full manual control,
-  `startWhisperLiveSession(modelPath: ...)` is exported too — no audio
+  `startWhisperLiveSession(modelPath: ...)` is exported too - no audio
   stream wiring, you call `session.feed(pcm16Bytes)` yourself.
 - **Session-per-utterance?** Pass `keepModelLoaded: true` and the model is
   parked in native memory when the session stops, so the next session (or
   one-shot `transcribe`) with the same model starts without the
   multi-second load. See "Keeping the model loaded between transcriptions"
-  below — the same cache, memory trade-off, and `releaseModel()` apply.
+  below - the same cache, memory trade-off, and `releaseModel()` apply.
 
 ## Models
 
@@ -200,7 +200,7 @@ Good to know:
 | base   | `WhisperModel.base`   | `WhisperModel.baseEn`   |
 | small  | `WhisperModel.small`  | `WhisperModel.smallEn`  |
 | medium | `WhisperModel.medium` | `WhisperModel.mediumEn` |
-| large-v3 | `WhisperModel.large` | —                      |
+| large-v3 | `WhisperModel.large` | -                      |
 
 Smaller models are faster; larger models are more accurate. `tiny` and
 `base` are good defaults for live transcription; `small` is a strong
@@ -213,9 +213,9 @@ and `transcribeLive`; `noContext` and `maxContext` are `transcribe`-only.
 
 | Option | Default | What it does |
 |--------|---------|--------------|
-| `initialPrompt` | `null` | Biases decoding toward the vocabulary, names, and punctuation it contains — useful for domain-specific terms that otherwise get misrecognised. Decoding also mimics the prompt's *style*: an unpunctuated prompt tends to produce unpunctuated output. |
-| `noContext` | `false` | Clears decoded text that an earlier transcription left on the model context. It does not stop the 30-second windows of one recording from conditioning on each other — use `maxContext` for that. |
-| `maxContext` | `null` | Caps how many previously decoded tokens condition each following 30-second window (whisper.cpp's `--max-context`). `0` decodes every window on its own — the closest match to Python whisper's `condition_on_previous_text=False` — and stops one hallucinated phrase from repeating through a long recording. whisper.cpp feeds `initialPrompt` through the same budget, so `0` also disables it. `null` keeps whisper.cpp's default. |
+| `initialPrompt` | `null` | Biases decoding toward the vocabulary, names, and punctuation it contains - useful for domain-specific terms that otherwise get misrecognised. Decoding also mimics the prompt's *style*: an unpunctuated prompt tends to produce unpunctuated output. |
+| `noContext` | `false` | Clears decoded text that an earlier transcription left on the model context. It does not stop the 30-second windows of one recording from conditioning on each other - use `maxContext` for that. |
+| `maxContext` | `null` | Caps how many previously decoded tokens condition each following 30-second window (whisper.cpp's `--max-context`). `0` decodes every window on its own - the closest match to Python whisper's `condition_on_previous_text=False` - and stops one hallucinated phrase from repeating through a long recording. whisper.cpp feeds `initialPrompt` through the same budget, so `0` also disables it. `null` keeps whisper.cpp's default. |
 | `suppressNonSpeechTokens` | `false` | Suppresses bracketed annotations such as `[BLANK_AUDIO]` or `[music]`. Side effect: real sounds may decode as plausible-looking words instead, which is why the example keeps it off. |
 
 ## Trimming silence with voice-activity detection (VAD)
@@ -258,7 +258,7 @@ the small models and up) and frees it when the request completes. For
 push-to-talk dictation, voice notes, and other short repeated requests
 against the same model, that load dominates the per-utterance latency.
 Pass `keepModelLoaded: true` to park the loaded model in native memory
-instead — the next transcription with the same model skips the load:
+instead - the next transcription with the same model skips the load:
 
 ```dart
 final result = await controller.transcribe(
@@ -273,7 +273,7 @@ await controller.releaseModel();
 
 Good to know:
 
-- A reused model transcribes **exactly like a freshly loaded one** — no
+- A reused model transcribes **exactly like a freshly loaded one** - no
   text or decoder state carries over between requests.
 - The parked model keeps its weights in RAM (from ~100 MB for `tiny` up to
   several GB for the large models) until you release it. On phones,
@@ -286,7 +286,7 @@ Good to know:
   before.
 
 - The native engine is compiled with `-O3` on all platforms, including
-  debug builds on iOS/macOS, Windows (`/O2`), and Linux — transcription
+  debug builds on iOS/macOS, Windows (`/O2`), and Linux - transcription
   speed there is close to release.
 - Windows and Linux x64 builds target **AVX2** by default, like upstream
   whisper.cpp's standard x64 binaries (supported by virtually every x64 CPU

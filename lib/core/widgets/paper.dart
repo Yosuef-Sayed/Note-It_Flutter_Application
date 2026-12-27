@@ -80,7 +80,7 @@ class _DotGridPainter extends CustomPainter {
   bool shouldRepaint(_DotGridPainter old) => old.color != color || old.spacing != spacing;
 }
 
-/// A heading with a hand-drawn highlighter swash behind its lower half —
+/// A heading with a hand-drawn highlighter swash behind its lower half -
 /// the signature typographic element of Note It!.
 class HighlightTitle extends StatelessWidget {
   const HighlightTitle(this.text, {super.key, this.style, this.color});
@@ -247,9 +247,9 @@ class _PressableState extends State<Pressable> {
 }
 
 /// Haptic feedback that follows the user's vibration preset:
-/// * normal — subtle system haptics;
-/// * important — stronger, longer pulses (counters, completions, alarms);
-/// * off — nothing.
+/// * normal - subtle system haptics;
+/// * important - stronger, longer pulses (counters, completions, alarms);
+/// * off - nothing.
 /// Uses platform haptic APIs, which already respect silent/DND rules.
 abstract final class Haptics {
   static String get _mode {

@@ -1,4 +1,4 @@
-# whisper_ggml consumer rules — merged into the R8 configuration of every
+# whisper_ggml consumer rules - merged into the R8 configuration of every
 # app that depends on this plugin.
 #
 # whisper_ggml depends on a forked ffmpeg-kit (com.antonkarpenko.ffmpegkit)

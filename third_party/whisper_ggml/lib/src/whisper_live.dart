@@ -122,7 +122,7 @@ const int _maxBatchBytes = 10 * _bytesPerSecond;
 ///
 /// This is the low-level entry point behind
 /// `WhisperController.transcribeLive`: it accepts any local model file and
-/// leaves audio delivery to the caller — feed 16 kHz mono little-endian
+/// leaves audio delivery to the caller - feed 16 kHz mono little-endian
 /// PCM16 audio with [WhisperLiveSession.feed] and finish with
 /// [WhisperLiveSession.stop]. A worker isolate owns the native stream, so
 /// inference never blocks the calling isolate. Only one live session can
@@ -138,7 +138,7 @@ const int _maxBatchBytes = 10 * _bytesPerSecond;
 /// [keepModelLoaded] parks the session's model in native memory on
 /// [WhisperLiveSession.stop] instead of freeing it, so the next session
 /// (or one-shot transcription) with the same model file skips the
-/// multi-second load — see `TranscribeRequest.keepModelLoaded` for the
+/// multi-second load - see `TranscribeRequest.keepModelLoaded` for the
 /// memory trade-off. A session also borrows an already-parked model
 /// automatically when the path matches, and returns it on stop.
 Future<WhisperLiveSession> startWhisperLiveSession({

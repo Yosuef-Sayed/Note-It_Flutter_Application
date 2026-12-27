@@ -225,7 +225,7 @@ class TaskItem {
   final int sortOrder;
   final RecurrenceRule? recurrence;
 
-  /// "Plan for day" — puts a task on a daily list without a hard deadline.
+  /// "Plan for day" - puts a task on a daily list without a hard deadline.
   final LocalDate? plannedFor;
   final String? sourceCaptureId;
   final TaskKind kind;

@@ -143,7 +143,7 @@ abstract final class TaskPlanner {
   }
 
   /// Consecutive completed occurrences ending today (or yesterday if today's
-  /// occurrence is not done yet — an open day doesn't break a streak).
+  /// occurrence is not done yet - an open day doesn't break a streak).
   static int streak(TaskItem task, Set<String> completionKeys, LocalDate today) {
     final rule = task.recurrence;
     if (rule == null) return 0;

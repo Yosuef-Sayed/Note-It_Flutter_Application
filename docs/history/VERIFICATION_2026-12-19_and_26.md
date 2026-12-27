@@ -1,4 +1,4 @@
-# Verification report — 2026-12-19
+# Verification report - 2026-12-19
 
 Legend: ✅ verified · 🟡 implemented, not yet verified on device · ⛔ blocked on an external account/decision
 
@@ -54,7 +54,7 @@ RLS forced on every table; ownership pinned by trigger; no DELETE policies; enti
 
 ---
 
-# Verification report — 2026-12-26 (v2 feature expansion)
+# Verification report - 2026-12-26 (v2 feature expansion)
 
 App ID is now `com.codejoint.noteit`. Automated: `flutter analyze` clean
 (errors/warnings), **99 tests passing** (FSRS scheduling, clock math,
@@ -62,7 +62,7 @@ Eisenhower rules, attachment grid layout incl. a 200-move fuzz test,
 note export TXT/MD/DOCX, glossary term shield, date resolver, organizer
 contract, migrations v1→v2, localization parity incl. plural forms).
 
-## Android — CPH2687, Android 16 (debug, then release APK)
+## Android - CPH2687, Android 16 (debug, then release APK)
 
 | Feature | Test | Result |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ Not verified on device yet: an alarm ringing with the app swiped away,
 video playback, Markdown/PDF/TXT export output files, importing files from
 the Notes menu, sync (needs Supabase), purchase flow (needs Play Console).
 
-## iOS — iPhone 17 Pro Max simulator (iOS 26.5)
+## iOS - iPhone 17 Pro Max simulator (iOS 26.5)
 
 | Feature | Result |
 | --- | --- |

@@ -4,7 +4,7 @@
 set -euo pipefail
 B=assets/brand
 R=android/app/src/main/res
-# density:legacy:adaptive (bash 3.2 compatible — no associative arrays)
+# density:legacy:adaptive (bash 3.2 compatible - no associative arrays)
 for spec in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
   d=${spec%%:*}; rest=${spec#*:}; l=${rest%%:*}; a=${rest#*:}
   mkdir -p "$R/mipmap-$d"

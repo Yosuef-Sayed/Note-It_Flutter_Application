@@ -1,6 +1,6 @@
 # Database & sync model
 
-## Local (Drift / SQLite) — `lib/data/database/tables.dart`
+## Local (Drift / SQLite) - `lib/data/database/tables.dart`
 
 | Table | Purpose | Synced |
 |---|---|---|

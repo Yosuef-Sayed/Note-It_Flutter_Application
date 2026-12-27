@@ -121,7 +121,7 @@ class ChoiceTile<T> extends StatelessWidget {
     return ListTile(
       leading: icon == null ? null : Icon(icon),
       title: Text(title),
-      subtitle: Text(current?.label ?? '—', style: context.text.bodySmall?.copyWith(color: context.tokens.accent)),
+      subtitle: Text(current?.label ?? '-', style: context.text.bodySmall?.copyWith(color: context.tokens.accent)),
       trailing: const Icon(Icons.unfold_more_rounded),
       onTap: () async {
         final o = await OptionSheet.pick<T>(title: title, options: options, selected: value, help: help);

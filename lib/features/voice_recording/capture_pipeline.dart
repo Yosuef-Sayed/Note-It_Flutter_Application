@@ -197,7 +197,7 @@ class CapturePipeline extends GetxService {
         status: exhausted
             ? CaptureStatus.failed
             : (transcript == null ? CaptureStatus.recorded : CaptureStatus.transcribed),
-        // Error *type* only — never transcript content — in the DB/logs.
+        // Error *type* only - never transcript content - in the DB/logs.
         error: e.runtimeType.toString(),
       );
       if (exhausted) await _notify(c.id, 'capture_failed'.tr, '');

@@ -224,7 +224,7 @@ abstract final class Dialogs {
     return r;
   }
 
-  /// [onDisposed] runs when the sheet is removed (after its exit animation) —
+  /// [onDisposed] runs when the sheet is removed (after its exit animation) -
   /// the place to dispose controllers the sheet's content uses.
   static Future<T?> sheet<T>(Widget child, {bool scroll = true, VoidCallback? onDisposed}) {
     final ctx = Get.context!;
@@ -288,7 +288,7 @@ enum ToastKind { info, success, undo, error }
 
 /// Global, consistent transient feedback.
 ///
-/// Every snackbar gets a finite duration and `persist: false` — since
+/// Every snackbar gets a finite duration and `persist: false` - since
 /// Flutter 3.3x a SnackBar with an action persists *by default*, which made
 /// "Undo" toasts stay on screen forever.
 abstract final class Toast {

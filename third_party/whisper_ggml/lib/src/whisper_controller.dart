@@ -42,7 +42,7 @@ class WhisperController {
   ///
   /// [keepModelLoaded] parks the model in native memory when the session
   /// stops, so the next session (or one-shot [transcribe]) with the same
-  /// model skips the multi-second load — see
+  /// model skips the multi-second load - see
   /// [TranscribeRequest.keepModelLoaded]. Release it with [releaseModel].
   Future<WhisperLiveSession> transcribeLive({
     WhisperModel? model,
@@ -104,16 +104,16 @@ class WhisperController {
   ///
   /// [keepModelLoaded] keeps the model resident in native memory after the
   /// request, so the next transcription with the same model skips the
-  /// multi-second load — see [TranscribeRequest.keepModelLoaded]. Release
+  /// multi-second load - see [TranscribeRequest.keepModelLoaded]. Release
   /// it with [releaseModel].
   ///
   /// [vadModelPath] enables whisper.cpp's built-in Silero VAD, trimming
   /// non-speech before decoding; [vadSpeechPadMs] overrides the padding
-  /// kept around detected speech — see [TranscribeRequest.vadModelPath].
+  /// kept around detected speech - see [TranscribeRequest.vadModelPath].
   ///
   /// [maxContext] bounds how much earlier text conditions each following
   /// 30-second window; `0` stops a hallucinated phrase from repeating
-  /// across a long recording — see [TranscribeRequest.maxContext].
+  /// across a long recording - see [TranscribeRequest.maxContext].
   Future<TranscribeResult?> transcribe({
     required WhisperModel model,
     required String audioPath,

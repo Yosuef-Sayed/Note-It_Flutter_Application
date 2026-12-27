@@ -24,7 +24,7 @@ abstract class TranscribeRequest with _$TranscribeRequest {
     /// Optional text passed to whisper.cpp as `whisper_full_params.initial_prompt`.
     ///
     /// Whisper uses this to bias decoding toward vocabulary, names, and
-    /// punctuation that appear in the prompt — useful for domain-specific
+    /// punctuation that appear in the prompt - useful for domain-specific
     /// transcription (e.g. medical, legal, scripture, product names) where
     /// the same words otherwise get misrecognised. Empty / null disables
     /// biasing (matches whisper.cpp's default of `nullptr`).
@@ -80,7 +80,7 @@ abstract class TranscribeRequest with _$TranscribeRequest {
     /// (seconds for the small models and up) and frees it when the request
     /// completes. With [keepModelLoaded] set, the loaded model is parked in
     /// the native layer instead, and the next transcription with the same
-    /// model file skips the load entirely — for push-to-talk dictation and
+    /// model file skips the load entirely - for push-to-talk dictation and
     /// other short repeated requests this removes most of the per-request
     /// latency.
     ///
@@ -104,7 +104,7 @@ abstract class TranscribeRequest with _$TranscribeRequest {
     /// enabling whisper.cpp's built-in voice-activity detection for this
     /// request.
     ///
-    /// VAD trims non-speech from the audio before decoding — the standard
+    /// VAD trims non-speech from the audio before decoding - the standard
     /// defence against whisper hallucinating or looping over the leading
     /// and trailing silence of push-to-talk recordings. The VAD models are
     /// small (~1 MB) and add little latency relative to the decode they

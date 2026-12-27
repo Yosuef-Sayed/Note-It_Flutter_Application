@@ -29,7 +29,7 @@ abstract final class Motion {
   static const Duration medium = Duration(milliseconds: 280);
   static const Duration slow = Duration(milliseconds: 460);
 
-  /// Signature ease: quick start, soft settle — like a pen stroke.
+  /// Signature ease: quick start, soft settle - like a pen stroke.
   static const Curve stroke = Cubic(0.2, 0.8, 0.2, 1);
   static const Curve emphasized = Curves.easeOutBack;
 }
