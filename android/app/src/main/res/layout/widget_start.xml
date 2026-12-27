@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Before the app has written anything for the widgets. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/start"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_start_bg"
+    android:gravity="center"
+    android:padding="16dp"
+    android:text="@string/widget_start"
+    android:textColor="@color/widget_start_text"
+    android:textSize="14sp" />

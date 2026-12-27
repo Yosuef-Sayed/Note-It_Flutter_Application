@@ -3,7 +3,9 @@ package com.codejoint.noteit
 import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -13,19 +15,27 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.lifecycle.Observer
+import com.codejoint.noteit.widgets.NoteItWidget
+import com.codejoint.noteit.widgets.WidgetData
 import com.gdelataillade.alarm.services.AlarmRingingLiveData
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     companion object {
         const val ACTION_CAPTURE = "com.codejoint.noteit.CAPTURE"
+
+        /** A tap on a widget; the data says where to: noteit://open/task/ID */
+        const val ACTION_OPEN = "com.codejoint.noteit.OPEN"
     }
 
     private var launchChannel: MethodChannel? = null
     private var pendingAction: String? = null
+    private val widgetWork = Executors.newSingleThreadExecutor()
 
     // The alarm screen may cover the lock screen, but only while an alarm is
     // ringing: at any other time notes must stay behind the lock.
@@ -38,6 +48,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         AlarmRingingLiveData.instance.removeObserver(ringing)
+        widgetWork.shutdown()
         super.onDestroy()
     }
 
@@ -103,6 +114,7 @@ class MainActivity : FlutterActivity() {
                     system(call.method)?.let(result::success) ?: result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/widgets").setMethodCallHandler(::widgets)
         launchChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/launch").also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -125,8 +137,34 @@ class MainActivity : FlutterActivity() {
         launchChannel?.invokeMethod("launchAction", action)
     }
 
-    private fun actionOf(intent: Intent?): String? =
-        if (intent?.action == ACTION_CAPTURE) "capture" else null
+    private fun actionOf(intent: Intent?): String? = when {
+        intent == null -> null
+        // Opened again from the recent apps: the tap was long ago.
+        intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
+        intent.action == ACTION_CAPTURE -> "capture"
+        intent.action == ACTION_OPEN -> intent.data?.path?.trim('/')
+        else -> null
+    }
+
+    private fun widgets(call: MethodCall, result: MethodChannel.Result) {
+        val manager = AppWidgetManager.getInstance(this)
+        when (call.method) {
+            "publish" -> {
+                val json = call.arguments as String
+                widgetWork.execute {
+                    WidgetData.save(applicationContext, json)
+                    NoteItWidget.updateAll(applicationContext)
+                    runOnUiThread { result.success(null) }
+                }
+            }
+            "canPin" -> result.success(manager?.isRequestPinAppWidgetSupported == true)
+            "pin" -> {
+                val type = NoteItWidget.all[call.arguments]
+                result.success(type != null && manager.requestPinAppWidget(ComponentName(this, type), null, null))
+            }
+            else -> result.notImplemented()
+        }
+    }
 
     /** Physical and currently available memory, used to gate AI model loads. */
     private fun memoryInfo(): Map<String, Any> {

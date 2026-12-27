@@ -38,10 +38,12 @@ struct NoteItShortcuts: AppShortcutsProvider {
 /// (same contract as Android: `consumeLaunchAction` / `launchAction`).
 enum LaunchActions {
   private static let key = "noteit.pendingLaunchAction"
-  static var channel: FlutterMethodChannel?
+  private static var channel: FlutterMethodChannel?
+  /// Set once Dart has asked for the first action; before that nobody listens.
+  private static var listening = false
 
   static func queue(_ action: String) {
-    if let channel {
+    if let channel, listening {
       channel.invokeMethod("launchAction", arguments: action)
     } else {
       UserDefaults.standard.set(action, forKey: key)
@@ -58,6 +60,7 @@ enum LaunchActions {
     let c = FlutterMethodChannel(name: "noteit/launch", binaryMessenger: messenger)
     c.setMethodCallHandler { call, result in
       if call.method == "consumeLaunchAction" {
+        listening = true
         result(consume())
       } else {
         result(FlutterMethodNotImplemented)

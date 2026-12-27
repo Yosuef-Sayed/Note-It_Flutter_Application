@@ -39,6 +39,7 @@ import os
       DeviceInfoChannel.register(messenger: registrar.messenger())
       LaunchActions.register(messenger: registrar.messenger())
       PrivacyShield.register(messenger: registrar.messenger())
+      WidgetChannel.register(messenger: registrar.messenger())
     }
   }
 }

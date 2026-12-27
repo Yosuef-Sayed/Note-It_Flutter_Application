@@ -16,6 +16,7 @@ abstract final class Routes {
   static const backup = '/backup';
   static const account = '/account';
   static const purchase = '/purchase';
+  static const widgets = '/widgets';
   static const trash = '/trash';
   static const archive = '/archive';
   static const reminders = '/reminders';

@@ -76,6 +76,13 @@ class SettingsView extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: AppearanceSheet.show,
                 ),
+                ListTile(
+                  leading: const Icon(Icons.widgets_outlined),
+                  title: Text('widgets'.tr),
+                  subtitle: Text('widgets_desc'.tr),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Get.toNamed(Routes.widgets),
+                ),
                 _SliderTile(
                   icon: Icons.format_size_rounded,
                   title: 'display_size'.tr,

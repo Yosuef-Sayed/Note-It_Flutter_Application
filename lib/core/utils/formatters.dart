@@ -27,6 +27,8 @@ abstract final class Fmt {
   static String weekdayShort(int isoWeekday) =>
       DateFormat.E(_loc).format(DateTime(2024, 1, isoWeekday)); // 2024-01-01 is Monday
 
+  static String weekdayLong(int isoWeekday) => DateFormat.EEEE(_loc).format(DateTime(2024, 1, isoWeekday));
+
   static String weekdayNarrow(int isoWeekday) => DateFormat.EEEEE(_loc).format(DateTime(2024, 1, isoWeekday));
 
   static String monthYear(DateTime d) => DateFormat.yMMMM(_loc).format(d);

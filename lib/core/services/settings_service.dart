@@ -23,6 +23,10 @@ class SettingsService extends GetxService {
   /// Card edge for notes that have none of their own ([CardStyle] name).
   final cardStyle = RxnString();
 
+  /// Look of the home-screen widgets, and whether they name the tasks.
+  final widgetDesign = RxnString();
+  final widgetTitles = true.obs;
+
   /// How notes are ordered; dragging a note switches to 'custom'.
   final notesSort = 'updated'.obs;
   final haptics = true.obs;
@@ -72,6 +76,8 @@ class SettingsService extends GetxService {
     onboarding: 'pref.onboarding',
     grid: 'pref.grid',
     cardStyle: 'pref.cardStyle',
+    widgetDesign: 'pref.widgetDesign',
+    widgetTitles: 'pref.widgetTitles',
     sort: 'pref.notesSort',
     haptics: 'pref.haptics',
     weekStart: 'pref.weekStart',
@@ -106,6 +112,8 @@ class SettingsService extends GetxService {
     onboardingDone.value = m[_k.onboarding] == 'true';
     notesGrid.value = m[_k.grid] != 'false';
     cardStyle.value = m[_k.cardStyle];
+    widgetDesign.value = m[_k.widgetDesign];
+    widgetTitles.value = m[_k.widgetTitles] != 'false';
     notesSort.value = m[_k.sort] ?? 'updated';
     haptics.value = m[_k.haptics] != 'false';
     weekStart.value = int.tryParse(m[_k.weekStart] ?? '') ?? _defaultWeekStart();
@@ -186,6 +194,16 @@ class SettingsService extends GetxService {
   Future<void> setCardStyle(String? v) async {
     cardStyle.value = v;
     await _set(_k.cardStyle, v);
+  }
+
+  Future<void> setWidgetDesign(String v) async {
+    widgetDesign.value = v;
+    await _set(_k.widgetDesign, v);
+  }
+
+  Future<void> setWidgetTitles(bool v) async {
+    widgetTitles.value = v;
+    await _set(_k.widgetTitles, '$v');
   }
 
   Future<void> setNotesSort(String v) async {

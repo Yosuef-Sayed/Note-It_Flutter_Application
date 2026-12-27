@@ -15,6 +15,7 @@ import 'features/ai_assistant/ai_engines.dart';
 import 'features/clock/alarm_service.dart';
 import 'features/clock/clock_actions.dart';
 import 'features/clock/time_services.dart';
+import 'features/home_widgets/home_widget_service.dart';
 import 'features/model_management/model_catalog.dart';
 import 'features/model_management/model_manager.dart';
 import 'features/notifications/notification_service.dart';
@@ -110,6 +111,7 @@ Future<void> _bootstrapIdle() async {
   await _guard(Get.find<RecorderService>().init);
   await _guard(() => EmptyItems(sl(), sl(), sl(), sl()).sweep());
   await _guard(Get.find<NotificationService>().rescheduleAll);
+  await _guard(HomeWidgetService.to.init);
   await _guard(Get.find<SyncService>().init);
   await _guard(Get.find<BillingService>().init);
   unawaited(pipeline.kick());
@@ -125,14 +127,12 @@ Future<void> _guard(FutureOr<Object?> Function() f) async {
   }
 }
 
-/// Actions from OS entry points (Android Quick Settings tile; iOS App
-/// Intents / Shortcuts deliver the same action via the `noteit://` scheme).
+/// Actions from outside the app: the Quick Settings tile, home-screen widgets,
+/// and App Intents on iOS.
 Future<void> _setupLaunchActions() async {
   const channel = MethodChannel('noteit/launch');
   void handle(Object? action) {
-    if (action == 'capture' && Get.currentRoute != Routes.capture) {
-      Get.toNamed(Routes.capture, arguments: {'autostart': true});
-    }
+    if (action is String) unawaited(HomeWidgetService.open(action));
   }
 
   channel.setMethodCallHandler((call) async {

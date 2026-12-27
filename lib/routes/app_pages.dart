@@ -9,6 +9,7 @@ import '../features/data_portability/backup_view.dart';
 import '../features/flashcards/deck_view.dart';
 import '../features/flashcards/flashcards_view.dart';
 import '../features/flashcards/study_view.dart';
+import '../features/home_widgets/widgets_view.dart';
 import '../features/model_management/models_view.dart';
 import '../features/notes/note_router.dart';
 import '../features/notes/trash_archive_view.dart';
@@ -52,6 +53,7 @@ abstract final class AppPages {
     GetPage(name: Routes.backup, page: () => const BackupView()),
     GetPage(name: Routes.account, page: () => const AccountView()),
     GetPage(name: Routes.purchase, page: () => const PlansView()),
+    GetPage(name: Routes.widgets, page: () => const WidgetsView()),
     GetPage(name: Routes.trash, page: () => const TrashView()),
     GetPage(name: Routes.privateSpace, page: () => const PrivateSpaceView()),
     GetPage(name: Routes.archive, page: () => const ArchiveView()),

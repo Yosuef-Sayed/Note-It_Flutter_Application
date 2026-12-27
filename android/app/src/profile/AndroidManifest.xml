@@ -4,4 +4,11 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <application>
+        <!-- Shows the widgets without a home screen: adb shell am start -n .../WidgetPreviewActivity -->
+        <activity
+            android:name="com.codejoint.noteit.WidgetPreviewActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight" />
+    </application>
 </manifest>
