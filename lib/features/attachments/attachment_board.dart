@@ -350,15 +350,10 @@ class _TileFace extends StatelessWidget {
     final a = attachment;
     final repo = sl<AttachmentRepository>();
     if (a.isImage) {
-      return FutureBuilder<String>(
-        future: repo.absolutePath(a),
-        builder: (_, s) => s.hasData
-            ? Image.file(File(s.data!), fit: BoxFit.cover, cacheWidth: 600, errorBuilder: (_, _, _) => _card(context))
-            : const SizedBox.shrink(),
-      );
+      return AttachmentImage(a, cacheWidth: 600, otherwise: _card);
     }
     final lang = languageForExtension(p.extension(a.fileName));
-    if (lang != null && lang.id != 'plaintext' && a.sizeBytes < 512 * 1024) {
+    if (a.isHere && lang != null && lang.id != 'plaintext' && a.sizeBytes < 512 * 1024) {
       return FutureBuilder<String>(
         future: repo
             .absolutePath(a)

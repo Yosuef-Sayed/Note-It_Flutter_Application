@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as q;
 import 'package:get/get.dart';
@@ -133,17 +131,11 @@ class _InlineAttachmentState extends State<_InlineAttachment> {
 
   Widget _image(NoteItTokens t) => ClipRRect(
     borderRadius: BorderRadius.circular(Radii.md),
-    child: FutureBuilder<String>(
-      future: sl<AttachmentRepository>().absolutePath(a),
-      builder: (context, s) => s.hasData
-          ? Image.file(
-              File(s.data!),
-              fit: BoxFit.cover,
-              // Decode at display size: full camera photos would use ~50 MB each.
-              cacheWidth: 1080,
-              errorBuilder: (context, _, _) => _card(context),
-            )
-          : Container(height: 140, color: t.sunken),
+    child: AttachmentImage(
+      a,
+      cacheWidth: 1080,
+      otherwise: _card,
+      waiting: Container(height: 140, color: t.sunken),
     ),
   );
 
@@ -159,7 +151,11 @@ class _InlineAttachmentState extends State<_InlineAttachment> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(a.isVideo ? Icons.play_circle_fill_rounded : iconForMime(a.mimeType), color: t.accent, size: 28),
+          Icon(
+            a.isVideo && a.isHere ? Icons.play_circle_fill_rounded : iconForAttachment(a),
+            color: t.accent,
+            size: 28,
+          ),
           const SizedBox(width: Gap.md),
           Flexible(
             child: Column(

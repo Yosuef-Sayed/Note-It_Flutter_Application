@@ -1,31 +1,27 @@
-// Deletes the calling user's cloud account and all synced data.
-// Rows cascade from auth.users; media objects are removed explicitly.
-// Local data on the user's devices is untouched.
-import { createClient } from "jsr:@supabase/supabase-js@2";
-
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+// Deletes the calling person's account and everything it holds: files first,
+// then the account, which takes all its rows along. What is on their devices
+// stays there.
+import { admin, caller, failed, json, rpc } from "../_shared/server.ts";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
-  const auth = req.headers.get("Authorization");
-  if (!auth) return json(401, { error: "unauthorized" });
-  const url = Deno.env.get("SUPABASE_URL")!;
-  const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: auth } },
-  });
-  const { data: { user } } = await userClient.auth.getUser();
-  if (!user) return json(401, { error: "unauthorized" });
-
-  const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  // Remove media objects under "<uid>/" (paged).
-  for (;;) {
-    const { data: objects } = await admin.storage.from("media").list(user.id, { limit: 100 });
-    if (!objects || objects.length === 0) break;
-    await admin.storage.from("media").remove(objects.map((o) => `${user.id}/${o.name}`));
-    if (objects.length < 100) break;
+  const who = await caller(req);
+  if (!who) return json(401, { error: "unauthorized" });
+  try {
+    // Other devices are signed out, so none of them uploads meanwhile.
+    await admin().auth.admin.signOut(who.token, "global");
+    for (;;) {
+      const names = await rpc<string[]>("srv_media_of", { p_user: who.user.id });
+      if (names.length === 0) break;
+      const { data, error } = await admin().storage.from("media").remove(names);
+      if (error) throw error;
+      if (data.length === 0) throw new Error("files could not be removed");
+    }
+    const { error } = await admin().auth.admin.deleteUser(who.user.id);
+    if (error) throw error;
+    return json(200, { ok: true });
+  } catch (e) {
+    failed("delete-account", e);
+    return json(500, { error: "delete_failed" });
   }
-  const { error } = await admin.auth.admin.deleteUser(user.id);
-  if (error) return json(500, { error: "delete_failed" });
-  return json(200, { ok: true });
 });

@@ -104,6 +104,9 @@ class _AddTile extends StatelessWidget {
   }
 }
 
+/// A cloud for a file that is only on another device.
+IconData iconForAttachment(Attachment a) => a.isHere ? iconForMime(a.mimeType) : Icons.cloud_download_outlined;
+
 IconData iconForMime(String mime) {
   if (mime.startsWith('image/')) return Icons.image_outlined;
   if (mime.startsWith('audio/')) return Icons.graphic_eq_rounded;
@@ -114,6 +117,36 @@ IconData iconForMime(String mime) {
   if (mime.contains('sheet') || mime.contains('excel') || mime.contains('csv')) return Icons.table_chart_outlined;
   if (mime.contains('word') || mime.contains('document')) return Icons.article_outlined;
   return Icons.insert_drive_file_outlined;
+}
+
+/// The picture itself, at the size it is shown. [otherwise] stands in for one
+/// that can't be shown, or that is still only in the cloud: scrolling past
+/// must not download anything.
+class AttachmentImage extends StatelessWidget {
+  const AttachmentImage(this.attachment, {super.key, required this.cacheWidth, required this.otherwise, this.waiting});
+  final Attachment attachment;
+
+  /// Full camera photos would take about 50 MB each.
+  final int cacheWidth;
+  final WidgetBuilder otherwise;
+  final Widget? waiting;
+
+  @override
+  Widget build(BuildContext context) => !attachment.isHere
+      ? otherwise(context)
+      : FutureBuilder<String>(
+          future: sl<AttachmentRepository>().absolutePath(attachment),
+          builder: (context, s) => s.hasData
+              ? Image.file(
+                  File(s.data!),
+                  fit: BoxFit.cover,
+                  cacheWidth: cacheWidth,
+                  errorBuilder: (context, _, _) => otherwise(context),
+                )
+              : s.hasError
+              ? otherwise(context)
+              : waiting ?? const SizedBox.shrink(),
+        );
 }
 
 class AttachmentTile extends StatelessWidget {
@@ -136,19 +169,7 @@ class AttachmentTile extends StatelessWidget {
           border: Border.all(color: t.line),
         ),
         clipBehavior: Clip.antiAlias,
-        child: a.isImage
-            ? FutureBuilder<String>(
-                future: sl<AttachmentRepository>().absolutePath(a),
-                builder: (_, s) => s.hasData
-                    ? Image.file(
-                        File(s.data!),
-                        fit: BoxFit.cover,
-                        cacheWidth: 240,
-                        errorBuilder: (_, _, _) => _fileFace(context),
-                      )
-                    : const SizedBox.shrink(),
-              )
-            : _fileFace(context),
+        child: a.isImage ? AttachmentImage(a, cacheWidth: 240, otherwise: _fileFace) : _fileFace(context),
       ),
     );
   }
@@ -158,7 +179,7 @@ class AttachmentTile extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(iconForMime(attachment.mimeType), color: context.tokens.accent),
+        Icon(iconForAttachment(attachment), color: context.tokens.accent),
         const Spacer(),
         Text(
           attachment.fileName,
@@ -173,14 +194,28 @@ class AttachmentTile extends StatelessWidget {
 }
 
 abstract final class AttachmentActions {
+  /// The file on this device, fetched first when it is only in the cloud.
+  /// Null, after saying why, when it can't be had.
+  static Future<String?> pathOf(Attachment a) async {
+    if (!a.isHere) Toast.show('file_fetching'.tr, icon: Icons.cloud_download_outlined);
+    try {
+      return await sl<AttachmentRepository>().absolutePath(a);
+    } on FileElsewhere {
+      Toast.error('files_elsewhere'.tr);
+      return null;
+    }
+  }
+
   static Future<void> openExternal(Attachment a) async {
-    final path = await sl<AttachmentRepository>().absolutePath(a);
+    final path = await pathOf(a);
+    if (path == null) return;
     final r = await OpenFilex.open(path, type: a.mimeType);
     if (r.type != ResultType.done) Toast.show(r.message.isEmpty ? 'file_no_preview'.tr : r.message);
   }
 
   static Future<void> share(Attachment a) async {
-    final path = await sl<AttachmentRepository>().absolutePath(a);
+    final path = await pathOf(a);
+    if (path == null) return;
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(path, mimeType: a.mimeType, name: a.fileName)],

@@ -12,13 +12,11 @@ import 'package:re_highlight/styles/atom-one-dark.dart';
 import 'package:re_highlight/styles/atom-one-light.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../core/di/injector.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
-import '../../domain/repositories/repositories.dart';
 import '../notes/code/code_languages.dart';
 import 'attachment_strip.dart';
 
@@ -31,7 +29,8 @@ class AttachmentPreview extends StatelessWidget {
   final String path;
 
   static Future<void> open(Attachment a) async {
-    final path = await sl<AttachmentRepository>().absolutePath(a);
+    final path = await AttachmentActions.pathOf(a);
+    if (path == null) return;
     if (!await File(path).exists()) {
       Toast.show('something_wrong'.tr);
       return;

@@ -18,9 +18,9 @@ import 'features/clock/time_services.dart';
 import 'features/model_management/model_catalog.dart';
 import 'features/model_management/model_manager.dart';
 import 'features/notifications/notification_service.dart';
+import 'features/plans/billing_service.dart';
 import 'features/plans/plan_service.dart';
 import 'features/privacy/vault_service.dart';
-import 'features/purchases/media_sync_view.dart';
 import 'features/shared/stores.dart';
 import 'features/synchronization/sync_service.dart';
 import 'features/voice_recording/capture_pipeline.dart';
@@ -54,9 +54,9 @@ Future<void> bootstrap() async {
   Get.put(CapturePipeline(transcriber: WhisperTranscriber(models), organizer: organizer), permanent: true);
   Get.put<PageReader>(LlamaPageReader(models), permanent: true);
   Get.put(RecorderService(), permanent: true);
+  Get.put(PlanService(), permanent: true).apply(kv);
   Get.put(SyncService(), permanent: true);
-  Get.put(PlanService(), permanent: true);
-  Get.put(EntitlementService(), permanent: true);
+  Get.put(BillingService(), permanent: true);
   Get.put(NotificationService(), permanent: true);
   // Clock tools restore their state before the first frame so a running
   // timer / Pomodoro shows the right time immediately.
@@ -111,7 +111,7 @@ Future<void> _bootstrapIdle() async {
   await _guard(() => EmptyItems(sl(), sl(), sl(), sl()).sweep());
   await _guard(Get.find<NotificationService>().rescheduleAll);
   await _guard(Get.find<SyncService>().init);
-  await _guard(Get.find<EntitlementService>().init);
+  await _guard(Get.find<BillingService>().init);
   unawaited(pipeline.kick());
 }
 

@@ -1,7 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:get/get.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../../core/localization/app_translations.dart';
 import '../../core/services/settings_service.dart';
@@ -10,11 +11,21 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
-import '../../routes/app_routes.dart';
+import '../plans/plan_service.dart';
+import '../plans/usage_card.dart';
+import '../synchronization/file_sync.dart';
 import '../synchronization/sync_service.dart';
+import 'sign_in_form.dart';
 
-class AccountView extends StatelessWidget {
+class AccountView extends StatefulWidget {
   const AccountView({super.key});
+  @override
+  State<AccountView> createState() => _AccountViewState();
+}
+
+class _AccountViewState extends State<AccountView> {
+  // Read once: the arguments are gone while a sheet is on top.
+  final _signUp = Get.arguments == 'signup';
 
   @override
   Widget build(BuildContext context) {
@@ -23,235 +34,272 @@ class AccountView extends StatelessWidget {
       appBar: AppBar(title: Text('account_sync'.tr)),
       body: !sync.configured
           ? EmptyState(illustration: Illustration.sync, title: 'sync_title'.tr, body: 'sync_not_configured'.tr)
-          : Obx(() => sync.userEmail.value == null ? const _AuthForm() : const _SyncPanel()),
+          : Obx(() => sync.userEmail.value == null ? SignInForm(signUp: _signUp) : const _Panel()),
     );
   }
 }
 
-class _SyncPanel extends StatelessWidget {
-  const _SyncPanel();
+class _Panel extends StatelessWidget {
+  const _Panel();
 
   @override
   Widget build(BuildContext context) {
-    final sync = Get.find<SyncService>();
-    final t = context.tokens;
+    final sync = Get.find<SyncService>(), t = context.tokens;
     return Obx(() {
-      final st = sync.status.value;
-      final color = switch (st) {
-        SyncStatus.idle => t.success,
-        SyncStatus.syncing => t.accent,
-        SyncStatus.error || SyncStatus.offline => t.warning,
-        SyncStatus.off => t.inkFaint,
-      };
+      final plan = PlanService.to.state.value;
       return ListView(
         padding: const EdgeInsets.all(Gap.xl),
         children: [
-          MarginCard(
-            railColor: color,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(st == SyncStatus.syncing ? Icons.sync_rounded : Icons.cloud_done_outlined, color: color),
-                    const SizedBox(width: Gap.md),
-                    Expanded(
-                      child: Text(
-                        sync.userEmail.value ?? '',
-                        style: context.text.titleMedium,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: Gap.sm),
-                Text(sync.statusLabel, style: context.text.bodySmall),
-                if (sync.pending.value > 0)
-                  Text('sync_pending'.trWith({'count': sync.pending.value}), style: context.text.bodySmall),
-                const SizedBox(height: Gap.md),
-                FilledButton.tonalIcon(
-                  onPressed: st == SyncStatus.syncing ? null : sync.syncNow,
-                  icon: const Icon(Icons.sync_rounded),
-                  label: Text('sync_now'.tr),
-                ),
-              ],
-            ),
-          ),
+          const _StatusCard(),
+          if (sync.status.value == SyncStatus.asking) const _WhoseNotes(),
+          if (sync.otherVault.value) const _OtherVault(),
+          const SizedBox(height: Gap.xl),
+          SectionHeader('plan_yours'.tr),
+          const UsageCard(),
           const SizedBox(height: Gap.xl),
           SectionHeader('what_syncs'.tr),
           ListTile(
+            contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.check_circle_rounded, color: t.success),
-            title: Text('what_syncs_free'.tr),
+            title: Text('what_syncs_text'.tr),
           ),
           ListTile(
-            leading: Icon(Icons.lock_outline_rounded, color: t.inkFaint),
-            title: Text('what_syncs_media'.tr),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              plan.mediaLimit > 0 ? Icons.check_circle_rounded : Icons.phone_android_rounded,
+              color: plan.mediaLimit > 0 ? t.success : t.inkFaint,
+            ),
+            title: Text((plan.mediaLimit > 0 ? 'what_syncs_files' : 'what_syncs_files_not').tr),
           ),
-          ListTile(
-            leading: Icon(Icons.perm_media_outlined, color: t.accent),
-            title: Text('media_sync'.tr),
-            subtitle: Text('media_sync_desc'.tr),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Get.toNamed(Routes.purchase),
-          ),
+          if (plan.mediaLimit > 0)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('files_wifi_only'.tr),
+              value: sync.filesOnWifiOnly.value,
+              onChanged: sync.setFilesOnWifiOnly,
+            ),
           const _EmailPrefs(),
           const SizedBox(height: Gap.xl),
           OutlinedButton.icon(
-            onPressed: () async {
-              if (await Dialogs.confirm(title: 'sign_out'.tr, message: 'sign_out_confirm'.tr)) await sync.signOut();
-            },
+            onPressed: () => _signOut(sync),
             icon: const Icon(Icons.logout_rounded),
             label: Text('sign_out'.tr),
           ),
+          const SizedBox(height: Gap.sm),
+          TextButton(onPressed: () => _signOutElsewhere(sync), child: Text('sign_out_elsewhere'.tr)),
           TextButton(
-            onPressed: () async {
-              if (!await Dialogs.confirm(
-                title: 'delete_account'.tr,
-                message: 'delete_account_confirm'.tr,
-                destructive: true,
-              ))
-                return;
-              try {
-                await sync.deleteAccount();
-                Toast.show('deleted'.tr);
-              } catch (_) {
-                Toast.show('something_wrong'.tr);
-              }
-            },
+            onPressed: () => _delete(sync),
             child: Text('delete_account'.tr, style: TextStyle(color: t.danger)),
           ),
         ],
       );
     });
   }
-}
 
-class _AuthForm extends StatefulWidget {
-  const _AuthForm();
-  @override
-  State<_AuthForm> createState() => _AuthFormState();
-}
-
-class _AuthFormState extends State<_AuthForm> {
-  final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
-  final _password = TextEditingController();
-  final _confirm = TextEditingController();
-  late bool _signUp = Get.arguments == 'signup';
-  bool _busy = false;
-  bool _obscure = true;
-
-  @override
-  void dispose() {
-    _email.dispose();
-    _password.dispose();
-    _confirm.dispose();
-    super.dispose();
+  Future<void> _signOut(SyncService sync) async {
+    final n = sync.pending.value;
+    if (!await Dialogs.confirm(
+      title: 'sign_out'.tr,
+      message: n == 0 ? 'sign_out_confirm'.tr : 'sign_out_pending'.trCount(n),
+    )) {
+      return;
+    }
+    try {
+      await sync.signOut();
+    } catch (_) {
+      Toast.error('something_wrong'.tr);
+    }
   }
 
-  Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
-    setState(() => _busy = true);
-    final sync = Get.find<SyncService>();
+  Future<void> _signOutElsewhere(SyncService sync) async {
+    if (!await Dialogs.confirm(title: 'sign_out_elsewhere'.tr, message: 'sign_out_elsewhere_confirm'.tr)) return;
     try {
-      if (_signUp) {
-        await sync.signUp(_email.text, _password.text);
-        Toast.show('check_email_confirm'.tr);
-        setState(() => _signUp = false);
-      } else {
-        await sync.signIn(_email.text, _password.text);
-      }
-    } on AuthException catch (e) {
-      // Supabase messages are generic (no account enumeration).
-      Toast.show(e.message);
+      await sync.api.signOut(elsewhere: true);
+      Toast.success('sign_out_elsewhere_done'.tr);
     } catch (_) {
-      Toast.show('sync_status_offline'.tr);
+      Toast.error('sync_offline_now'.tr);
+    }
+  }
+
+  /// Says plainly what goes and what stays before anything is deleted.
+  Future<void> _delete(SyncService sync) async {
+    final state = PlanService.to.state.value;
+    final store = state.isPaid && state.source == 'google_play' && state.autoRenews;
+    if (!await Dialogs.confirm(
+      title: 'delete_account'.tr,
+      message: ['delete_account_confirm'.tr, if (store) 'delete_account_subscription'.tr].join('\n\n'),
+      confirmLabel: 'continue'.tr,
+      destructive: true,
+    )) {
+      return;
+    }
+    final left = await sync.bringFilesHere();
+    if (left > 0 &&
+        !await Dialogs.confirm(
+          title: 'delete_account'.tr,
+          message: 'delete_account_files'.trCount(left),
+          confirmLabel: 'delete_account'.tr,
+          destructive: true,
+        )) {
+      return;
+    }
+    try {
+      await sync.deleteAccount();
+      Toast.success('delete_account_done'.tr);
+    } catch (_) {
+      Toast.error('delete_account_failed'.tr);
+    }
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  const _StatusCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = Get.find<SyncService>(), t = context.tokens;
+    return Obx(() {
+      final s = sync.status.value;
+      final (color, icon) = switch (s) {
+        SyncStatus.idle => (t.success, Icons.cloud_done_outlined),
+        SyncStatus.syncing => (t.accent, Icons.cloud_sync_outlined),
+        SyncStatus.offline => (t.warning, Icons.cloud_off_outlined),
+        SyncStatus.full => (t.warning, Icons.cloud_outlined),
+        SyncStatus.error || SyncStatus.asking => (t.warning, Icons.cloud_queue_rounded),
+        SyncStatus.off => (t.inkFaint, Icons.cloud_off_outlined),
+      };
+      final files = sync.files, moving = files.total.value > 0;
+      final hold = switch (files.hold.value) {
+        FileSyncHold.wifi => 'files_hold_wifi',
+        FileSyncHold.full => 'files_hold_full',
+        FileSyncHold.tooBig => 'files_hold_big',
+        FileSyncHold.failed => 'files_hold_failed',
+        FileSyncHold.none => null,
+      };
+      return MarginCard(
+        railColor: color,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: color),
+                const SizedBox(width: Gap.md),
+                Expanded(
+                  child: Text(
+                    sync.userEmail.value ?? '',
+                    style: context.text.titleMedium,
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.start,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Gap.sm),
+            Text(sync.statusLabel, style: context.text.bodySmall),
+            if (sync.pending.value > 0 && s != SyncStatus.syncing)
+              Text('sync_pending'.trWith({'count': sync.pending.value}), style: context.text.bodySmall),
+            if (moving) ...[
+              const SizedBox(height: Gap.md),
+              Text(
+                'files_moving'.trWith({'done': files.done.value + 1, 'total': files.total.value}),
+                style: context.text.bodySmall,
+              ),
+              const SizedBox(height: Gap.xs),
+              LinearProgressIndicator(value: files.done.value / files.total.value),
+            ] else if (hold != null) ...[
+              const SizedBox(height: Gap.xs),
+              Text(hold.tr, style: context.text.bodySmall),
+            ],
+            if (s != SyncStatus.asking) ...[
+              const SizedBox(height: Gap.md),
+              FilledButton.tonalIcon(
+                onPressed: s == SyncStatus.syncing ? null : sync.syncNow,
+                icon: const Icon(Icons.sync_rounded),
+                label: Text('sync_now'.tr),
+              ),
+            ],
+          ],
+        ),
+      );
+    });
+  }
+}
+
+/// Signed in with another account than the notes on this phone belong to.
+class _WhoseNotes extends StatelessWidget {
+  const _WhoseNotes();
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = Get.find<SyncService>();
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.md),
+      child: MarginCard(
+        railColor: context.tokens.warning,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('whose_notes'.tr, style: context.text.titleMedium),
+            const SizedBox(height: Gap.xs),
+            Text('whose_notes_body'.tr, style: context.text.bodyMedium),
+            const SizedBox(height: Gap.md),
+            FilledButton(onPressed: sync.addNotesHere, child: Text('whose_notes_add'.tr)),
+            TextButton(onPressed: sync.signOut, child: Text('sign_out'.tr)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A private space was set up here before signing in, and the account has
+/// another one.
+class _OtherVault extends StatefulWidget {
+  const _OtherVault();
+  @override
+  State<_OtherVault> createState() => _OtherVaultState();
+}
+
+class _OtherVaultState extends State<_OtherVault> {
+  bool _busy = false;
+
+  Future<void> _join() async {
+    final code = await Dialogs.prompt(
+      title: 'other_vault_code'.tr,
+      help: 'other_vault_code_help'.tr,
+      action: 'continue'.tr,
+    );
+    if (code == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final ok = await Get.find<SyncService>().joinVault(code);
+      ok ? Toast.success('other_vault_done'.tr) : Toast.error('recovery_wrong'.tr);
+    } catch (_) {
+      Toast.error('something_wrong'.tr);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Form(
-      key: _form,
-      child: ListView(
-        padding: const EdgeInsets.all(Gap.xl),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: Gap.md),
+    child: MarginCard(
+      railColor: context.tokens.warning,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Center(child: IllustrationView(Illustration.sync, size: 130)),
-          const SizedBox(height: Gap.lg),
-          Text(_signUp ? 'sign_up'.tr : 'sign_in'.tr, style: context.text.headlineMedium, textAlign: TextAlign.center),
-          const SizedBox(height: Gap.sm),
-          Text('account_optional'.tr, style: context.text.bodySmall, textAlign: TextAlign.center),
-          const SizedBox(height: Gap.xxl),
-          TextFormField(
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: 'email'.tr, prefixIcon: const Icon(Icons.alternate_email_rounded)),
-            validator: (v) =>
-                RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v?.trim() ?? '') ? null : 'invalid_email'.tr,
-          ),
+          Text('other_vault'.tr, style: context.text.titleMedium),
+          const SizedBox(height: Gap.xs),
+          Text('other_vault_body'.tr, style: context.text.bodyMedium),
           const SizedBox(height: Gap.md),
-          TextFormField(
-            controller: _password,
-            obscureText: _obscure,
-            autofillHints: [_signUp ? AutofillHints.newPassword : AutofillHints.password],
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(
-              labelText: 'password'.tr,
-              prefixIcon: const Icon(Icons.lock_outline_rounded),
-              suffixIcon: IconButton(
-                icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                onPressed: () => setState(() => _obscure = !_obscure),
-              ),
-            ),
-            validator: (v) => (v ?? '').length >= 8 ? null : 'password_short'.tr,
-          ),
-          if (_signUp) ...[
-            const SizedBox(height: Gap.md),
-            TextFormField(
-              controller: _confirm,
-              obscureText: true,
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: 'password_confirm'.tr,
-                prefixIcon: const Icon(Icons.lock_outline_rounded),
-              ),
-              validator: (v) => v == _password.text ? null : 'passwords_mismatch'.tr,
-            ),
-          ],
-          const SizedBox(height: Gap.xl),
-          FilledButton(
-            onPressed: _busy ? null : _submit,
-            child: _busy
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : Text(_signUp ? 'sign_up'.tr : 'sign_in'.tr),
-          ),
-          if (!_signUp)
-            TextButton(
-              onPressed: () async {
-                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim())) {
-                  Toast.show('invalid_email'.tr);
-                  return;
-                }
-                try {
-                  await Get.find<SyncService>().resetPassword(_email.text);
-                } catch (_) {}
-                Toast.show('reset_sent'.tr);
-              },
-              child: Text('forgot_password'.tr),
-            ),
-          TextButton(
-            onPressed: () => setState(() => _signUp = !_signUp),
-            child: Text(_signUp ? 'have_account'.tr : 'no_account'.tr, style: TextStyle(color: t.accent)),
-          ),
+          FilledButton.tonal(onPressed: _busy ? null : _join, child: Text('other_vault_join'.tr)),
         ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _EmailPrefs extends StatefulWidget {
@@ -261,39 +309,50 @@ class _EmailPrefs extends StatefulWidget {
 }
 
 class _EmailPrefsState extends State<_EmailPrefs> {
-  bool _daily = false;
-  bool _overdue = false;
-  bool _loaded = false;
+  final _api = Get.find<SyncService>().api;
+  bool _daily = false, _overdue = false, _loaded = false;
 
   @override
   void initState() {
     super.initState();
-    Get.find<SyncService>()
-        .emailPrefs()
-        .then((p) {
-          if (!mounted) return;
-          setState(() {
-            _daily = p?['email_daily'] == true;
-            _overdue = p?['email_overdue'] == true;
-            _loaded = true;
-          });
-        })
-        .catchError((_) {
-          if (mounted) setState(() => _loaded = true);
-        });
+    unawaited(_load());
   }
 
-  Future<void> _save() async {
-    final settings = Get.find<SettingsService>();
+  Future<void> _load() async {
     try {
-      await Get.find<SyncService>().setEmailPrefs(
-        daily: _daily,
-        overdue: _overdue,
-        timezone: await FlutterTimezone.getLocalTimezone().then((t) => t.identifier),
-        dailyMinute: settings.dailySummaryMinute.value,
-      );
+      final p = await _api.profile();
+      if (!mounted) return;
+      setState(() {
+        _daily = p?['email_daily'] == true;
+        _overdue = p?['email_overdue'] == true;
+        _loaded = true;
+      });
     } catch (_) {
-      Toast.show('sync_status_offline'.tr);
+      // Offline: shown the next time.
+    }
+  }
+
+  Future<void> _set({bool? daily, bool? overdue}) async {
+    final before = (_daily, _overdue);
+    setState(() {
+      _daily = daily ?? _daily;
+      _overdue = overdue ?? _overdue;
+    });
+    try {
+      await _api.saveProfile({
+        'email_daily': _daily,
+        'email_overdue': _overdue,
+        'timezone': (await FlutterTimezone.getLocalTimezone()).identifier,
+        'daily_minute': Get.find<SettingsService>().dailySummaryMinute.value,
+        'locale': Get.locale?.languageCode == 'ar' ? 'ar' : 'en',
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _daily = before.$1;
+        _overdue = before.$2;
+      });
+      Toast.error('sync_offline_now'.tr);
     }
   }
 
@@ -303,25 +362,20 @@ class _EmailPrefsState extends State<_EmailPrefs> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const SizedBox(height: Gap.xl),
         SectionHeader('email_notifications'.tr),
         Text('email_notifications_desc'.tr, style: context.text.bodySmall),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text('email_daily'.tr),
           value: _daily,
-          onChanged: (v) {
-            setState(() => _daily = v);
-            _save();
-          },
+          onChanged: (v) => _set(daily: v),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text('email_overdue'.tr),
           value: _overdue,
-          onChanged: (v) {
-            setState(() => _overdue = v);
-            _save();
-          },
+          onChanged: (v) => _set(overdue: v),
         ),
       ],
     );

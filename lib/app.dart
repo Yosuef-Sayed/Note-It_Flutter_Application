@@ -9,9 +9,7 @@ import 'core/services/settings_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/notifications/notification_service.dart';
 import 'features/plans/plan_service.dart';
-import 'features/purchases/media_sync_view.dart';
 import 'features/shared/stores.dart';
-import 'features/synchronization/sync_service.dart';
 import 'features/voice_recording/capture_pipeline.dart';
 import 'routes/app_pages.dart';
 import 'routes/app_routes.dart';
@@ -53,8 +51,6 @@ class _NoteItAppState extends State<NoteItApp> with WidgetsBindingObserver {
     ns.refreshPermissionState();
     ns.checkTimezoneChange();
     Get.find<CapturePipeline>().kick();
-    Get.find<SyncService>().syncNow();
-    Get.find<EntitlementService>().refreshFromServer();
   }
 
   @override

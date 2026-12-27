@@ -92,6 +92,8 @@ class SyncEngine {
       // Deletions the previous account was still to hear about.
       await _db.customStatement('DELETE FROM $e WHERE deleted_at IS NOT NULL');
     }
+    // Files that are only in the other account stay there.
+    await _db.customStatement("DELETE FROM attachments WHERE relative_path = ''");
     await _db.customStatement('UPDATE attachments SET remote_key = NULL');
     await _db.deleteKv(_kVault);
     await _db.deleteKv(_kLater);

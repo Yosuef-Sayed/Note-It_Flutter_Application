@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -60,8 +61,54 @@ class LocalApi implements CloudApi {
   LocalApi(this.cloud, this.userId);
   final LocalCloud cloud;
 
-  @override
   String? userId;
+  final _users = StreamController<CloudUser?>.broadcast();
+
+  @override
+  bool get configured => true;
+  @override
+  Future<void> start() async {}
+  @override
+  CloudUser? get user => userId == null ? null : (id: userId!, email: '$userId@example.com');
+  @override
+  Stream<CloudUser?> get users => _users.stream;
+
+  void signIn(String id) {
+    userId = id;
+    _users.add(user);
+  }
+
+  // Codes and sessions are Supabase's own; the screens are tested apart.
+  @override
+  Future<void> sendCode(String email) => throw UnimplementedError();
+  @override
+  Future<void> enterCode(String email, String code) => throw UnimplementedError();
+
+  @override
+  Future<void> signOut({bool elsewhere = false}) async {
+    if (elsewhere) return;
+    userId = null;
+    _users.add(null);
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    if (offline) throw const SocketException('offline');
+    await cloud.sql("delete from auth.users where id = '$userId'");
+    await signOut();
+  }
+
+  @override
+  Future<Map<String, dynamic>?> profile() async => (await _list('select * from public.profiles')).firstOrNull;
+
+  @override
+  Future<void> saveProfile(Map<String, Object?> values) => throw UnimplementedError();
+
+  @override
+  Future<Map<String, dynamic>> checkPurchase([Map<String, Object?>? purchase]) => throw UnimplementedError();
+
+  @override
+  CloudProblem problem(Object error) => error is SocketException ? CloudProblem.offline : CloudProblem.other;
 
   /// Called on the way to the server, to have something happen meanwhile.
   Future<void> Function()? during;

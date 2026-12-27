@@ -21,11 +21,12 @@ import 'package:note_it/features/clock/alarm_service.dart';
 import 'package:note_it/features/clock/time_services.dart';
 import 'package:note_it/features/model_management/model_manager.dart';
 import 'package:note_it/features/notifications/notification_service.dart';
+import 'package:note_it/features/plans/billing_service.dart';
 import 'package:note_it/features/plans/plan_service.dart';
 import 'package:note_it/features/privacy/vault_service.dart';
-import 'package:note_it/features/purchases/media_sync_view.dart';
 import 'package:note_it/features/scanner/page_reader.dart';
 import 'package:note_it/features/shared/stores.dart';
+import 'package:note_it/features/synchronization/cloud_api.dart';
 import 'package:note_it/features/synchronization/sync_service.dart';
 import 'package:note_it/features/voice_recording/capture_pipeline.dart';
 import 'package:note_it/features/voice_recording/recorder_service.dart';
@@ -37,7 +38,7 @@ import 'fake_vault.dart';
 /// Real repositories on an in-memory database, real screens and strings; no
 /// platform plugins. Widget tests exercise the same wiring as the app.
 class Harness {
-  static Future<Map<String, String>> setUp() async {
+  static Future<Map<String, String>> setUp({CloudApi cloud = const SupabaseApi()}) async {
     Get.testMode = true;
     // Plugins that start listening on their own answer with silence.
     for (final c in [
@@ -75,9 +76,9 @@ class Harness {
     );
     Get.put<PageReader>(LlamaPageReader(models), permanent: true);
     Get.put(RecorderService(), permanent: true);
-    Get.put(SyncService(), permanent: true);
-    Get.put(PlanService(), permanent: true);
-    Get.put(EntitlementService(), permanent: true);
+    Get.put(PlanService(), permanent: true).apply(kv);
+    Get.put(SyncService(api: cloud), permanent: true);
+    Get.put(BillingService(), permanent: true);
     Get.put(NotificationService(), permanent: true).permissionGranted.value = true;
     await Get.put(StopwatchService(), permanent: true).restore(kv);
     await Get.put(TimerService(), permanent: true).restore(kv);
@@ -148,13 +149,16 @@ class Harness {
   static Future<void> close(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 3));
+    // Their timers run for as long as the app does.
+    await Get.delete<SyncService>(force: true);
+    await Get.delete<PlanService>(force: true);
   }
 }
 
 /// A widget test with the app's data layer around it.
-void appTest(String name, Future<void> Function(WidgetTester tester) body) {
+void appTest(String name, Future<void> Function(WidgetTester tester) body, {CloudApi Function()? cloud}) {
   testWidgets(name, (tester) async {
-    await tester.runAsync(Harness.setUp);
+    await tester.runAsync(() => Harness.setUp(cloud: cloud?.call() ?? const SupabaseApi()));
     addTearDown(Harness.tearDown);
     await body(tester);
     expect(tester.takeException(), isNull);

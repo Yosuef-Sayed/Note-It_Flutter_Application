@@ -1,0 +1,16 @@
+project_id = "note-it"
+
+# Every function checks its caller itself: people by asking the auth server,
+# Google by its signature, the scheduler by a shared secret. The gateway's own
+# check only knows the old kind of key.
+[functions.verify-purchase]
+verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = false
+
+[functions.play-notifications]
+verify_jwt = false
+
+[functions.jobs]
+verify_jwt = false

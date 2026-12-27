@@ -200,7 +200,11 @@ class _OrganizeViewState extends State<OrganizeView> {
       message: (open ? 'unlock_folder_body' : 'lock_folder_body').trWith({'name': f.name}),
     );
     if (!ok || !await PrivacyGate.ensure()) return;
-    await sl<NoteRepository>().setFolderLock(f.id, level);
+    try {
+      await sl<NoteRepository>().setFolderLock(f.id, level);
+    } on FileElsewhere {
+      return Toast.error('files_elsewhere_lock'.tr);
+    }
     Toast.success(
       open ? 'note_unlocked'.tr : 'folder_locked'.tr,
       icon: open ? Icons.lock_open_rounded : Icons.lock_rounded,

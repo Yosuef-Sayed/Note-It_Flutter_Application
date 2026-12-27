@@ -12,6 +12,7 @@ import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../privacy/vault_service.dart';
+import '../synchronization/sync_service.dart';
 import 'rich_text.dart';
 
 /// Panels that open above the keyboard without taking focus from the text.
@@ -33,6 +34,7 @@ class NoteEditorController extends GetxController {
   final _repo = sl<NoteRepository>();
   final _files = sl<AttachmentRepository>();
   final _settings = Get.find<SettingsService>();
+  final _sync = Get.find<SyncService>();
 
   final note = Rxn<Note>();
   final look = Rx<EditorLook>((tint: 0, color: null, fontSize: 16, exists: false));
@@ -106,6 +108,7 @@ class NoteEditorController extends GetxController {
 
   void _attach(Note n) {
     note.value = n;
+    _sync.noteOpened(n.id);
     _look();
     _noteSub?.cancel();
     // Keep metadata (pin, folder, tags, tint) in sync with edits made from
@@ -392,6 +395,7 @@ class NoteEditorController extends GetxController {
 
   @override
   void onClose() {
+    if (note.value case final n?) _sync.noteClosed(n.id);
     _lifecycle.dispose();
     VaultService.to.beforeLock.remove(save);
     _debounce?.cancel();

@@ -31,6 +31,7 @@ class FileSync extends GetxService {
 
   /// Attachments being fetched right now.
   final fetching = <String>{}.obs;
+  final _fetches = <String, Future<bool>>{};
   bool _busy = false;
 
   static const _missing = "deleted_at IS NULL AND relative_path = '' AND remote_key IS NOT NULL";
@@ -129,8 +130,13 @@ class FileSync extends GetxService {
   }
 
   /// Brings one file here, now. False when that didn't work.
-  Future<bool> fetch(String id) async {
-    if (!fetching.add(id)) return false;
+  Future<bool> fetch(String id) => _fetches[id] ??= _fetch(id).whenComplete(() {
+    // Not as an arrow: returning the removed future would wait for itself.
+    _fetches.remove(id);
+  });
+
+  Future<bool> _fetch(String id) async {
+    fetching.add(id);
     File? part;
     try {
       final a = await (_db.select(_db.attachments)..where((x) => x.id.equals(id))).getSingleOrNull();

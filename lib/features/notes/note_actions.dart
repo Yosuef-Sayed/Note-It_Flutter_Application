@@ -36,7 +36,11 @@ abstract final class NoteActions {
     if (fresh == null) return;
     final folder = Get.find<OrganizationStore>().folder(fresh.folderId);
     if (folder != null && folder.lock.index > level.index) return Toast.show('in_locked_folder'.tr);
-    await _repo.setLock(note.id, level);
+    try {
+      await _repo.setLock(note.id, level);
+    } on FileElsewhere {
+      return Toast.error('files_elsewhere_lock'.tr);
+    }
     if (fromEditor) Get.back();
     final message = switch (level) {
       LockLevel.open => 'note_unlocked'.tr,

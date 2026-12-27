@@ -16,7 +16,7 @@ import '../features/notifications/reminders_view.dart';
 import '../features/onboarding/onboarding_view.dart';
 import '../features/organization/organize_view.dart';
 import '../features/privacy/private_space_view.dart';
-import '../features/purchases/media_sync_view.dart';
+import '../features/plans/plans_view.dart';
 import '../features/recurring_tasks/routines_view.dart';
 import '../features/scanner/scan_view.dart';
 import '../features/search/search_view.dart';
@@ -51,7 +51,7 @@ abstract final class AppPages {
     GetPage(name: Routes.settings, page: () => const SettingsView()),
     GetPage(name: Routes.backup, page: () => const BackupView()),
     GetPage(name: Routes.account, page: () => const AccountView()),
-    GetPage(name: Routes.purchase, page: () => const MediaSyncView()),
+    GetPage(name: Routes.purchase, page: () => const PlansView()),
     GetPage(name: Routes.trash, page: () => const TrashView()),
     GetPage(name: Routes.privateSpace, page: () => const PrivateSpaceView()),
     GetPage(name: Routes.archive, page: () => const ArchiveView()),
