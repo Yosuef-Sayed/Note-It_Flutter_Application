@@ -9,6 +9,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
+import '../../../domain/entities/note_table.dart';
 import '../note_export.dart';
 import 'pdf_bidi.dart';
 
@@ -134,6 +135,46 @@ class PdfLayout {
           },
         ),
     ];
+  }
+
+  /// A table as one widget for each row, so a long one flows across pages.
+  Future<List<pw.Widget>> table(NoteTable t, double width, {required bool rtl}) async {
+    const pad = 5.0, line = pw.BorderSide(color: PdfColor.fromInt(0xFFB8B2CC), width: 0.6);
+    // Columns as wide as their text asks for, within reason.
+    final want = [
+      for (var c = 0; c < t.columns; c++) t.rows.map((r) => r[c].length).fold(4, math.max).clamp(4, 40).toDouble(),
+    ];
+    final total = want.fold<double>(0, (a, b) => a + b);
+    final widths = [for (final w in want) width * w / total];
+    final out = <pw.Widget>[];
+    for (final (i, row) in t.rows.indexed) {
+      final cells = <pw.Widget>[];
+      for (var c = 0; c < t.columns; c++) {
+        final text = DocLine([
+          DocSpan(row[c], bold: i == 0),
+        ], rtl: rtl && !row[c].contains(RegExp('[A-Za-z]')) ? true : null);
+        cells.add(
+          pw.Container(
+            width: widths[c],
+            padding: const pw.EdgeInsets.symmetric(horizontal: pad, vertical: 2.5),
+            child: pw.Column(children: await paragraph(text, widths[c] - pad * 2, size: 10)),
+          ),
+        );
+      }
+      out.add(
+        pw.Container(
+          decoration: pw.BoxDecoration(
+            color: i == 0 ? const PdfColor.fromInt(0xFFF3F1FA) : null,
+            border: pw.Border(top: i == 0 ? line : pw.BorderSide.none, bottom: line, left: line, right: line),
+          ),
+          child: pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: rtl ? cells.reversed.toList() : cells,
+          ),
+        ),
+      );
+    }
+    return out;
   }
 
   void _background(PdfGraphics c, DocLine l, double width, double height, bool rtl) {

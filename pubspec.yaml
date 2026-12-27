@@ -78,6 +78,8 @@ dependencies:
   video_player: ^2.14.1
   pdfx: ^2.11.1
   cryptography: ^2.9.0
+  image: ^4.15.1
+  image_picker: ^1.2.4
 
 dev_dependencies:
   bidi: ^2.0.13 # reference implementation the PDF text order is tested against

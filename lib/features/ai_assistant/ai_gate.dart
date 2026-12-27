@@ -19,9 +19,9 @@ class AiGate {
     final before = _last;
     final done = Completer<void>();
     _last = done.future;
-    _waiting++;
+    final busy = _waiting++ > 0;
     try {
-      await before;
+      if (busy) await before;
       return await job();
     } finally {
       _waiting--;

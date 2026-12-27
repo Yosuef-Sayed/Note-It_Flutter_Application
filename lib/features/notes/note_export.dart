@@ -39,12 +39,16 @@ class DocLine {
     this.quote = false,
     this.codeBlock = false,
     this.attachmentId,
+    this.table,
     this.rtl,
   });
   final bool? rtl;
 
   /// Set when this line is an attachment placed between lines of text.
   final String? attachmentId;
+
+  /// Set when this line is a table.
+  final NoteTable? table;
   final List<DocSpan> spans;
   final int? header; // 1..3
   final String? list; // bullet | ordered | checked | unchecked
@@ -55,7 +59,7 @@ class DocLine {
 
   /// The paragraph's direction in the editor; without one, the direction of
   /// its first letter, which is how the editor decides too.
-  bool get isRtl => rtl ?? (detectDirection(text) == TextDirection.rtl);
+  bool get isRtl => rtl ?? (detectDirection(table?.text ?? text) == TextDirection.rtl);
 }
 
 /// Parses the editor's Quill Delta JSON into lines; falls back to plain
@@ -83,6 +87,11 @@ List<DocLine> parseDelta(String body, String plainFallback) {
         if (spans.isNotEmpty) lines.add(DocLine(spans));
         spans = <DocSpan>[];
         lines.add(DocLine(const [], attachmentId: id));
+        afterEmbed = true;
+      } else if (NoteTable.decode(ins[NoteTable.embedType]) case final table?) {
+        if (spans.isNotEmpty) lines.add(DocLine(spans));
+        spans = <DocSpan>[];
+        lines.add(DocLine(const [], table: table));
         afterEmbed = true;
       }
       continue; // other embeds are not text
@@ -126,7 +135,11 @@ List<DocLine> parseDelta(String body, String plainFallback) {
   }
   if (spans.isNotEmpty) lines.add(DocLine(spans));
   // Drop the trailing empty line Quill always keeps.
-  while (lines.isNotEmpty && lines.last.text.isEmpty && lines.last.list == null && lines.last.attachmentId == null) {
+  while (lines.isNotEmpty &&
+      lines.last.text.isEmpty &&
+      lines.last.list == null &&
+      lines.last.attachmentId == null &&
+      lines.last.table == null) {
     lines.removeLast();
   }
   return lines;
@@ -169,6 +182,10 @@ abstract final class NoteExporter {
         if (_file(l, files) case final f?) b.writeln('[${f.name}]');
         continue;
       }
+      if (l.table case final table?) {
+        b.writeln(table.text);
+        continue;
+      }
       n = l.list == 'ordered' ? n + 1 : 0;
       b.writeln('${_bullet(l, n)}${l.text}');
     }
@@ -191,11 +208,24 @@ abstract final class NoteExporter {
       return t;
     }
 
-    final b = StringBuffer();
-    if (note.title.trim().isNotEmpty)
-      b
-        ..writeln('# ${note.title.trim()}')
-        ..writeln();
+    final b = <String>[
+      if (note.title.trim().isNotEmpty) ...['# ${note.title.trim()}', ''],
+    ];
+    // Tables and files need an empty line around them. One that is already
+    // there is enough, or every export and import would add another.
+    var apart = false;
+    void line(String s) {
+      if (apart && s.trim().isNotEmpty) b.add('');
+      apart = false;
+      b.add(s);
+    }
+
+    void block(String s) {
+      if (b.isNotEmpty && b.last.isNotEmpty) b.add('');
+      b.add(s);
+      apart = true;
+    }
+
     var n = 0;
     var inCode = false;
     String link(ExportFile f) {
@@ -207,15 +237,19 @@ abstract final class NoteExporter {
     final lines = parseDelta(note.body, note.plainText);
     for (final l in lines) {
       if (l.attachmentId != null) {
-        if (_file(l, files) case final f?) b.writeln('\n${link(f)}\n');
+        if (_file(l, files) case final f?) block(link(f));
+        continue;
+      }
+      if (l.table case final table?) {
+        block(table.toMarkdown());
         continue;
       }
       if (l.codeBlock != inCode) {
-        b.writeln('```');
+        line('```');
         inCode = l.codeBlock;
       }
       if (inCode) {
-        b.writeln(l.text);
+        line(l.text);
         continue;
       }
       n = l.list == 'ordered' ? n + 1 : 0;
@@ -226,13 +260,13 @@ abstract final class NoteExporter {
         'unchecked' => '- [ ] ',
         _ => l.header != null ? '${'#' * (l.header! + 1)} ' : (l.quote ? '> ' : ''),
       };
-      b.writeln('$prefix${l.spans.map(inline).join()}');
+      line('$prefix${l.spans.map(inline).join()}');
     }
-    if (inCode) b.writeln('```');
+    if (inCode) line('```');
     for (final f in _below(lines, files)) {
-      b.writeln('\n${link(f)}');
+      block(link(f));
     }
-    return b.toString().trimRight();
+    return b.join('\n').trimRight();
   }
 
   static Future<List<int>> toPdf(Note note, {List<ExportFile> files = const []}) async {
@@ -273,6 +307,13 @@ abstract final class NoteExporter {
         if (_file(l, files) case final f?) await attachment(f);
         continue;
       }
+      if (l.table case final table?) {
+        out
+          ..add(pw.SizedBox(height: 6))
+          ..addAll(await layout.table(table, width, rtl: l.isRtl))
+          ..add(pw.SizedBox(height: 8));
+        continue;
+      }
       n = l.list == 'ordered' ? n + 1 : 0;
       if (l.header != null) out.add(pw.SizedBox(height: 8));
       out.addAll(await layout.paragraph(l, width, number: n));
@@ -300,6 +341,8 @@ abstract final class NoteExporter {
     );
     return doc.save();
   }
+
+  static final _latin = RegExp('[A-Za-z]');
 
   static String _xml(String s) =>
       s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -351,6 +394,29 @@ abstract final class NoteExporter {
       );
     }
 
+    void table(NoteTable t, {required bool rtl}) {
+      const border = 'w:val="single" w:sz="4" w:space="0" w:color="B8B2CC"';
+      body
+        ..write('<w:tbl><w:tblPr>${rtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="5000" w:type="pct"/><w:tblBorders>')
+        ..write(
+          [
+            for (final s in ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']) '<w:$s $border/>',
+          ].join(),
+        )
+        ..write('</w:tblBorders></w:tblPr><w:tblGrid>${'<w:gridCol/>' * t.columns}</w:tblGrid>');
+      for (final (i, row) in t.rows.indexed) {
+        body.write('<w:tr>${i == 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}');
+        for (final cell in row) {
+          body.write('<w:tc><w:tcPr><w:tcW w:w="${5000 ~/ t.columns}" w:type="pct"/></w:tcPr>');
+          para([DocSpan(cell, bold: i == 0)], rtl: DocLine([DocSpan(cell)]).isRtl || (rtl && !_latin.hasMatch(cell)));
+          body.write('</w:tc>');
+        }
+        body.write('</w:tr>');
+      }
+      // Word needs a paragraph between two tables and after the last one.
+      body.write('</w:tbl><w:p/>');
+    }
+
     if (note.title.trim().isNotEmpty) {
       para([DocSpan(note.title.trim())], style: 'Title', rtl: DocLine([DocSpan(note.title)]).isRtl);
     }
@@ -359,6 +425,10 @@ abstract final class NoteExporter {
     for (final l in lines) {
       if (l.attachmentId != null) {
         if (_file(l, files) case final f?) attachment(f);
+        continue;
+      }
+      if (l.table case final t?) {
+        table(t, rtl: l.isRtl);
         continue;
       }
       n = l.list == 'ordered' ? n + 1 : 0;

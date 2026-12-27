@@ -37,6 +37,10 @@
 		<true/>
 		<key>LSSupportsOpeningDocumentsInPlace</key>
 		<false/>
+		<key>NSCameraUsageDescription</key>
+		<string>Note It! uses the camera to scan pages into notes. Photos are read on your device.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Note It! opens the photos you choose, to scan them into notes.</string>
 		<key>NSFaceIDUsageDescription</key>
 		<string>Note It! uses Face ID to open the private notes you locked with it.</string>
 		<key>NSMicrophoneUsageDescription</key>

@@ -36,6 +36,7 @@ class _HubBody extends StatelessWidget {
           _Tool(Icons.style_rounded, 'flashcards'.tr, Routes.flashcards, color: const Color(0xFF6E5BF5)),
           _Tool(Icons.timer_outlined, 'pomodoro'.tr, Routes.pomodoro, color: const Color(0xFFFF6B4A)),
           _Tool(Icons.touch_app_rounded, 'counters'.tr, Routes.counters, color: const Color(0xFF14A896)),
+          _Tool(Icons.document_scanner_outlined, 'scanner'.tr, Routes.scan, color: const Color(0xFF3B82F6)),
         ],
       ),
       (

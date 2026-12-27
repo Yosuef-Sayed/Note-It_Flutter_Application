@@ -11,14 +11,17 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../routes/app_routes.dart';
 import '../ai_assistant/note_ai_tools.dart';
 import '../attachments/attachment_board.dart';
 import '../attachments/attachment_strip.dart';
 import '../plans/plan_service.dart';
+import '../scanner/scan_controller.dart';
 import '../shared/stores.dart';
 import 'note_actions.dart';
 import 'note_attachment_embed.dart';
 import 'note_editor_controller.dart';
+import 'note_table_embed.dart';
 import 'note_history_sheet.dart';
 
 class NoteEditorView extends StatefulWidget {
@@ -172,7 +175,7 @@ class _Page extends StatelessWidget {
                       padding: EdgeInsets.zero,
                       autoFocus: false,
                       customStyles: metrics.styles(context),
-                      embedBuilders: [AttachmentEmbedBuilder(c)],
+                      embedBuilders: [AttachmentEmbedBuilder(c), TableEmbedBuilder(c.quill)],
                       unknownEmbedBuilder: const _UnknownEmbed(),
                     ),
                   ),
@@ -375,6 +378,19 @@ class _EditorToolbar extends StatelessWidget {
                             if (typing) c.focus.requestFocus();
                           },
                         ),
+                        _ToolBtn(
+                          icon: Icons.document_scanner_outlined,
+                          tooltip: 'scan_to_note'.tr,
+                          onTap: () => Get.toNamed<void>(
+                            Routes.scan,
+                            arguments: ScanArgs(
+                              onInsert: (text, attach) async {
+                                c.insertDelta(text);
+                                if (attach != null) await attach((await c.ensureNote()).id);
+                              },
+                            ),
+                          ),
+                        ),
                         Obx(
                           () => _ToolBtn(
                             icon: Icons.format_size_rounded,
@@ -392,6 +408,14 @@ class _EditorToolbar extends StatelessWidget {
                         btn(Icons.format_list_numbered_rounded, 'numbered', q.Attribute.ol),
                         btn(Icons.format_quote_rounded, 'quote', q.Attribute.blockQuote),
                         btn(Icons.format_textdirection_r_to_l_rounded, 'text_direction', q.Attribute.rtl),
+                        _ToolBtn(
+                          icon: Icons.table_chart_outlined,
+                          tooltip: 'table'.tr,
+                          onTap: () async {
+                            final table = await TableSheet.open(null);
+                            if (table != null && !table.isEmpty) c.insertTable(table);
+                          },
+                        ),
                         const _Divider(),
                         _ToolBtn(
                           icon: Icons.undo_rounded,

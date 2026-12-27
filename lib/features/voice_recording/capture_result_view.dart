@@ -644,7 +644,11 @@ class _ResultCard extends StatelessWidget {
                   ),
               ],
             ),
-            for (final q in entry.ask) _Question(captureId: captureId, itemId: entry.id, question: q),
+            for (final q in entry.ask)
+              ClarifyQuestion(
+                question: q,
+                onAnswer: (o) => Get.find<CapturePipeline>().answer(captureId, entry.id, q, o),
+              ),
             if (entry.related case final r?)
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -670,11 +674,12 @@ class _ResultCard extends StatelessWidget {
 
 /// A date or time that can be read in more than one way. The app asks rather
 /// than guess; until there is an answer, that part stays empty.
-class _Question extends StatelessWidget {
-  const _Question({required this.captureId, required this.itemId, required this.question});
-  final String captureId;
-  final String itemId;
+class ClarifyQuestion extends StatelessWidget {
+  const ClarifyQuestion({super.key, required this.question, required this.onAnswer});
   final Clarification question;
+
+  /// Null means "leave it open".
+  final void Function((LocalDate?, int?)? option) onAnswer;
 
   static String _label((LocalDate?, int?) o) => switch (o) {
     (final d?, final m?) => '${Fmt.relativeDate(d)} ${Fmt.minuteOfDay(m)}',
@@ -685,8 +690,7 @@ class _Question extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pipeline = Get.find<CapturePipeline>();
-    void answer((LocalDate?, int?)? o) => pipeline.answer(captureId, itemId, question, o);
+    final answer = onAnswer;
     return Padding(
       padding: const EdgeInsetsDirectional.only(top: Gap.md, end: Gap.md),
       child: Column(

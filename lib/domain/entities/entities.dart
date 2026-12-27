@@ -4,6 +4,7 @@ import 'local_date.dart';
 import 'recurrence.dart';
 
 export 'local_date.dart';
+export 'note_table.dart';
 export 'recurrence.dart';
 
 enum NoteSource { manual, voice, import, ai }

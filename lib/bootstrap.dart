@@ -10,6 +10,7 @@ import 'package:quick_actions/quick_actions.dart';
 import 'core/di/injector.dart';
 import 'core/widgets/common.dart';
 import 'data/repositories/empty_items.dart';
+import 'features/scanner/page_reader.dart';
 import 'features/ai_assistant/ai_engines.dart';
 import 'features/clock/alarm_service.dart';
 import 'features/clock/clock_actions.dart';
@@ -51,6 +52,7 @@ Future<void> bootstrap() async {
   final models = Get.put(ModelManager(), permanent: true);
   final organizer = Get.put(LlamaOrganizer(models), permanent: true);
   Get.put(CapturePipeline(transcriber: WhisperTranscriber(models), organizer: organizer), permanent: true);
+  Get.put<PageReader>(LlamaPageReader(models), permanent: true);
   Get.put(RecorderService(), permanent: true);
   Get.put(SyncService(), permanent: true);
   Get.put(PlanService(), permanent: true);

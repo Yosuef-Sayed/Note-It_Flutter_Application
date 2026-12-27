@@ -21,6 +21,7 @@ void main() {
     Routes.routines: (_) => null,
     Routes.capture: (_) => null,
     Routes.captures: (_) => null,
+    Routes.scan: (_) => null,
     Routes.models: (_) => null,
     Routes.search: (_) => null,
     Routes.organize: (_) => null,

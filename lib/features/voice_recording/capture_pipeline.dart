@@ -222,6 +222,7 @@ class CapturePipeline extends GetxService {
     String captureId,
     List<OrganizedItem> items, {
     bool replacePrevious = true,
+    NoteSource source = NoteSource.voice,
   }) async {
     final db = sl<AppDatabase>();
     final notes = sl<NoteRepository>();
@@ -252,7 +253,7 @@ class CapturePipeline extends GetxService {
             plainText: item.details.isEmpty ? item.quote : item.details,
             tagIds: item.tagIds,
             folderId: folderId,
-            source: NoteSource.voice,
+            source: source,
             sourceCaptureId: captureId,
           );
           final related = await _relatedNote(n.id, item.quote);
@@ -440,12 +441,17 @@ class CapturePipeline extends GetxService {
   Future<String> assist(AssistAction action, String text, {void Function(String)? onText}) =>
       organizer.assist(action, text, onText: onText);
 
+  /// What a piece of text contains, for the person to choose from. Nothing is
+  /// saved.
+  Future<OrganizerResult> propose(String text) async {
+    final check = TranscriptGate.check(text);
+    if (!check.usable) return OrganizerResult(check: check);
+    return organizer.organize(check, await _context(DateTime.now()));
+  }
+
   /// Creates tasks found in a piece of text; returns how many.
   Future<int> tasksFromText(String sourceId, String text) async {
-    final check = TranscriptGate.check(text);
-    if (!check.usable) return 0;
-    final result = await organizer.organize(check, await _context(DateTime.now()));
-    final tasks = result.items.where((i) => !i.kind.isNote).toList();
+    final tasks = (await propose(text)).items.where((i) => !i.kind.isNote).toList();
     if (tasks.isEmpty) return 0;
     return (await createEntries(sourceId, tasks, replacePrevious: false)).length;
   }

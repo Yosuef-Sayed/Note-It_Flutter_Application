@@ -18,6 +18,7 @@ import '../features/organization/organize_view.dart';
 import '../features/privacy/private_space_view.dart';
 import '../features/purchases/media_sync_view.dart';
 import '../features/recurring_tasks/routines_view.dart';
+import '../features/scanner/scan_view.dart';
 import '../features/search/search_view.dart';
 import '../features/settings/settings_view.dart';
 import '../features/shell/home_shell.dart';
@@ -42,6 +43,7 @@ abstract final class AppPages {
     ),
     GetPage(name: Routes.captureResult, page: () => const CaptureResultView()),
     GetPage(name: Routes.captures, page: () => const CapturesView()),
+    GetPage(name: Routes.scan, page: () => const ScanView()),
     GetPage(name: Routes.models, page: () => const ModelsView()),
     GetPage(name: Routes.search, page: () => const SearchView(), transition: Transition.fadeIn),
     GetPage(name: Routes.organize, page: () => const OrganizeView()),

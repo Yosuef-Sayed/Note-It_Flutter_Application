@@ -1,8 +1,10 @@
 import 'dart:convert';
 
+import '../../../domain/entities/note_table.dart';
+
 /// Turns Markdown into the editor's rich text. Covers what notes can hold
-/// (headings, lists, checklists, quotes, code, bold, italic, strike, inline
-/// code); anything else stays as the text the author wrote.
+/// (headings, lists, checklists, quotes, tables, code, bold, italic, strike,
+/// inline code); anything else stays as the text the author wrote.
 abstract final class MarkdownImport {
   static final _frontMatter = RegExp(r'^---\n[\s\S]*?\n---\n');
   static final _heading = RegExp(r'^(#{1,6})\s+(.*?)\s*#*$');
@@ -39,7 +41,20 @@ abstract final class MarkdownImport {
     }
 
     var code = false;
-    for (final l in lines) {
+    for (var i = 0; i < lines.length; i++) {
+      final l = lines[i];
+      if (!code) {
+        if (NoteTable.markdownAt(lines, i) case (final table, final next)?) {
+          ops
+            ..add({
+              'insert': {NoteTable.embedType: table.encode()},
+            })
+            ..add({'insert': '\n'});
+          plain.writeln(table.text);
+          i = next - 1;
+          continue;
+        }
+      }
       if (_fence.hasMatch(l)) {
         code = !code;
       } else if (code) {

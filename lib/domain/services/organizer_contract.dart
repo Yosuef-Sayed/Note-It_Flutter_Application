@@ -231,6 +231,42 @@ class OrganizedItem {
 
   bool get needsAnswer => clarify.isNotEmpty;
 
+  OrganizedItem copyWith({String? title, LocalDate? date, int? minute, List<Clarification>? clarify}) => OrganizedItem(
+    kind: kind,
+    title: title ?? this.title,
+    quote: quote,
+    start: start,
+    end: end,
+    details: details,
+    whenPhrase: whenPhrase,
+    date: date ?? this.date,
+    minute: minute ?? this.minute,
+    isDeadline: isDeadline,
+    remind: remind,
+    remindDate: remindDate,
+    remindMinute: remindMinute,
+    remindLead: remindLead,
+    repeat: repeat,
+    priority: priority,
+    urgent: urgent,
+    steps: steps,
+    folderId: folderId,
+    tagIds: tagIds,
+    newFolder: newFolder,
+    confidence: confidence,
+    clarify: clarify ?? this.clarify,
+  );
+
+  /// With the answer to [asked]; null leaves that part open.
+  OrganizedItem answered(Clarification asked, (LocalDate?, int?)? option) => copyWith(
+    date: option?.$1,
+    minute: option?.$2,
+    clarify: [
+      for (final c in clarify)
+        if (c != asked) c,
+    ],
+  );
+
   Map<String, Object?> toJson() => {
     'kind': kind.name,
     'title': title,

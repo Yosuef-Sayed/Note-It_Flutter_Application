@@ -24,6 +24,7 @@ import 'package:note_it/features/notifications/notification_service.dart';
 import 'package:note_it/features/plans/plan_service.dart';
 import 'package:note_it/features/privacy/vault_service.dart';
 import 'package:note_it/features/purchases/media_sync_view.dart';
+import 'package:note_it/features/scanner/page_reader.dart';
 import 'package:note_it/features/shared/stores.dart';
 import 'package:note_it/features/synchronization/sync_service.dart';
 import 'package:note_it/features/voice_recording/capture_pipeline.dart';
@@ -72,6 +73,7 @@ class Harness {
       CapturePipeline(transcriber: WhisperTranscriber(models), organizer: LlamaOrganizer(models)),
       permanent: true,
     );
+    Get.put<PageReader>(LlamaPageReader(models), permanent: true);
     Get.put(RecorderService(), permanent: true);
     Get.put(SyncService(), permanent: true);
     Get.put(PlanService(), permanent: true);

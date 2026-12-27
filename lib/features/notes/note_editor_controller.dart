@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as q;
+import 'package:flutter_quill/quill_delta.dart';
 import 'package:get/get.dart';
 
 import '../../core/di/injector.dart';
@@ -11,6 +12,7 @@ import '../../core/widgets/common.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../privacy/vault_service.dart';
+import 'rich_text.dart';
 
 /// Panels that open above the keyboard without taking focus from the text.
 enum EditorPanel { none, ai, size }
@@ -89,7 +91,7 @@ class NoteEditorController extends GetxController {
       final placeholder = quill;
       quill = q.QuillController(document: _docFrom(n), selection: const TextSelection.collapsed(offset: 0));
       placeholder.dispose();
-      _applyAllDirections();
+      quill.directAllLines();
       _attach(n);
     } else if (Get.locale?.languageCode == 'ar') {
       // An empty doc in an Arabic UI starts as an RTL paragraph.
@@ -161,7 +163,8 @@ class NoteEditorController extends GetxController {
   }
 
   /// Text without the placeholder characters that stand for attachments.
-  String get plainText => quill.document.toPlainText().replaceAll('\uFFFC', '').trim();
+  /// Tables count with their cells, so search finds them.
+  String get plainText => quill.fullText;
 
   /// Tags the paragraph under the cursor as RTL when it starts with Arabic
   /// (and untags it when it starts with Latin), so mixed notes lay out
@@ -171,33 +174,7 @@ class NoteEditorController extends GetxController {
     if (!sel.isValid) return;
     final offset = sel.baseOffset.clamp(0, quill.document.length - 1);
     final node = quill.document.queryChild(offset).node;
-    if (node is q.Line) _directLine(node);
-  }
-
-  void _directLine(q.Line line) {
-    final dir = detectDirection(line.toPlainText());
-    if (dir == null) return;
-    final want = dir == TextDirection.rtl;
-    final has = line.style.attributes[q.Attribute.direction.key]?.value == 'rtl';
-    if (want != has) {
-      quill.formatText(line.documentOffset, 0, want ? q.Attribute.rtl : q.Attribute.clone(q.Attribute.direction, null));
-    }
-  }
-
-  void _applyAllDirections() {
-    void visit(q.Node n) {
-      if (n is q.Line) {
-        _directLine(n);
-      } else if (n is q.Block) {
-        for (final c in n.children) {
-          visit(c);
-        }
-      }
-    }
-
-    for (final c in quill.document.root.children.toList()) {
-      visit(c);
-    }
+    if (node is q.Line) quill.directLine(node);
   }
 
   void _schedule() {
@@ -290,15 +267,50 @@ class NoteEditorController extends GetxController {
     _refreshStats();
   }
 
-  /// Inserts one embed on its own line; returns the offset just after it.
-  int _insertEmbed(int at, String id) {
+  // ----------------------------------------------------------------- tables
+
+  int get _cursor {
+    final sel = quill.selection;
+    return (sel.isValid ? sel.end : quill.document.length - 1).clamp(0, quill.document.length - 1);
+  }
+
+  void insertTable(NoteTable table) {
+    final at = _insertBlock(_cursor, q.BlockEmbed(NoteTable.embedType, table.encode()));
+    quill.updateSelection(
+      TextSelection.collapsed(offset: at.clamp(0, quill.document.length - 1)),
+      q.ChangeSource.local,
+    );
+  }
+
+  /// Adds rich text from elsewhere (a scanned page) at the cursor.
+  void insertDelta(List<Map<String, Object?>> ops) {
+    var at = _cursor;
+    final text = quill.document.toPlainText();
+    if (at > 0 && text[at - 1] != '\n') {
+      quill.replaceText(at, 0, '\n', null);
+      at++;
+    }
+    final added = Delta.fromJson(ops);
+    quill.compose(
+      (Delta()..retain(at)).concat(added),
+      TextSelection.collapsed(offset: at + added.length),
+      q.ChangeSource.local,
+    );
+    quill.directAllLines();
+    _refreshStats();
+  }
+
+  /// Inserts one attachment on its own line; returns the offset just after it.
+  int _insertEmbed(int at, String id) => _insertBlock(at, q.BlockEmbed(embedType, id));
+
+  int _insertBlock(int at, q.BlockEmbed block) {
     final text = quill.document.toPlainText();
     var i = at;
     if (i > 0 && i <= text.length && text[i - 1] != '\n') {
       quill.replaceText(i, 0, '\n', null);
       i++;
     }
-    quill.replaceText(i, 0, q.BlockEmbed(embedType, id), null);
+    quill.replaceText(i, 0, block, null);
     quill.replaceText(i + 1, 0, '\n', TextSelection.collapsed(offset: i + 2));
     return i + 2;
   }

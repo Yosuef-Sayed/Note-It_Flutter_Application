@@ -7,6 +7,7 @@ abstract final class Routes {
   static const capture = '/capture';
   static const captureResult = '/capture/result'; // arguments: capture id
   static const captures = '/captures';
+  static const scan = '/scan'; // arguments: ScanArgs, or null for a new note
   static const models = '/models';
   static const search = '/search';
   static const organize = '/organize';
