@@ -35,7 +35,7 @@ void main() {
     files = FileStorage(root: Directory('${tmp.path}/app')..createSync());
     final tracker = ChangeTracker(db);
     notes = NoteRepositoryImpl(db, tracker);
-    attachments = AttachmentRepositoryImpl(db, files);
+    attachments = AttachmentRepositoryImpl(db, ChangeTracker(db), files);
     backup = BackupService(
       db,
       files,

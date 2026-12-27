@@ -256,9 +256,20 @@ class OrganizationRepositoryImpl implements OrganizationRepository {
 }
 
 class AttachmentRepositoryImpl implements AttachmentRepository {
-  AttachmentRepositoryImpl(this._db, this._files, {NoteSealer Function()? sealer}) : _sealerOf = sealer ?? NoSealer.new;
+  AttachmentRepositoryImpl(
+    this._db,
+    this._tracker,
+    this._files, {
+    NoteSealer Function()? sealer,
+    Future<bool> Function(String id)? fetch,
+  }) : _sealerOf = sealer ?? NoSealer.new,
+       _fetch = fetch;
   final AppDatabase _db;
+  final ChangeTracker _tracker;
   final FileStorage _files;
+
+  /// Brings a file from the cloud; false when it can't.
+  final Future<bool> Function(String id)? _fetch;
   final NoteSealer Function() _sealerOf;
   NoteSealer get _sealer => _sealerOf();
 
@@ -343,6 +354,7 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
           ),
         );
     if (owner == AttachmentOwner.note && await _noteIsLocked(ownerId)) await _encrypt(id);
+    await _changed(id);
     return _entity(await (_db.select(_db.attachments)..where((a) => a.id.equals(id))).getSingle());
   }
 
@@ -355,9 +367,37 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
     }
   }
 
+  Future<AttachmentRow?> _row(String id) =>
+      (_db.select(_db.attachments)..where((a) => a.id.equals(id))).getSingleOrNull();
+
+  /// The row once its file is on this device.
+  Future<AttachmentRow> _here(String id) async {
+    var r = await _row(id);
+    if (r != null && r.relativePath.isEmpty && await (_fetch?.call(id) ?? Future.value(false))) r = await _row(id);
+    if (r == null || r.relativePath.isEmpty) throw const FileElsewhere();
+    return r;
+  }
+
+  @override
+  Future<void> bringHere(AttachmentOwner owner, String ownerId) async {
+    final missing =
+        await (_db.select(_db.attachments)..where(
+              (a) =>
+                  a.deletedAt.isNull() &
+                  a.relativePath.equals('') &
+                  a.ownerType.equals(owner.index) &
+                  a.ownerId.equals(ownerId),
+            ))
+            .get();
+    for (final r in missing) {
+      await _here(r.id);
+    }
+  }
+
   @override
   Future<String> absolutePath(Attachment a) async {
-    final stored = FileStorage.resolveInside((await _files.attachmentsDir()).path, a.relativePath);
+    final relative = a.isHere ? a.relativePath : (await _here(a.id)).relativePath;
+    final stored = FileStorage.resolveInside((await _files.attachmentsDir()).path, relative);
     if (!a.isEncrypted) return stored;
     if (!_sealer.isOpen) throw const PrivateSpaceClosed();
     final dir = Directory(p.join((await _files.dir('tmp/private')).path, a.id));
@@ -417,6 +457,7 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
     required bool encrypted,
   }) async {
     final base = (await _files.attachmentsDir()).path;
+    if (r.relativePath.isEmpty) return;
     final from = File(FileStorage.resolveInside(base, r.relativePath));
     final target = to == r.relativePath ? '$to.1' : to;
     final dest = File(FileStorage.resolveInside(base, target));
@@ -435,6 +476,26 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
       ),
     );
     await from.delete();
+    await _tracker.discard(r.remoteKey);
+    await _changed(r.id);
+  }
+
+  Future<void> _changed(String id) => _tracker.track(SyncEntity.attachments, id);
+
+  @override
+  Future<void> matchLocks() async {
+    if (!_sealer.isOpen) return;
+    final rows = await _db
+        .customSelect(
+          'SELECT a.id, a.is_encrypted FROM attachments a JOIN notes n ON n.id = a.owner_id '
+          "WHERE a.owner_type = ${AttachmentOwner.note.index} AND a.relative_path <> '' AND a.deleted_at IS NULL "
+          'AND a.is_encrypted <> (n.cipher IS NOT NULL)',
+        )
+        .get();
+    for (final r in rows) {
+      final id = r.read<String>('id');
+      r.read<bool>('is_encrypted') ? await _decrypt((await _row(id))!) : await _encrypt(id);
+    }
   }
 
   @override
@@ -447,19 +508,26 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
       ),
     );
     if (owner == AttachmentOwner.note && await _noteIsLocked(ownerId)) await _encrypt(id);
+    await _changed(id);
   }
 
   @override
-  Future<void> setLayout(String id, {required int x, required int y, required int w, required int h}) =>
-      (_db.update(_db.attachments)..where((a) => a.id.equals(id))).write(
-        AttachmentsCompanion(
-          gridX: Value(x),
-          gridY: Value(y),
-          gridW: Value(w.clamp(1, 4)),
-          gridH: Value(h.clamp(1, 6)),
-          updatedAt: Value(DateTime.now().toUtc()),
-        ),
-      );
+  Future<void> setLayout(String id, {required int x, required int y, required int w, required int h}) async {
+    w = w.clamp(1, 4);
+    h = h.clamp(1, 6);
+    final r = await _row(id);
+    if (r == null || (r.gridX == x && r.gridY == y && r.gridW == w && r.gridH == h)) return;
+    await (_db.update(_db.attachments)..where((a) => a.id.equals(id))).write(
+      AttachmentsCompanion(
+        gridX: Value(x),
+        gridY: Value(y),
+        gridW: Value(w),
+        gridH: Value(h),
+        updatedAt: Value(DateTime.now().toUtc()),
+      ),
+    );
+    await _changed(id);
+  }
 
   @override
   Future<void> setLayouts(Map<String, ({int x, int y, int w, int h})> layout) => _db.transaction(() async {
@@ -471,24 +539,51 @@ class AttachmentRepositoryImpl implements AttachmentRepository {
   @override
   Future<void> reorder(List<String> orderedIds) => _db.transaction(() async {
     for (var i = 0; i < orderedIds.length; i++) {
-      await (_db.update(
-        _db.attachments,
-      )..where((a) => a.id.equals(orderedIds[i]))).write(AttachmentsCompanion(sortOrder: Value(i)));
+      final moved =
+          await (_db.update(_db.attachments)..where((a) => a.id.equals(orderedIds[i]) & a.sortOrder.equals(i).not()))
+              .write(AttachmentsCompanion(sortOrder: Value(i), updatedAt: Value(DateTime.now().toUtc())));
+      if (moved > 0) await _changed(orderedIds[i]);
     }
   });
 
   @override
   Future<void> delete(String id) async {
-    final row = await (_db.select(_db.attachments)..where((a) => a.id.equals(id))).getSingleOrNull();
+    final row = await _row(id);
     if (row == null) return;
+    // The row goes first: a file without a row only takes up space.
+    if (_tracker.keepTombstones) {
+      final now = DateTime.now().toUtc();
+      await (_db.update(_db.attachments)..where((a) => a.id.equals(id))).write(
+        AttachmentsCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+          fileName: const Value(''),
+          relativePath: const Value(''),
+        ),
+      );
+      await _tracker.discard(row.remoteKey);
+      await _changed(id);
+    } else {
+      await (_db.delete(_db.attachments)..where((a) => a.id.equals(id))).go();
+    }
+    if (row.relativePath.isEmpty) return;
     try {
       final path = FileStorage.resolveInside((await _files.attachmentsDir()).path, row.relativePath);
       final dir = Directory(p.dirname(path));
       if (await dir.exists()) await dir.delete(recursive: true);
     } on FileSystemException {
-      // Row is removed even if the file is already gone.
+      // Already gone.
     }
-    await (_db.delete(_db.attachments)..where((a) => a.id.equals(id))).go();
+  }
+
+  @override
+  Future<void> deleteOf(AttachmentOwner owner, Iterable<String> ownerIds) async {
+    final rows = await (_db.select(
+      _db.attachments,
+    )..where((a) => a.deletedAt.isNull() & a.ownerType.equals(owner.index) & a.ownerId.isIn(ownerIds.toList()))).get();
+    for (final r in rows) {
+      await delete(r.id);
+    }
   }
 }
 

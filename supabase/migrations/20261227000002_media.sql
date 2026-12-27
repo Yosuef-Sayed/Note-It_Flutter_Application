@@ -95,6 +95,8 @@ declare
   up private.uploads;
   size bigint;
   previous text;
+  rev_before bigint;
+  rev_now bigint;
 begin
   if uid is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -111,14 +113,17 @@ begin
   if size <> up.bytes then
     return jsonb_build_object('error', 'size');
   end if;
-  select a.object_key into previous
+  select a.object_key, a.server_rev into previous, rev_before
     from public.attachments a where a.user_id = uid and a.id = up.attachment_id and a.deleted_at is null for update;
   if not found then
     return jsonb_build_object('error', 'unknown');
   end if;
-  update public.attachments a set object_key = p_key where a.user_id = uid and a.id = up.attachment_id;
+  update public.attachments a set object_key = p_key where a.user_id = uid and a.id = up.attachment_id
+    returning a.server_rev into rev_now;
   delete from private.uploads u where u.object_key = p_key;
-  return jsonb_build_object('ok', true, 'replaces', case when previous <> p_key then previous end);
+  -- The device that sent the file already has the row under its new number.
+  return jsonb_build_object('ok', true, 'replaces', case when previous <> p_key then previous end,
+                            'from', rev_before, 'rev', rev_now);
 end;
 $$;
 

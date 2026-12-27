@@ -40,7 +40,7 @@ void main() {
     final tracker = ChangeTracker(db);
     final notes = NoteRepositoryImpl(db, tracker);
     final tasks = TaskRepositoryImpl(db, tracker);
-    final att = AttachmentRepositoryImpl(db, files);
+    final att = AttachmentRepositoryImpl(db, tracker, files);
     final n = await notes.create(title: 'فكرة', plainText: 'mixed عربي and English');
     final rule = RecurrenceRule(
       frequency: RecurrenceFrequency.weekly,

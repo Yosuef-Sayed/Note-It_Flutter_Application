@@ -158,7 +158,7 @@ void main() {
     test('import preserves original name and content hash', () async {
       final tmp = await Directory.systemTemp.createTemp('noteit');
       final storage = FileStorage(root: tmp);
-      final repo = AttachmentRepositoryImpl(db, storage);
+      final repo = AttachmentRepositoryImpl(db, ChangeTracker(db), storage);
       final src = File('${tmp.path}/src.bin')..writeAsBytesSync(List.generate(1000, (i) => i % 256));
       final a = await repo.importFile(src.path, fileName: 'تقرير final.pdf');
       expect(a.fileName, 'تقرير final.pdf');

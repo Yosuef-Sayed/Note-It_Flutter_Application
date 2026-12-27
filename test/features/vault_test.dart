@@ -360,7 +360,7 @@ void main() {
         });
         final store = FileStorage(root: d), tracker = ChangeTracker(db2);
         final v2 = VaultService(db2, store, keys: FakeKeys(), stretch: quick);
-        final files2 = AttachmentRepositoryImpl(db2, store, sealer: () => v2);
+        final files2 = AttachmentRepositoryImpl(db2, ChangeTracker(db2), store, sealer: () => v2);
         return (
           db2,
           v2,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -18,8 +19,9 @@ enum FileSyncHold { none, wifi, full, tooBig, failed }
 /// A file is identified by its SHA-256. What arrives is checked against it
 /// before it takes its place, and private files travel encrypted.
 class FileSync extends GetxService {
-  FileSync(this._db, this._files, this._api);
+  FileSync(this._db, this._tracker, this._files, this._api);
   final AppDatabase _db;
+  final ChangeTracker _tracker;
   final FileStorage _files;
   final CloudApi _api;
 
@@ -110,6 +112,15 @@ class FileSync extends GetxService {
       await (_db.update(_db.attachments)..where((x) => x.id.equals(a.id) & x.sha256.equals(a.sha256))).write(
         AttachmentsCompanion(remoteKey: Value(key)),
       );
+      // The server numbered its row anew. That number is this device's too,
+      // unless the row had been changed elsewhere in between.
+      if ((end['from'], end['rev']) case (final num from, final num rev)) {
+        await _db.customStatement('UPDATE attachments SET rev = ? WHERE id = ? AND rev = ?', [
+          rev.toInt(),
+          a.id,
+          from.toInt(),
+        ]);
+      }
       if (end['replaces'] case final String old) await _quietly(() => _api.remove([old]));
       return FileSyncHold.none;
     } catch (_) {
@@ -144,15 +155,22 @@ class FileSync extends GetxService {
     }
   }
 
-  /// Clears away what a round of syncing left over.
-  Future<void> clean({List<String> cloud = const [], List<String> here = const []}) async {
+  /// Clears away what a round of syncing left over: files [here] that were
+  /// replaced, and copies in the cloud that were given up.
+  Future<void> clean({List<String> here = const []}) async {
+    final cloud = await _tracker.discarded();
     for (final relative in here) {
       await _quietly(() async {
         final f = await _file(relative);
         if (await f.exists()) await f.delete();
       });
     }
-    if (cloud.isNotEmpty) await _quietly(() => _api.remove(cloud));
+    if (cloud.isEmpty) return;
+    await _quietly(() async {
+      await _api.remove([...cloud]);
+      final since = (await _tracker.discarded()).difference(cloud);
+      await _db.setKv(ChangeTracker.discardedKey, jsonEncode([...since]));
+    });
   }
 
   static Future<void> _quietly(Future<void> Function() f) async {

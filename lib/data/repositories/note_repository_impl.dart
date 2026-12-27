@@ -81,6 +81,10 @@ class NoteRepositoryImpl implements NoteRepository {
     final lock = _stricter(level, await _folderLock(row.folderId));
     final note = _entity(row);
     if (note.isSealed) throw const PrivateSpaceClosed();
+    // Files are locked with their note, so they have to be here.
+    if ((lock != LockLevel.open) != (row.cipher != null)) {
+      await _attachments?.call().bringHere(AttachmentOwner.note, id);
+    }
     await _db.transaction(() async {
       await _write(note.copyWith(lock: lock));
       for (final r in await (_db.select(_db.noteRevisions)..where((r) => r.noteId.equals(id))).get()) {
@@ -412,6 +416,7 @@ class NoteRepositoryImpl implements NoteRepository {
 
   @override
   Future<void> deleteForever(String id) async {
+    await _attachments?.call().deleteOf(AttachmentOwner.note, [id]);
     await _db.removeSearch(id);
     await (_db.delete(_db.noteRevisions)..where((r) => r.noteId.equals(id))).go();
     if (_tracker.keepTombstones) {

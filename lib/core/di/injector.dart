@@ -11,6 +11,7 @@ import '../../data/repositories/task_repository_impl.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/services/note_sealer.dart';
 import '../../features/privacy/vault_service.dart';
+import '../../features/synchronization/file_sync.dart';
 import '../services/file_storage.dart';
 import '../services/settings_service.dart';
 
@@ -42,17 +43,27 @@ Future<Map<String, String>> configureDependencies({
     () =>
         NoteRepositoryImpl(db, tracker, sealer: () => sl<NoteSealer>(), attachments: () => sl<AttachmentRepository>()),
   );
-  sl.registerLazySingleton<TaskRepository>(() => TaskRepositoryImpl(db, tracker));
+  sl.registerLazySingleton<TaskRepository>(
+    () => TaskRepositoryImpl(db, tracker, attachments: () => sl<AttachmentRepository>()),
+  );
   sl.registerLazySingleton<OrganizationRepository>(() => OrganizationRepositoryImpl(db, tracker));
   sl.registerLazySingleton<AttachmentRepository>(
-    () => AttachmentRepositoryImpl(db, sl<FileStorage>(), sealer: () => sl<NoteSealer>()),
+    () => AttachmentRepositoryImpl(
+      db,
+      tracker,
+      sl<FileStorage>(),
+      sealer: () => sl<NoteSealer>(),
+      fetch: (id) async => Get.isRegistered<FileSync>() && await Get.find<FileSync>().fetch(id),
+    ),
   );
   sl.registerLazySingleton<CaptureRepository>(() => CaptureRepositoryImpl(db));
   sl.registerLazySingleton<SearchRepository>(
     () => SearchRepositoryImpl(db, sl<NoteRepository>(), sl<TaskRepository>()),
   );
 
-  sl.registerLazySingleton<FlashcardRepository>(() => FlashcardRepository(db, tracker));
+  sl.registerLazySingleton<FlashcardRepository>(
+    () => FlashcardRepository(db, tracker, attachments: () => sl<AttachmentRepository>()),
+  );
   sl.registerLazySingleton<CounterRepository>(() => CounterRepository(db, tracker));
 
   // App-wide reactive services live in GetX so views can Obx() them.

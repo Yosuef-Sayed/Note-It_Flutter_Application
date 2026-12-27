@@ -10,11 +10,18 @@ import 'mappers.dart';
 import 'row_order.dart';
 
 class TaskRepositoryImpl implements TaskRepository {
-  TaskRepositoryImpl(this._db, this._tracker, {DateTime Function()? clock}) : _now = clock ?? DateTime.now;
+  TaskRepositoryImpl(
+    this._db,
+    this._tracker, {
+    DateTime Function()? clock,
+    AttachmentRepository Function()? attachments,
+  }) : _now = clock ?? DateTime.now,
+       _attachments = attachments;
 
   final AppDatabase _db;
   final ChangeTracker _tracker;
   final DateTime Function() _now;
+  final AttachmentRepository Function()? _attachments;
   static const _uuid = Uuid();
 
   $TasksTable get _t => _db.tasks;
@@ -242,6 +249,7 @@ class TaskRepositoryImpl implements TaskRepository {
   Future<void> deleteForever(String id) async {
     final ids = [id, ...await _subtaskIds(id)];
     final now = _now().toUtc();
+    await _attachments?.call().deleteOf(AttachmentOwner.task, ids);
     for (final i in ids) {
       await _db.removeSearch(i);
     }

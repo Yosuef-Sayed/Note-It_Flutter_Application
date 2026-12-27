@@ -443,6 +443,9 @@ class Attachment {
   /// Path relative to the app's private attachment directory. Never absolute,
   /// so a backup can be restored on another device.
   final String relativePath;
+
+  /// False for a file that so far is only on another device or in the cloud.
+  bool get isHere => relativePath.isNotEmpty;
   final AttachmentOwner ownerType;
   final String? ownerId;
   final DateTime createdAt;

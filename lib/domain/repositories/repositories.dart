@@ -160,6 +160,11 @@ abstract interface class OrganizationRepository {
   Stream<Map<String, ({int notes, int tasks})>> watchTagUsage();
 }
 
+/// The file is on another device or in the cloud and can't be had right now.
+class FileElsewhere implements Exception {
+  const FileElsewhere();
+}
+
 abstract interface class AttachmentRepository {
   Stream<List<Attachment>> watchFor(AttachmentOwner owner, String? ownerId);
   Stream<List<Attachment>> watchAll();
@@ -171,13 +176,26 @@ abstract interface class AttachmentRepository {
   });
 
   /// Where the file can be read. Files of locked notes are first decrypted
-  /// into a folder that is emptied when the private space closes.
+  /// into a folder that is emptied when the private space closes. A file
+  /// that is only in the cloud is fetched; throws [FileElsewhere] when that
+  /// isn't possible.
   Future<String> absolutePath(Attachment a);
+
+  /// Makes sure every file of [ownerId] is on this device.
+  Future<void> bringHere(AttachmentOwner owner, String ownerId);
 
   /// Encrypts (or restores) the stored files of one note.
   Future<void> setEncrypted(String noteId, {required bool encrypted});
   Future<void> attach(String id, AttachmentOwner owner, String? ownerId);
   Future<void> delete(String id);
+
+  /// With the item they belong to.
+  Future<void> deleteOf(AttachmentOwner owner, Iterable<String> ownerIds);
+
+  /// Encrypts files whose note was locked on another device, and decrypts
+  /// those whose note was opened there. Does nothing while the private space
+  /// is closed.
+  Future<void> matchLocks();
 
   /// Moves/resizes an attachment on the note canvas.
   Future<void> setLayout(String id, {required int x, required int y, required int w, required int h});

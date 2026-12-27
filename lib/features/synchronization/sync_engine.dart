@@ -22,9 +22,8 @@ class SyncReport {
   /// This phone's private space has another key than the account's.
   bool otherVault = false;
 
-  /// Files the cloud no longer needs, and files here that were replaced or
-  /// deleted elsewhere.
-  final obsolete = <String>[], staleFiles = <String>[];
+  /// Files here that were replaced or deleted elsewhere.
+  final staleFiles = <String>[];
 }
 
 /// Exchanges rows with the account: sends what changed here, then fetches
@@ -96,6 +95,7 @@ class SyncEngine {
     await _db.customStatement('UPDATE attachments SET remote_key = NULL');
     await _db.deleteKv(_kVault);
     await _db.deleteKv(_kLater);
+    await _db.deleteKv(ChangeTracker.discardedKey);
     await _db.delete(_db.syncOutbox).go();
   });
 
@@ -228,7 +228,6 @@ class SyncEngine {
         (answer[list] as List? ?? const []).cast<Map>().firstWhereOrNull((e) => e['id'] == o.entityId);
     if (find('applied') case final ok?) {
       if (sent['deleted_at'] != null) {
-        if (entity == SyncEntity.attachments) await _dropped(o.entityId, report);
         await _run('DELETE FROM $entity WHERE id = ? AND deleted_at IS NOT NULL', [o.entityId], entity);
       } else {
         await _db.customStatement('UPDATE $entity SET rev = ? WHERE id = ?', [(ok['rev'] as num).toInt(), o.entityId]);
@@ -284,9 +283,13 @@ class SyncEngine {
       await _keepCopy(entity, (await _raw(entity, o.entityId))!);
       return theirsWins();
     }
+    // Of a file, the encrypted form: whoever locked the note meant it.
+    if (entity == SyncEntity.attachments && local['is_encrypted'] != server['is_encrypted']) {
+      return local['is_encrypted'] == true ? mineWins() : theirsWins();
+    }
     final mine = DateTime.parse(local['updated_at']! as String),
         theirs = DateTime.parse(server['updated_at'] as String);
-    return mine.isAfter(theirs) ? mineWins() : theirsWins();
+    return mine.isBefore(theirs) ? theirsWins() : mineWins();
   }
 
   /// One of two versions as a note, task or card of its own.
@@ -328,6 +331,8 @@ class SyncEngine {
     )..where((o) => o.entity.equals(entity) & o.entityId.equals(id))).getSingleOrNull();
     // Changed here as well: sorted out when this device's change is sent.
     if (queued != null) return;
+    // This device's own change, coming back.
+    if ((await _raw(entity, id))?['rev'] == r['server_rev']) return;
     if (entity == SyncEntity.notes && openNotes.contains(id)) return _postpone(entity, id);
     if (entity == SyncEntity.attachments && await _notReady(r)) return _postpone(entity, id);
     await _apply(entity, r, report);
@@ -493,11 +498,6 @@ class SyncEngine {
     await _run('DELETE FROM $entity WHERE id = ?', [id], entity);
     if (entity == SyncEntity.notes) await _db.customStatement('DELETE FROM note_revisions WHERE note_id = ?', [id]);
     await _db.removeSearch(id);
-  }
-
-  Future<void> _dropped(String id, SyncReport report) async {
-    final key = (await _raw(SyncEntity.attachments, id))?['remote_key'];
-    if (key is String) report.obsolete.add(key);
   }
 }
 

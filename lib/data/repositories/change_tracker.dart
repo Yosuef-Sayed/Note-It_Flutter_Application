@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
@@ -61,6 +62,18 @@ class ChangeTracker {
         );
     _changes.add(null);
   }
+
+  static const discardedKey = 'sync.discarded';
+
+  /// A copy in the cloud that has to go: its file was deleted, or encrypted
+  /// since. Removed after the next successful sync.
+  Future<void> discard(String? cloudKey) async {
+    if (cloudKey == null) return;
+    await _db.setKv(discardedKey, jsonEncode({...await discarded(), cloudKey}.toList()));
+  }
+
+  Future<Set<String>> discarded() async =>
+      (jsonDecode(await _db.getKv(discardedKey) ?? '[]') as List).cast<String>().toSet();
 
   /// Queues every existing synced row (first sign-in / re-enable).
   Future<void> enqueueEverything() async {

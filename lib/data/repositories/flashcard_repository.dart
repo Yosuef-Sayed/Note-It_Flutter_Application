@@ -5,7 +5,9 @@ import 'package:fsrs/fsrs.dart' as fsrs;
 import 'package:uuid/uuid.dart';
 
 import '../../core/utils/text_normalizer.dart';
+import '../../domain/entities/entities.dart';
 import '../../domain/entities/flashcards.dart';
+import '../../domain/repositories/repositories.dart';
 import '../database/app_database.dart';
 import 'change_tracker.dart';
 import 'mappers.dart';
@@ -16,15 +18,27 @@ enum StudyOrder { scheduled, sequential, random }
 /// Decks, cards and FSRS scheduling. Everything is local; edits are tracked
 /// for optional sync.
 class FlashcardRepository {
-  FlashcardRepository(this._db, this._tracker, {DateTime Function()? clock, fsrs.Scheduler? scheduler})
-    : _now = clock ?? DateTime.now,
-      scheduler = scheduler ?? fsrs.Scheduler(desiredRetention: 0.9, enableFuzzing: true);
+  FlashcardRepository(
+    this._db,
+    this._tracker, {
+    DateTime Function()? clock,
+    fsrs.Scheduler? scheduler,
+    AttachmentRepository Function()? attachments,
+  }) : _now = clock ?? DateTime.now,
+       _attachments = attachments,
+       scheduler = scheduler ?? fsrs.Scheduler(desiredRetention: 0.9, enableFuzzing: true);
 
   final AppDatabase _db;
   final ChangeTracker _tracker;
   final DateTime Function() _now;
   final fsrs.Scheduler scheduler;
+  final AttachmentRepository Function()? _attachments;
   static const _uuid = Uuid();
+
+  /// A deleted card waits for the other devices to hear of it; its words
+  /// don't have to.
+  static CardsCompanion _erased(DateTime now) =>
+      CardsCompanion(deletedAt: Value(now), updatedAt: Value(now), front: const Value(''), back: const Value(''));
 
   static const entityDecks = 'decks';
   static const entityCards = 'cards';
@@ -224,13 +238,12 @@ class FlashcardRepository {
               ..where(_db.cards.deckId.equals(id)))
             .map((r) => r.read(_db.cards.id)!)
             .get();
+    await _attachments?.call().deleteOf(AttachmentOwner.card, cardIds);
     for (final c in cardIds) {
       await _db.removeSearch(c);
     }
     if (_tracker.keepTombstones) {
-      await (_db.update(
-        _db.cards,
-      )..where((c) => c.deckId.equals(id))).write(CardsCompanion(deletedAt: Value(now), updatedAt: Value(now)));
+      await (_db.update(_db.cards)..where((c) => c.deckId.equals(id))).write(_erased(now));
       await (_db.update(
         _db.decks,
       )..where((d) => d.id.equals(id))).write(DecksCompanion(deletedAt: Value(now), updatedAt: Value(now)));
@@ -317,11 +330,10 @@ class FlashcardRepository {
       createCard(deckId: c.deckId, front: c.front, back: c.back, tagIds: c.tagIds);
 
   Future<void> deleteCard(String id) async {
+    await _attachments?.call().deleteOf(AttachmentOwner.card, [id]);
     await _db.removeSearch(id);
     if (_tracker.keepTombstones) {
-      await (_db.update(
-        _db.cards,
-      )..where((c) => c.id.equals(id))).write(CardsCompanion(deletedAt: Value(_utc), updatedAt: Value(_utc)));
+      await (_db.update(_db.cards)..where((c) => c.id.equals(id))).write(_erased(_utc));
       await _tracker.track(entityCards, id);
     } else {
       await (_db.delete(_db.cardReviews)..where((r) => r.cardId.equals(id))).go();

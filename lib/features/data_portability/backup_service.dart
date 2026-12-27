@@ -78,8 +78,13 @@ class BackupService {
     // One transaction = one consistent moment, even while the app is in use.
     await _db.transaction(() async {
       for (final t in TableSnapshot.all(_db)) {
-        // A recording still in progress has no finished file yet.
-        final where = t.name == 'recordings' ? 'status <> ${CaptureStatus.recording.index}' : null;
+        final where = switch (t.name) {
+          // A recording still in progress has no finished file yet.
+          'recordings' => 'status <> ${CaptureStatus.recording.index}',
+          // Files that are only in the cloud aren't part of it.
+          'attachments' => "relative_path <> ''",
+          _ => null,
+        };
         data[t.name] = await t.export(_db, where: where);
       }
       final kv = await _db.select(_db.keyValues).get();
@@ -346,7 +351,10 @@ class BackupService {
     final rows =
         await (_db.select(_db.attachments)..where(
               (a) =>
-                  a.deletedAt.isNull() & a.ownerType.equals(AttachmentOwner.note.index) & a.isEncrypted.equals(false),
+                  a.deletedAt.isNull() &
+                  a.ownerType.equals(AttachmentOwner.note.index) &
+                  a.isEncrypted.equals(false) &
+                  a.relativePath.equals('').not(),
             ))
             .get();
     final owned = <String, List<Attachment>>{};
