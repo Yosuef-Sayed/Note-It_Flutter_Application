@@ -18,4 +18,4 @@ Every picture shows a capture of the running app with sample content from the de
 
 ## The pages
 
-The app opens `https://yosuef-sayed.github.io/Note-It_Flutter_Application/privacy.html`. Copy the two files from `site/` next to `index.html` on the branch GitHub Pages serves (`main`). Until then that link leads nowhere.
+The app opens `https://yosuef-sayed.github.io/Note-It_Flutter_Application/privacy.html`. It and [the account deletion page](https://yosuef-sayed.github.io/Note-It_Flutter_Application/delete-account.html) are online since 27 December 2026. GitHub Pages serves the branch `main`: after changing a file in `site/`, copy it there too, next to `index.html`.

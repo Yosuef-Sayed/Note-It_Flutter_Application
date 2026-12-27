@@ -35,7 +35,7 @@ Needs an Apple Developer account: a team for the app and the `NoteItWidgets` ext
 - [ ] Supabase on a paid plan, if a plan with file sync is sold (see its limits in [SUPABASE.md](SUPABASE.md#limits-to-know))
 - [ ] The four secrets in Supabase
 - [ ] Play Console: subscriptions `noteit_smart` and `noteit_genius`, each with a monthly base plan; licence testers; real-time notifications to `play-notifications`
-- [ ] Privacy policy and account deletion page at a public address (`store/site`, see [store/README.md](../store/README.md))
+- [x] Privacy policy and account deletion page at a public address (`store/site`, see [store/README.md](../store/README.md))
 - [ ] Data safety form: email address and the content someone chooses to sync, encrypted on the way, deletable in the app; no ads, no tracking, nothing sold
 - [ ] Reasons for permissions: microphone (voice notes), camera (scanner), notifications, exact alarms and full-screen alarms (the alarm clock), foreground services (recording, downloads)
 - [ ] A new personal Play account needs a closed test with 12 testers for 14 days before production
