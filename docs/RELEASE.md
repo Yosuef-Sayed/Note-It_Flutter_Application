@@ -41,6 +41,8 @@ Needs an Apple Developer account: a team for the app and the `NautaWidgets` exte
 - [ ] Reasons for permissions: microphone (voice notes), camera (scanner), notifications, exact alarms and full-screen alarms (the alarm clock), foreground services (recording, downloads)
 - [ ] A new personal Play account needs a closed test with 12 testers for 14 days before production
 
+Google Play keeps release notes only in languages the listing has. After the Arabic listing is saved, add the Arabic notes from `store/play/ar/listing.md` to the release.
+
 The texts, pictures and icon for both stores are in [store](../store/README.md).
 
 ## Known limits
