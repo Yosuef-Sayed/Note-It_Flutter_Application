@@ -24,13 +24,13 @@ The rules that matter:
 
 Rows of `public.plans`. The server enforces them; [plan.dart](../lib/features/plans/plan.dart) only describes them to people.
 
-| Plan | Notes, tasks, cards and other records | Files | Price a month |
-|---|---|---|---|
-| Basic | 25 MB | 50 MB | Free |
-| Smart | 125 MB | 250 MB | $4 |
-| Genius | No limit | 1 GB | $6 |
+| Plan | Notes, tasks, cards and other records | Files |
+|---|---|---|
+| Basic | 25 MB | 50 MB |
+| Smart | 125 MB | 250 MB |
+| Genius | No limit | 1 GB |
 
-One file can be up to 50 MB on every plan, which is also what a free Supabase project accepts. `price_cents` is there to work out what a promo code leaves to pay; people are charged the store's price in their country. The space in use is counted by the database itself (`private.accounts`, `private.media_used`), never taken from the app. Over the limit nothing is deleted and everything can still be read, changed to something smaller, and downloaded; only new content waits on the phone.
+One file can be up to 50 MB on every plan, which is also what a free Supabase project accepts. The space in use is counted by the database itself (`private.accounts`, `private.media_used`), never taken from the app. Over the limit nothing is deleted and everything can still be read, changed to something smaller, and downloaded; only new content waits on the phone.
 
 ## Connecting a phone
 
@@ -69,37 +69,38 @@ Until a secret is there, the function that needs it answers that it isn't set up
 
 The jobs run by themselves (`pg_cron`): emails every 15 minutes, purchases hourly, files nightly.
 
+## What the stores sell
+
+`private.store_products` says which plan a purchase gives. The same plan is the same row of limits, however it is paid for:
+
+| Plan | Google Play | App Store (switched off) | US price |
+|---|---|---|---|
+| Smart, monthly | `nauta_smart`, base plan `monthly` | `nauta_smart` | $4 |
+| Smart, yearly | `nauta_smart`, base plan `yearly` | `nauta_smart_yearly` | $30 |
+| Genius, monthly | `nauta_genius`, base plan `monthly` | `nauta_genius` | $6 |
+| Genius, yearly | `nauta_genius`, base plan `yearly` | `nauta_genius_yearly` | $50 |
+
+The prices are here to read, not to use: the app shows what Google Play answers for the person's country, and shows no price when it doesn't answer. A purchase of anything that isn't in the table is refused.
+
+The app never says what someone has bought. It hands over the purchase token, `verify-purchase` asks Google about it, and `srv_apply_purchase` writes down the answer: plan, period, free trial, whether it renews and what follows. Renewals, cancellations, failed payments and refunds arrive through `play-notifications`, and `jobs` asks again every hour about whatever should have changed and didn't.
+
 ## Promo codes
 
-Made in the SQL editor, by the owner only:
+They belong to Google Play. There is no table of codes here, and no way to get a plan without a purchase that Google confirms. The first version had both; migration `years_and_play_codes` removed them before anyone had used a code.
 
-```sql
--- one code for 30 days of Smart
-select * from private.create_codes(p_plans => '{smart}', p_days => 30);
--- five codes for a year of Genius, usable until March
-select * from private.create_codes(5, '{genius}', p_days => 365, p_expires_at => '2028-03-01');
--- 50 % off either plan, through an offer that exists in Play Console
-select * from private.create_codes(p_plans => '{smart,genius}', p_kind => 'percent', p_percent => 50,
-                                   p_offer_tag => 'half-price', p_max_uses => 100, p_code => 'LAUNCH50');
-```
+A code is made in Play Console under **Monetize with Play → Promo codes**. What Google allows, as of December 2026:
 
-The server works out what is left to pay for the chosen plan. If that is nothing, it gives the plan for the code's number of days itself: the store isn't opened, no payment method is asked for, and the plan is recorded as `source = 'promo'`, never as a purchase. If something is left, only the store can take it, so the answer names the store offer the app then buys normally.
+- A code of your own (letters and numbers) has at most **16 characters** and at least **2,000 uses**. Single-use codes are the other kind.
+- It gives 3 to 90 free days of **one** subscription, on its backwards-compatible base plan, which is `monthly`. Two plans need two codes.
+- It is for people who never had that subscription. A payment method is needed, and the plan renews at the full price unless they cancel.
+- Name, kind and number of uses can't be changed later. A code can be paused or ended.
 
-Each code works once per person. The address is remembered as a keyed fingerprint, so deleting the account and signing up again doesn't make a code new, and neither do dots or `+something` in a Gmail address. After ten wrong tries an hour passes before the next. `private.promo_redemptions` has every use with the price and what was left to pay, `private.promo_log` every try.
-
-`WELCOME2027NOTEIT` comes with the migrations: 100 % off, Smart or Genius, for 30 days, for the first 200 people, until the end of 2027. To change it:
-
-```sql
-update private.promo_codes set days = 60, max_uses = 500, expires_at = '2027-07-01' where code = 'WELCOME2027NOTEIT';
-update private.promo_codes set disabled = true where code = 'WELCOME2027NOTEIT';  -- stops it
-```
-
-Apple doesn't allow codes of one's own to unlock things in an app. Before a version for the App Store, this field has to go there or use Apple's offer codes.
+People type the code inside Google's own payment sheet (payment method → **Redeem code**). **Plans → Have a promo code?** in the app explains it, copies the code and opens that sheet. A single-use code can also be redeemed on `play.google.com/redeem`, and the app opens that page too. The purchase then reaches the server like any other. `store_purchases.promo_code` keeps the code's name, or `one-time`, to see what a campaign brought.
 
 ## Tests
 
 ```bash
-sh supabase/tests/run.sh         # tables, access rules, limits, codes, races; needs a local Postgres
+sh supabase/tests/run.sh         # tables, access rules, limits, purchases, races; needs a local Postgres
 sh supabase/tests/functions.sh   # the functions, against a throwaway Postgres
 ```
 
