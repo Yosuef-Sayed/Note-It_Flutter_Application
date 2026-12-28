@@ -45,12 +45,14 @@ class _FlashcardsViewState extends State<FlashcardsView> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newDeck,
-        backgroundColor: t.ink,
-        foregroundColor: t.paper,
-        icon: const Icon(Icons.add_rounded),
-        label: Text('new_deck'.tr),
+      floatingActionButton: AboveToast(
+        child: FloatingActionButton.extended(
+          onPressed: _newDeck,
+          backgroundColor: t.ink,
+          foregroundColor: t.paper,
+          icon: const Icon(Icons.add_rounded),
+          label: Text('new_deck'.tr),
+        ),
       ),
       body: DotGrid(
         child: SafeArea(

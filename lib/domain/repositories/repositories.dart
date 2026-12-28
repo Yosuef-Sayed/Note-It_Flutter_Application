@@ -30,6 +30,19 @@ class NoteQuery {
   final NoteSort sort;
 }
 
+/// The notes of the ordinary list, grouped by everything one can filter by,
+/// so any filter can say how many notes it would show.
+class NoteCounts {
+  const NoteCounts(this._groups);
+  final List<({String? folderId, bool favorite, List<String> tagIds, int count})> _groups;
+
+  int count({String? folderId, bool favorite = false, Iterable<String> tagIds = const []}) => _groups
+      .where((g) => folderId == null || g.folderId == folderId)
+      .where((g) => !favorite || g.favorite)
+      .where((g) => tagIds.every(g.tagIds.contains))
+      .fold(0, (n, g) => n + g.count);
+}
+
 abstract interface class NoteRepository {
   /// Live list of note *previews* (see [Note.isPreview]): cheap to load and
   /// keep in memory even with thousands of long notes.
@@ -77,6 +90,7 @@ abstract interface class NoteRepository {
   Future<void> snapshot(String noteId);
   Future<List<Note>> byIds(List<String> ids);
   Stream<int> watchCount();
+  Stream<NoteCounts> watchCounts();
 }
 
 class NoteRevision {

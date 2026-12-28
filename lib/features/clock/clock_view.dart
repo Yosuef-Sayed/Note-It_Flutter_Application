@@ -333,13 +333,15 @@ class _AlarmsTab extends StatelessWidget {
         PositionedDirectional(
           end: Gap.xl,
           bottom: Gap.xl + MediaQuery.paddingOf(context).bottom,
-          child: FloatingActionButton.extended(
-            heroTag: 'alarm_add',
-            backgroundColor: t.ink,
-            foregroundColor: t.paper,
-            onPressed: () => AlarmEditor.show(),
-            icon: const Icon(Icons.add_alarm_rounded),
-            label: Text('new_alarm'.tr),
+          child: AboveToast(
+            child: FloatingActionButton.extended(
+              heroTag: 'alarm_add',
+              backgroundColor: t.ink,
+              foregroundColor: t.paper,
+              onPressed: () => AlarmEditor.show(),
+              icon: const Icon(Icons.add_alarm_rounded),
+              label: Text('new_alarm'.tr),
+            ),
           ),
         ),
       ],

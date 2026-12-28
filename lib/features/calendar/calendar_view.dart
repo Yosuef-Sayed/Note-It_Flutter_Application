@@ -937,7 +937,7 @@ class _AgendaMode extends StatelessWidget {
     final searching = c.query.value.trim().isNotEmpty;
     final from = c.selected.value.isBefore(today) ? c.selected.value : today;
 
-    // Overdue (dated, undone, before today) — always first.
+    // Overdue (dated, undone, before today) - always first.
     final overdue = searching
         ? <TaskItem>[]
         : (tasks

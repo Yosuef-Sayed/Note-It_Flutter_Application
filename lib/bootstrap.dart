@@ -8,7 +8,6 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:quick_actions/quick_actions.dart';
 
 import 'core/di/injector.dart';
-import 'core/widgets/common.dart';
 import 'data/repositories/empty_items.dart';
 import 'features/scanner/page_reader.dart';
 import 'features/ai_assistant/ai_engines.dart';
@@ -29,11 +28,11 @@ import 'features/voice_recording/recorder_service.dart';
 import 'routes/app_routes.dart';
 
 /// Startup in three phases:
-///  1. [bootstrap] — only what the first frame needs: open the database and
+///  1. [bootstrap] - only what the first frame needs: open the database and
 ///     read the settings snapshot in one query. No plugin calls.
-///  2. [bootstrapDeferred] — right after the first frame: notification taps,
+///  2. [bootstrapDeferred] - right after the first frame: notification taps,
 ///     shortcuts and a ringing alarm, which the user is waiting on.
-///  3. [_bootstrapIdle] — once the UI has settled: downloads, sync, billing,
+///  3. [_bootstrapIdle] - once the UI has settled: downloads, sync, billing,
 ///     reminder rebuild. AI models are never loaded at startup.
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -72,7 +71,6 @@ Future<void> bootstrap() async {
 
 /// Phase two, called after the first frame.
 Future<void> bootstrapDeferred() async {
-  Toast.bottomClearance = () => Get.currentRoute == Routes.home ? 88 : 0;
   final ns = Get.find<NotificationService>();
   await _guard(ns.init);
   _setupShortcuts();

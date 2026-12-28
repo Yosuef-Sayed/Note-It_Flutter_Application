@@ -49,10 +49,12 @@ class _FilesViewState extends State<FilesView> {
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => AttachmentStrip.pickAndAttach(AttachmentOwner.none, null),
-        icon: const Icon(Icons.upload_file_rounded),
-        label: Text('import_file'.tr),
+      floatingActionButton: AboveToast(
+        child: FloatingActionButton.extended(
+          onPressed: () => AttachmentStrip.pickAndAttach(AttachmentOwner.none, null),
+          icon: const Icon(Icons.upload_file_rounded),
+          label: Text('import_file'.tr),
+        ),
       ),
       body: StreamBuilder<List<Attachment>>(
         stream: repo.watchAll(),

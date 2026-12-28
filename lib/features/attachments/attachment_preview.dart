@@ -25,7 +25,7 @@ import 'attachment_strip.dart';
 
 /// In-app viewer: images (zoom), video and audio players, PDF pages, text,
 /// and syntax-highlighted code files. Anything else shows file details and
-/// opens in an external app — we never assume a format can be rendered.
+/// opens in an external app - we never assume a format can be rendered.
 class AttachmentPreview extends StatelessWidget {
   const AttachmentPreview({super.key, required this.attachment, required this.path});
   final Attachment attachment;

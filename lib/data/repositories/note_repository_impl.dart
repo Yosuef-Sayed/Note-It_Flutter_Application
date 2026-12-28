@@ -211,6 +211,28 @@ class NoteRepositoryImpl implements NoteRepository {
   }
 
   @override
+  Stream<NoteCounts> watchCounts() {
+    final c = _t.id.count();
+    final q = _db.selectOnly(_t)
+      ..addColumns([_t.folderId, _t.isFavorite, _t.tagIds, c])
+      ..where(
+        _t.deletedAt.isNull() & _t.trashedAt.isNull() & _t.isArchived.equals(false) & _t.lock.isSmallerThanValue(2),
+      )
+      ..groupBy([_t.folderId, _t.isFavorite, _t.tagIds]);
+    return q.watch().map(
+      (rows) => NoteCounts([
+        for (final r in rows)
+          (
+            folderId: r.read(_t.folderId),
+            favorite: r.read(_t.isFavorite)!,
+            tagIds: decodeIds(r.read(_t.tagIds)!),
+            count: r.read(c)!,
+          ),
+      ]),
+    );
+  }
+
+  @override
   Stream<Note?> watchNote(String id) => (_db.select(_t)..where((n) => n.id.equals(id) & n.deletedAt.isNull()))
       .watchSingleOrNull()
       .map((r) => r == null ? null : _entity(r));

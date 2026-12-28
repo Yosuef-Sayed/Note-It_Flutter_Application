@@ -18,6 +18,7 @@ import '../../../core/services/settings_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/ink_icons.dart';
 import '../../../core/widgets/pickers.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/repositories/repositories.dart';
@@ -417,7 +418,7 @@ class CodeNoteView extends StatelessWidget {
               ),
             ),
           ),
-          _CodeToolbar(controller: c),
+          ToastShelf(child: _CodeToolbar(controller: c)),
         ],
       ),
     );
@@ -587,16 +588,8 @@ class _CodeToolbar extends StatelessWidget {
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
                     children: [
-                      IconButton(
-                        icon: const Icon(Icons.undo_rounded, size: 20),
-                        onPressed: c.code.undo,
-                        tooltip: 'undo'.tr,
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.redo_rounded, size: 20),
-                        onPressed: c.code.redo,
-                        tooltip: 'redo'.tr,
-                      ),
+                      IconButton(icon: const Icon(InkIcons.undo, size: 20), onPressed: c.code.undo, tooltip: 'undo'.tr),
+                      IconButton(icon: const Icon(InkIcons.redo, size: 20), onPressed: c.code.redo, tooltip: 'redo'.tr),
                       for (final k in _keys)
                         InkWell(
                           borderRadius: BorderRadius.circular(Radii.sm),

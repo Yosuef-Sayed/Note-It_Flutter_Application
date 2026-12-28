@@ -531,7 +531,7 @@ class NotificationService extends GetxService {
 
   /// Pinned notification for a running clock tool. The system draws the
   /// ticking time itself from [anchor], so the app posts an update only when
-  /// something changes (start, pause, finish) — never once per second.
+  /// something changes (start, pause, finish) - never once per second.
   Future<void> showOngoing({
     required int id,
     required String title,

@@ -7,6 +7,7 @@ import '../../core/di/injector.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/filters.dart';
 import '../../core/widgets/formatted_text.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
@@ -58,6 +59,13 @@ class SearchController2 extends GetxController {
     if (recent.length > 8) recent.removeRange(8, recent.length);
     await sl<AppDatabase>().setKv(_kRecent, recent.join('\u001f'));
   }
+
+  int countOf(int kind) => switch (kind) {
+    1 => results.where((h) => h.note != null).length,
+    2 => results.where((h) => h.task != null).length,
+    3 => results.where((h) => h.card != null).length,
+    _ => results.length,
+  };
 
   List<SearchHit> get filtered => switch (kind.value) {
     1 => results.where((h) => h.note != null).toList(),
@@ -136,17 +144,23 @@ class SearchView extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.sm),
               child: Row(
                 children: [
-                  for (final (i, label) in [(0, 'all'), (1, 'notes'), (2, 'tasks'), (3, 'flashcards')])
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: Gap.sm),
-                      child: ChoiceChip(
-                        label: Text(label.tr),
-                        selected: c.kind.value == i,
-                        showCheckmark: false,
-                        onSelected: (_) => c.kind.value = i,
+                  Expanded(
+                    child: SizedBox(
+                      height: 36,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          for (final (i, label) in [(0, 'all'), (1, 'notes'), (2, 'tasks'), (3, 'flashcards')])
+                            FilterPill(
+                              label: label.tr,
+                              count: c.countOf(i),
+                              selected: c.kind.value == i,
+                              onTap: () => c.kind.value = i,
+                            ),
+                        ],
                       ),
                     ),
-                  const Spacer(),
+                  ),
                   if (c.searching.value)
                     const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                 ],

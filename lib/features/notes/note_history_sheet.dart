@@ -56,7 +56,7 @@ abstract final class NoteHistorySheet {
                                   [
                                     r.title,
                                     r.plainText.characters.take(200).string,
-                                  ].where((s) => s.trim().isNotEmpty).join(' — '),
+                                  ].where((s) => s.trim().isNotEmpty).join(' - '),
                                   maxLines: 2,
                                   style: context.text.bodySmall,
                                 ),

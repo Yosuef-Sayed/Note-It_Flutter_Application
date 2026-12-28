@@ -12,6 +12,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/illustrations.dart';
+import '../../core/widgets/ink_icons.dart';
 import '../../core/widgets/paper.dart';
 import '../../data/repositories/counter_repository.dart';
 
@@ -46,12 +47,14 @@ class CountersView extends StatelessWidget {
     final t = context.tokens;
     return Scaffold(
       appBar: AppBar(title: Text('counters'.tr)),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => CounterEditor.show(),
-        backgroundColor: t.ink,
-        foregroundColor: t.paper,
-        icon: const Icon(Icons.add_rounded),
-        label: Text('new_counter'.tr),
+      floatingActionButton: AboveToast(
+        child: FloatingActionButton.extended(
+          onPressed: () => CounterEditor.show(),
+          backgroundColor: t.ink,
+          foregroundColor: t.paper,
+          icon: const Icon(Icons.add_rounded),
+          label: Text('new_counter'.tr),
+        ),
       ),
       body: DotGrid(
         child: StreamBuilder<List<Counter>>(
@@ -270,7 +273,7 @@ class _CounterFocusViewState extends State<CounterFocusView> with SingleTickerPr
                 onPressed: () async {
                   if (await repo.undo(c.id)) Haptics.light();
                 },
-                icon: const Icon(Icons.undo_rounded),
+                icon: const Icon(InkIcons.undo),
               ),
               PopupMenuButton<String>(
                 onSelected: (v) => CounterActions.run(v, c, onDetail: true),

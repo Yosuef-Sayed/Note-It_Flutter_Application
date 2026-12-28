@@ -131,13 +131,21 @@ class _Credits extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text('model_credits'.tr, style: context.text.titleLarge),
-      const SizedBox(height: Gap.xs),
-      Text('model_credits_hint'.tr, style: context.text.bodySmall),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('model_credits'.tr, style: context.text.titleLarge),
+            const SizedBox(height: Gap.xs),
+            Text('model_credits_hint'.tr, style: context.text.bodySmall),
+          ],
+        ),
+      ),
       const SizedBox(height: Gap.md),
       for (final p in allParts)
         ListTile(
-          contentPadding: EdgeInsets.zero,
+          contentPadding: const EdgeInsets.symmetric(horizontal: Gap.xl),
           title: Text(p.label, textDirection: TextDirection.ltr, textAlign: TextAlign.start),
           subtitle: Text(
             '${p.repo.split('/').first} · ${p.license}',

@@ -113,7 +113,7 @@ const kTimerAlarmId = 900001;
 /// Schedules alarms through the `alarm` plugin: Android's AlarmManager
 /// alarm-clock API (rings even when the app is closed) and, on iOS, a
 /// background audio session (rings while the app is alive in the background
-/// — iOS does not let third-party apps ring after being force-quit, so a
+/// - iOS does not let third-party apps ring after being force-quit, so a
 /// warning notification is shown if that happens).
 class AlarmService extends GetxService {
   final AppDatabase _db = sl<AppDatabase>();

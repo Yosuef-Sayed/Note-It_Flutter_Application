@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -54,7 +55,7 @@ class SettingsService extends GetxService {
   final codeFontSize = 14.0.obs;
   final notebookLines = false.obs;
 
-  /// 'normal' | 'important' | 'off'
+  /// 'normal' | 'important'. Whether anything vibrates at all is [haptics].
   final vibration = 'normal'.obs;
   final reduceMotion = false.obs;
   final tourDone = false.obs;
@@ -130,7 +131,12 @@ class SettingsService extends GetxService {
     editorFontSize.value = (double.tryParse(m[_k.editorFont] ?? '') ?? 16).clamp(12, 30);
     codeFontSize.value = (double.tryParse(m[_k.codeFont] ?? '') ?? 14).clamp(10, 26);
     notebookLines.value = m[_k.notebook] == 'true';
-    vibration.value = const {'normal', 'important', 'off'}.contains(m[_k.vibration]) ? m[_k.vibration]! : 'normal';
+    vibration.value = m[_k.vibration] == 'important' ? 'important' : 'normal';
+    // Earlier versions offered "off" here as well as the switch.
+    if (m[_k.vibration] == 'off') {
+      unawaited(setVibration('normal'));
+      unawaited(setHaptics(false));
+    }
     reduceMotion.value = m[_k.reduceMotion] == 'true';
     tourDone.value = m[_k.tour] == 'true';
     autoReminders.value = m[_k.autoReminders] != 'false';

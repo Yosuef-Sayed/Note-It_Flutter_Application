@@ -9,6 +9,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/drag_reorder.dart';
+import '../../core/widgets/filters.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../core/widgets/pickers.dart';
@@ -18,6 +19,7 @@ import '../../domain/services/date_resolver.dart';
 import '../../routes/app_routes.dart';
 import '../recurring_tasks/routines_view.dart';
 import '../shared/stores.dart';
+import '../shared/tags_filter.dart';
 import '../shell/home_shell.dart';
 import 'task_actions.dart';
 import 'widgets/task_pickers.dart';
@@ -53,6 +55,16 @@ class TasksView extends StatelessWidget {
               bool inFolder(TaskItem x) =>
                   (c.folderId.value == null || x.folderId == c.folderId.value) && tags.every(x.tagIds.contains);
               List<TaskItem> f(List<TaskItem> l) => l.where(inFolder).toList();
+              List<TaskItem> pool(TaskFilter f) => switch (f) {
+                TaskFilter.all => [...b.overdue, ...b.today, ...b.upcoming, ...b.later, ...b.someday],
+                TaskFilter.today => b.today,
+                TaskFilter.upcoming => [...b.upcoming, ...b.later],
+                TaskFilter.overdue => b.overdue,
+                TaskFilter.nodate => b.someday,
+                TaskFilter.done => b.done,
+              };
+              // What each other filter would show together with these.
+              final shown = pool(c.filter.value);
               final sections = <(String, List<TaskItem>, Color?)>[
                 if (c.filter.value == TaskFilter.all || c.filter.value == TaskFilter.overdue)
                   ('overdue'.tr, f(b.overdue), t.danger),
@@ -95,36 +107,29 @@ class TasksView extends StatelessWidget {
                           scrollDirection: Axis.horizontal,
                           children: [
                             for (final fl in TaskFilter.values)
-                              Padding(
-                                padding: const EdgeInsetsDirectional.only(end: Gap.sm),
-                                child: ChoiceChip(
-                                  label: Text('filter_${fl.name}'.tr),
-                                  selected: c.filter.value == fl,
-                                  showCheckmark: false,
-                                  onSelected: (_) => c.filter.value = fl,
-                                ),
+                              FilterPill(
+                                label: 'filter_${fl.name}'.tr,
+                                count: f(pool(fl)).length,
+                                selected: c.filter.value == fl,
+                                onTap: () => c.filter.value = fl,
+                              ),
+                            if (org.tags.isNotEmpty)
+                              TagsFilter(
+                                tags: org.tags,
+                                selected: tags,
+                                countOf: (id) => f(shown).where((x) => x.tagIds.contains(id)).length,
+                                onToggle: (id) => tags.contains(id) ? c.tagIds.remove(id) : c.tagIds.add(id),
+                                onClear: c.tagIds.clear,
                               ),
                             for (final folder in org.folders.where((x) => x.kind != FolderKind.notes))
-                              Padding(
-                                padding: const EdgeInsetsDirectional.only(end: Gap.sm),
-                                child: ChoiceChip(
-                                  avatar: CircleAvatar(backgroundColor: Color(folder.color), radius: 5),
-                                  label: Text(folder.name),
-                                  selected: c.folderId.value == folder.id,
-                                  showCheckmark: false,
-                                  onSelected: (v) => c.folderId.value = v ? folder.id : null,
-                                ),
-                              ),
-                            for (final tag in org.tags)
-                              Padding(
-                                padding: const EdgeInsetsDirectional.only(end: Gap.sm),
-                                child: FilterChip(
-                                  avatar: CircleAvatar(backgroundColor: Color(tag.color), radius: 5),
-                                  label: Text(tagLabel(tag.name)),
-                                  selected: c.tagIds.contains(tag.id),
-                                  showCheckmark: false,
-                                  onSelected: (v) => v ? c.tagIds.add(tag.id) : c.tagIds.remove(tag.id),
-                                ),
+                              FilterPill(
+                                label: folder.name,
+                                dot: Color(folder.color),
+                                count: shown
+                                    .where((x) => x.folderId == folder.id && tags.every(x.tagIds.contains))
+                                    .length,
+                                selected: c.folderId.value == folder.id,
+                                onTap: () => c.folderId.value = c.folderId.value == folder.id ? null : folder.id,
                               ),
                           ],
                         ),
@@ -182,13 +187,15 @@ class TasksView extends StatelessWidget {
               end: Gap.xl,
               bottom: HomeShell.fabBottom(context),
               child: Obx(
-                () => FloatingActionButton.extended(
-                  heroTag: 'new-task',
-                  backgroundColor: t.ink,
-                  foregroundColor: t.paper,
-                  onPressed: () => QuickAddTask.show(routine: c.segment.value == 1, folderId: c.folderId.value),
-                  icon: const Icon(Icons.add_rounded),
-                  label: Text(c.segment.value == 1 ? 'new_routine'.tr : 'new_task'.tr),
+                () => AboveToast(
+                  child: FloatingActionButton.extended(
+                    heroTag: 'new-task',
+                    backgroundColor: t.ink,
+                    foregroundColor: t.paper,
+                    onPressed: () => QuickAddTask.show(routine: c.segment.value == 1, folderId: c.folderId.value),
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(c.segment.value == 1 ? 'new_routine'.tr : 'new_task'.tr),
+                  ),
                 ),
               ),
             ),

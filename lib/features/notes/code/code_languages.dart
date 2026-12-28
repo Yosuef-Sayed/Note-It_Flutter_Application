@@ -343,7 +343,7 @@ CodeLanguage? languageForExtension(String ext) {
   return null;
 }
 
-/// Heuristic language detection. Returns null when not confident — the
+/// Heuristic language detection. Returns null when not confident - the
 /// person then picks the language; we never silently guess wrong.
 String? detectLanguage(String code) {
   // The opening of a file identifies it; scanning more only costs time.

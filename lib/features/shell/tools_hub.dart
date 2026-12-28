@@ -87,10 +87,8 @@ class _HubBody extends StatelessWidget {
             children: [
               Expanded(child: HighlightTitle('tools'.tr, style: context.text.headlineMedium)),
               FilledButton.tonalIcon(
-                onPressed: () {
-                  Get.back();
-                  Get.toNamed(Routes.settings);
-                },
+                // On top of this sheet, not instead of it: Back leads here.
+                onPressed: () => Get.toNamed<void>(Routes.settings),
                 icon: const Icon(Icons.tune_rounded, size: 18),
                 label: Text('settings'.tr),
               ),

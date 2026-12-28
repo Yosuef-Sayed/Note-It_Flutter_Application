@@ -10,6 +10,8 @@ import '../theme/app_tokens.dart';
 import 'illustrations.dart';
 import 'paper.dart';
 
+export 'toast.dart';
+
 /// Direction of a string from its first strong character, so an English
 /// note inside the Arabic UI (or vice versa) lays out correctly.
 TextDirection? detectDirection(String text) {
@@ -282,70 +284,6 @@ class _OnDisposeState extends State<OnDispose> {
 
   @override
   Widget build(BuildContext context) => widget.child;
-}
-
-enum ToastKind { info, success, undo, error }
-
-/// Global, consistent transient feedback.
-///
-/// Every snackbar gets a finite duration and `persist: false` - since
-/// Flutter 3.3x a SnackBar with an action persists *by default*, which made
-/// "Undo" toasts stay on screen forever.
-abstract final class Toast {
-  static Duration durationFor(ToastKind k) => switch (k) {
-    ToastKind.success => const Duration(milliseconds: 1900),
-    ToastKind.info => const Duration(milliseconds: 2300),
-    ToastKind.undo => const Duration(seconds: 5),
-    ToastKind.error => const Duration(milliseconds: 4500),
-  };
-
-  /// Extra bottom space so toasts clear the floating dock and capture button
-  /// on the main tabs (set by the app shell; core can't depend on features).
-  static double Function()? bottomClearance;
-
-  static void show(String message, {String? actionLabel, VoidCallback? onAction, IconData? icon, ToastKind? kind}) {
-    final ctx = Get.context;
-    if (ctx == null) return;
-    final m = ScaffoldMessenger.maybeOf(ctx);
-    if (m == null) return;
-    final k = kind ?? (actionLabel != null ? ToastKind.undo : ToastKind.info);
-    final t = ctx.tokens;
-    m.hideCurrentSnackBar();
-    m.showSnackBar(
-      SnackBar(
-        persist: false,
-        duration: durationFor(k),
-        margin: EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg + (bottomClearance?.call() ?? 0)),
-        dismissDirection: DismissDirection.horizontal,
-        content: Row(
-          children: [
-            if (icon != null || k == ToastKind.error) ...[
-              Icon(
-                icon ?? Icons.error_outline_rounded,
-                color: k == ToastKind.error ? AppColors.legible(t.danger, t.ink) : t.paper,
-                size: 20,
-              ),
-              const SizedBox(width: Gap.sm),
-            ],
-            Expanded(child: Text(message)),
-          ],
-        ),
-        action: actionLabel == null
-            ? null
-            : SnackBarAction(
-                label: actionLabel,
-                // The bar is the page's ink colour, the opposite of what the
-                // accent is made to be read on.
-                textColor: AppColors.legible(t.accent, t.ink),
-                onPressed: onAction ?? () {},
-              ),
-      ),
-    );
-  }
-
-  static void error(String message) => show(message, kind: ToastKind.error);
-  static void success(String message, {IconData icon = Icons.check_rounded}) =>
-      show(message, kind: ToastKind.success, icon: icon);
 }
 
 /// A sheet row used in action sheets.

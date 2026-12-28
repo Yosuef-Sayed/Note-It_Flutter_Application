@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -8,6 +9,7 @@ import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/formatted_text.dart';
@@ -16,6 +18,7 @@ import '../../core/widgets/paper.dart';
 import '../../data/repositories/flashcard_repository.dart';
 import '../../domain/entities/entities.dart' show AttachmentOwner;
 import '../../domain/entities/flashcards.dart';
+import '../../domain/entities/local_date.dart';
 import '../../domain/repositories/repositories.dart' show AttachmentRepository;
 import '../../routes/app_routes.dart';
 import '../attachments/attachment_strip.dart';
@@ -70,12 +73,14 @@ class _DeckViewState extends State<DeckView> {
               ),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => CardEditor.show(deckId: deck.id),
-            backgroundColor: color,
-            foregroundColor: onColor(color),
-            icon: const Icon(Icons.add_rounded),
-            label: Text('new_card'.tr),
+          floatingActionButton: AboveToast(
+            child: FloatingActionButton.extended(
+              onPressed: () => CardEditor.show(deckId: deck.id),
+              backgroundColor: color,
+              foregroundColor: onColor(color),
+              icon: const Icon(Icons.add_rounded),
+              label: Text('new_card'.tr),
+            ),
           ),
           body: StreamBuilder<List<Flashcard>>(
             stream: repo.watchCards(id, query: _query),
@@ -356,47 +361,80 @@ class _Stats extends StatelessWidget {
             const SizedBox(height: Gap.sm),
             Text('accuracy'.trWith({'pct': (right * 100 / reviewed).round()}), style: context.text.bodySmall),
           ],
-          const SizedBox(height: Gap.md),
           FutureBuilder<List<int>>(
             future: repo.forecast(deckId: deck.id),
-            builder: (_, s) {
-              final f = s.data ?? List.filled(7, 0);
-              final max = f.fold(1, (a, b) => b > a ? b : a);
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('upcoming_reviews'.tr, style: context.text.labelMedium),
-                  const SizedBox(height: Gap.xs),
-                  SizedBox(
-                    height: 48,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        for (var i = 0; i < f.length; i++)
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 3),
-                              child: Tooltip(
-                                message: '${f[i]}',
-                                child: Container(
-                                  height: 6 + 38 * f[i] / max,
-                                  decoration: BoxDecoration(
-                                    color: i == 0 ? t.accent : t.accent.withValues(alpha: 0.4),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
+            builder: (_, s) => switch (s.data) {
+              final f? when f.any((n) => n > 0) => Padding(
+                padding: const EdgeInsets.only(top: Gap.lg),
+                child: ReviewForecast(f),
+              ),
+              _ => const SizedBox.shrink(),
             },
           ),
         ],
       ),
+    );
+  }
+}
+
+/// How many cards come up for review on each of the next days, today first:
+/// the number above every bar and the day below it.
+class ReviewForecast extends StatelessWidget {
+  const ReviewForecast(this.counts, {super.key});
+  final List<int> counts;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final most = counts.reduce(math.max);
+    final today = LocalDate.today();
+    Widget fit(String text, TextStyle? style) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, style: style, maxLines: 1),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('upcoming_reviews'.tr, style: context.text.labelMedium?.copyWith(color: t.inkSoft)),
+        const SizedBox(height: Gap.sm),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final (i, n) in counts.indexed)
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  label: '${Fmt.relativeDate(today.addDays(i))}: $n',
+                  excludeSemantics: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: Column(
+                      children: [
+                        fit('$n', context.text.labelMedium?.copyWith(color: n == 0 ? t.inkFaint : t.ink)),
+                        const SizedBox(height: 2),
+                        Container(
+                          height: n == 0 ? 3 : 8 + 34 * n / most,
+                          decoration: BoxDecoration(
+                            color: n == 0 ? t.line : (i == 0 ? t.accent : t.accent.withValues(alpha: 0.45)),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        fit(
+                          i == 0 ? 'today'.tr : Fmt.weekdayShort(today.addDays(i).weekday),
+                          context.text.labelSmall?.copyWith(
+                            color: i == 0 ? t.ink : t.inkSoft,
+                            fontWeight: i == 0 ? FontWeight.w700 : null,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

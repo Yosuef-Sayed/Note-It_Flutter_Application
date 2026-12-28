@@ -45,12 +45,14 @@ class _OrganizeViewState extends State<OrganizeView> {
     final t = context.tokens;
     return Scaffold(
       appBar: AppBar(title: Text('organize'.tr)),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _tab == 0 ? FolderEditor.create : _newTag,
-        backgroundColor: t.ink,
-        foregroundColor: t.paper,
-        icon: Icon(_tab == 0 ? Icons.create_new_folder_rounded : Icons.new_label_rounded),
-        label: Text(_tab == 0 ? 'new_folder'.tr : 'new_tag'.tr),
+      floatingActionButton: AboveToast(
+        child: FloatingActionButton.extended(
+          onPressed: _tab == 0 ? FolderEditor.create : _newTag,
+          backgroundColor: t.ink,
+          foregroundColor: t.paper,
+          icon: Icon(_tab == 0 ? Icons.create_new_folder_rounded : Icons.new_label_rounded),
+          label: Text(_tab == 0 ? 'new_folder'.tr : 'new_tag'.tr),
+        ),
       ),
       body: DotGrid(
         child: Column(

@@ -256,7 +256,6 @@ class SettingsView extends StatelessWidget {
                     options: [
                       Option('normal', 'vibration_normal'.tr, subtitle: 'vibration_normal_desc'.tr),
                       Option('important', 'vibration_important'.tr, subtitle: 'vibration_important_desc'.tr),
-                      Option('off', 'vibration_off'.tr),
                     ],
                   ),
               ],

@@ -248,7 +248,7 @@ class NoteEditorController extends GetxController {
     Toast.show('version_restored'.tr);
   }
 
-  /// Makes sure the note exists (even if still empty) — needed before
+  /// Makes sure the note exists (even if still empty) - needed before
   /// attaching files to a brand-new note.
   Future<Note> ensureNote() async {
     await save();

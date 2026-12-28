@@ -34,7 +34,7 @@ abstract final class NoteImport {
   }.toList();
 
   static Future<int> pickAndImport() async {
-    // Android can't filter by uncommon extensions (.dart, .kt…) — pick any
+    // Android can't filter by uncommon extensions (.dart, .kt…) - pick any
     // file and check the extension here instead.
     final picked = await FilePicker.pickFiles(dialogTitle: 'import_note_files'.tr);
     if (picked.isEmpty) return 0;

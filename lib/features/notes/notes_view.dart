@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/drag_reorder.dart';
+import '../../core/widgets/filters.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
@@ -16,9 +17,11 @@ import '../../domain/repositories/repositories.dart';
 import '../../routes/app_routes.dart';
 import '../privacy/unlock_panel.dart';
 import '../shared/stores.dart';
+import '../shared/tags_filter.dart';
 import '../shell/home_shell.dart';
 import 'note_import.dart';
 import 'note_actions.dart';
+import 'widgets/create_button.dart';
 import 'widgets/note_card.dart';
 
 class NotesController extends GetxController {
@@ -34,13 +37,16 @@ class NotesController extends GetxController {
 
   /// Multi-tag filter: notes must carry all selected tags.
   final tagIds = <String>{}.obs;
+  final counts = const NoteCounts([]).obs;
   StreamSubscription<List<Note>>? _sub;
+  StreamSubscription<NoteCounts>? _countSub;
 
   @override
   void onInit() {
     super.onInit();
     everAll([folderId, favoritesOnly, sort, tagIds], (_) => _listen());
     ever(sort, (s) => _settings.setNotesSort(s.name));
+    _countSub = _repo.watchCounts().listen(counts.call);
     _listen();
   }
 
@@ -106,6 +112,7 @@ class NotesController extends GetxController {
 
   @override
   void onClose() {
+    _countSub?.cancel();
     _sub?.cancel();
     super.onClose();
   }
@@ -119,7 +126,6 @@ class NotesView extends StatelessWidget {
     final c = Get.put(NotesController());
     final settings = Get.find<SettingsService>();
     final org = Get.find<OrganizationStore>();
-    final t = context.tokens;
 
     return DotGrid(
       child: SafeArea(
@@ -133,6 +139,7 @@ class NotesView extends StatelessWidget {
             final pinned = c.notes.where((n) => n.isPinned).toList();
             final others = c.notes.where((n) => !n.isPinned).toList();
             final grid = settings.notesGrid.value;
+            final n = c.counts.value;
             return CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(
@@ -151,40 +158,47 @@ class NotesView extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: Gap.xl, vertical: Gap.sm + 2),
                       scrollDirection: Axis.horizontal,
                       children: [
-                        _FilterChip(label: 'all'.tr, selected: !c.filtered, onTap: c.selectAll),
-                        _FilterChip(
+                        FilterPill(label: 'all'.tr, count: n.count(), selected: !c.filtered, onTap: c.selectAll),
+                        FilterPill(
                           label: 'favorites'.tr,
                           icon: Icons.star_rounded,
+                          count: n.count(favorite: true, tagIds: c.tagIds),
                           selected: c.favoritesOnly.value,
                           onTap: () {
                             c.folderId.value = null;
                             c.favoritesOnly.toggle();
                           },
                         ),
+                        if (org.tags.isNotEmpty)
+                          TagsFilter(
+                            tags: org.tags,
+                            selected: c.tagIds.toSet(),
+                            countOf: (id) => n.count(
+                              folderId: c.folderId.value,
+                              favorite: c.favoritesOnly.value,
+                              tagIds: {...c.tagIds, id},
+                            ),
+                            onToggle: c.toggleTag,
+                            onClear: c.tagIds.clear,
+                          ),
                         for (final f in org.folders.where((f) => f.kind != FolderKind.tasks))
-                          _FilterChip(
+                          FilterPill(
                             label: f.name,
                             dot: Color(f.color),
+                            count: n.count(folderId: f.id, tagIds: c.tagIds),
                             selected: c.folderId.value == f.id,
                             onTap: () {
                               c.favoritesOnly.value = false;
                               c.folderId.value = c.folderId.value == f.id ? null : f.id;
                             },
                           ),
-                        for (final tag in org.tags)
-                          _FilterChip(
-                            label: tagLabel(tag.name),
-                            dot: Color(tag.color),
-                            selected: c.tagIds.contains(tag.id),
-                            onTap: () => c.toggleTag(tag.id),
-                          ),
-                        _FilterChip(
+                        FilterPill(
                           label: 'new_folder'.tr,
                           icon: Icons.add_rounded,
                           selected: false,
                           onTap: () => Get.toNamed(Routes.organize),
                         ),
-                        _FilterChip(
+                        FilterPill(
                           label: 'archive'.tr,
                           icon: Icons.archive_outlined,
                           selected: false,
@@ -216,10 +230,22 @@ class NotesView extends StatelessWidget {
                               illustration: Illustration.notes,
                               title: 'notes_empty_title'.tr,
                               body: 'notes_empty_body'.tr,
-                              action: FilledButton.icon(
-                                onPressed: c.create,
-                                icon: const Icon(Icons.edit_rounded),
-                                label: Text('new_note'.tr),
+                              action: Wrap(
+                                spacing: Gap.sm,
+                                runSpacing: Gap.sm,
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  FilledButton.icon(
+                                    onPressed: c.create,
+                                    icon: const Icon(Icons.edit_rounded),
+                                    label: Text('new_note'.tr),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: () => c.create(code: true),
+                                    icon: const Icon(Icons.code_rounded),
+                                    label: Text('new_code_note'.tr),
+                                  ),
+                                ],
                               ),
                             ),
                     ),
@@ -243,28 +269,7 @@ class NotesView extends StatelessWidget {
       Obx(
         () => c.loaded.value && c.notes.isEmpty && !c.filtered
             ? const SizedBox.shrink()
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FloatingActionButton.small(
-                    heroTag: 'new-code-note',
-                    tooltip: 'new_code_note'.tr,
-                    backgroundColor: t.raised,
-                    foregroundColor: t.ink,
-                    onPressed: () => c.create(code: true),
-                    child: const Icon(Icons.code_rounded),
-                  ),
-                  const SizedBox(width: Gap.sm),
-                  FloatingActionButton.extended(
-                    heroTag: 'new-note',
-                    backgroundColor: t.ink,
-                    foregroundColor: t.paper,
-                    onPressed: c.create,
-                    icon: const Icon(Icons.edit_rounded),
-                    label: Text('new_note'.tr),
-                  ),
-                ],
-              ),
+            : CreateButton(onNote: c.create, onCode: () => c.create(code: true)),
       ),
     );
   }
@@ -306,63 +311,13 @@ extension on Widget {
   Widget withFab(BuildContext context, Widget fab) => Stack(
     children: [
       Positioned.fill(child: this),
-      PositionedDirectional(end: Gap.xl, bottom: HomeShell.fabBottom(context), child: fab),
+      PositionedDirectional(
+        end: Gap.xl,
+        bottom: HomeShell.fabBottom(context),
+        child: AboveToast(child: fab),
+      ),
     ],
   );
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.selected, required this.onTap, this.icon, this.dot});
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-  final Color? dot;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: Gap.sm),
-      child: Pressable(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: Motion.fast,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? t.ink : t.raised,
-            borderRadius: BorderRadius.circular(Radii.pill),
-            border: Border.all(color: selected ? t.ink : t.line),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (dot != null) ...[
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 6),
-              ],
-              if (icon != null) ...[
-                Icon(icon, size: 16, color: selected ? t.paper : t.inkSoft),
-                const SizedBox(width: 4),
-              ],
-              Text(
-                label,
-                style: context.text.labelMedium?.copyWith(
-                  color: selected ? t.paper : t.ink,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _NotesMenu extends StatelessWidget {

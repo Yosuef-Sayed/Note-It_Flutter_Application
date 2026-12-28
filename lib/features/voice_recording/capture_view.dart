@@ -75,7 +75,7 @@ class CaptureView extends StatelessWidget {
         if (!didPop) c.discard();
       },
       child: Scaffold(
-        backgroundColor: t.isDark ? t.paper : const Color(0xFF16151D),
+        backgroundColor: t.paper,
         body: SafeArea(
           child: Obx(() {
             final state = c.rec.state.value;
@@ -91,7 +91,7 @@ class CaptureView extends StatelessWidget {
                       IconButton(
                         tooltip: 'close'.tr,
                         onPressed: c.discard,
-                        icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                        icon: Icon(Icons.close_rounded, color: t.inkSoft),
                       ),
                       const Spacer(),
                       if (!active) _LanguageChip(settings: c.settings),
@@ -108,13 +108,13 @@ class CaptureView extends StatelessWidget {
                   active
                       ? (state == RecorderState.paused ? 'capture_paused'.tr : 'capture_recording'.tr)
                       : 'capture_title'.tr,
-                  style: context.text.headlineMedium?.copyWith(color: Colors.white),
+                  style: context.text.headlineMedium?.copyWith(color: t.ink),
                 ),
                 const SizedBox(height: Gap.sm),
                 Text(
                   active ? Fmt.duration(c.rec.elapsed.value) : 'capture_tap_start'.tr,
                   style: context.text.titleLarge?.copyWith(
-                    color: Colors.white60,
+                    color: t.inkSoft,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -146,19 +146,12 @@ class CaptureView extends StatelessWidget {
                   child: Text(
                     c.denied.value ? 'capture_mic_denied_body'.tr : 'capture_hint'.tr,
                     textAlign: TextAlign.center,
-                    style: context.text.bodyMedium?.copyWith(color: Colors.white54),
+                    style: context.text.bodyMedium?.copyWith(color: t.inkSoft),
                   ),
                 ),
                 if (c.denied.value) ...[
                   const SizedBox(height: Gap.md),
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: Colors.white30),
-                    ),
-                    onPressed: openAppSettings,
-                    child: Text('open_settings'.tr),
-                  ),
+                  OutlinedButton(onPressed: openAppSettings, child: Text('open_settings'.tr)),
                 ],
                 const SizedBox(height: Gap.xl),
                 AnimatedOpacity(
@@ -202,8 +195,11 @@ class _ModelBanner extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white.withValues(alpha: 0.08),
-    borderRadius: BorderRadius.circular(Radii.lg),
+    color: context.tokens.raised,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Radii.lg),
+      side: BorderSide(color: context.tokens.line),
+    ),
     child: InkWell(
       borderRadius: BorderRadius.circular(Radii.lg),
       onTap: onTap,
@@ -211,19 +207,22 @@ class _ModelBanner extends StatelessWidget {
         padding: const EdgeInsets.all(Gap.lg),
         child: Row(
           children: [
-            const Icon(Icons.download_for_offline_outlined, color: Colors.white),
+            Icon(Icons.download_for_offline_outlined, color: context.tokens.accent),
             const SizedBox(width: Gap.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('capture_need_whisper'.tr, style: context.text.titleSmall?.copyWith(color: Colors.white)),
+                  Text('capture_need_whisper'.tr, style: context.text.titleSmall),
                   const SizedBox(height: 2),
-                  Text('capture_need_whisper_body'.tr, style: context.text.bodySmall?.copyWith(color: Colors.white60)),
+                  Text(
+                    'capture_need_whisper_body'.tr,
+                    style: context.text.bodySmall?.copyWith(color: context.tokens.inkSoft),
+                  ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded, color: Colors.white60),
+            Icon(Icons.chevron_right_rounded, color: context.tokens.inkSoft),
           ],
         ),
       ),
@@ -253,15 +252,15 @@ class _LanguageChip extends StatelessWidget {
         ],
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(Radii.pill)),
+          decoration: BoxDecoration(color: context.tokens.sunken, borderRadius: BorderRadius.circular(Radii.pill)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.translate_rounded, size: 16, color: Colors.white70),
+              Icon(Icons.translate_rounded, size: 16, color: context.tokens.inkSoft),
               const SizedBox(width: 6),
               Text(
                 options[settings.captureLanguage.value]!.tr,
-                style: context.text.labelMedium?.copyWith(color: Colors.white),
+                style: context.text.labelMedium?.copyWith(color: context.tokens.ink),
               ),
             ],
           ),
@@ -291,14 +290,14 @@ class _RoundBtn extends StatelessWidget {
           height: primary ? 76 : 58,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: primary ? color : Colors.white12,
+            color: primary ? color : context.tokens.sunken,
             boxShadow: primary ? [BoxShadow(color: color!.withValues(alpha: 0.5), blurRadius: 24)] : null,
           ),
-          child: Icon(icon, color: Colors.white, size: primary ? 34 : 26),
+          child: Icon(icon, color: primary ? onColor(color!) : context.tokens.ink, size: primary ? 34 : 26),
         ),
       ),
       const SizedBox(height: Gap.sm),
-      Text(label, style: context.text.labelSmall?.copyWith(color: Colors.white60)),
+      Text(label, style: context.text.labelSmall?.copyWith(color: context.tokens.inkSoft)),
     ],
   );
 }
@@ -347,7 +346,7 @@ class _InkOrbState extends State<_InkOrb> with SingleTickerProviderStateMixin {
                   child: AnimatedSwitcher(
                     duration: Motion.medium,
                     child: widget.onTap != null
-                        ? const Icon(Icons.mic_rounded, key: ValueKey('mic'), color: Colors.white, size: 54)
+                        ? Icon(Icons.mic_rounded, key: const ValueKey('mic'), color: onColor(widget.color), size: 54)
                         : const SizedBox.shrink(key: ValueKey('none')),
                   ),
                 ),

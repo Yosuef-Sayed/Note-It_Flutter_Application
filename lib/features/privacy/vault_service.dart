@@ -85,7 +85,7 @@ class PlatformVaultKeyStore implements VaultKeyStore {
 }
 
 /// The private space: one random key encrypts every locked note. That key is
-/// stored only in wrapped form —
+/// stored only in wrapped form -
 ///
 ///  * by a PIN, password or pattern (Argon2id) mixed with a secret that stays
 ///    in this phone's keystore, so a copied database can't be guessed at;

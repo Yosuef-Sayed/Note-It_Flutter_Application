@@ -18,7 +18,7 @@ import 'ai_engines.dart';
 
 /// Offline AI actions for the note being edited, shown above the keyboard.
 /// Works on the selected text, or the whole note when nothing is selected.
-/// Results are previewed; the person chooses to replace, insert or copy — a
+/// Results are previewed; the person chooses to replace, insert or copy - a
 /// history version is saved before any replacement.
 class EditorAiPanel extends StatefulWidget {
   const EditorAiPanel({super.key, required this.controller});

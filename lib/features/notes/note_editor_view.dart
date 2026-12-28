@@ -11,6 +11,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/brand_mark.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/ink_icons.dart';
 import '../../core/widgets/ink_slider.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
@@ -75,7 +76,7 @@ class _NoteEditorViewState extends State<NoteEditorView> {
                     Expanded(
                       child: _Page(controller: c, fontSize: look.fontSize),
                     ),
-                    _EditorToolbar(controller: c),
+                    ToastShelf(child: _EditorToolbar(controller: c)),
                   ],
                 ),
         );
@@ -302,8 +303,8 @@ class _RenderWholeLines extends RenderShiftedBox {
   }
 }
 
-/// Line geometry of the note text. In notebook mode every line — body,
-/// headings, lists, quotes — is a whole number of ruled lines tall with no
+/// Line geometry of the note text. In notebook mode every line - body,
+/// headings, lists, quotes - is a whole number of ruled lines tall with no
 /// extra paragraph spacing, so text always sits on the rules.
 class NoteTextMetrics {
   NoteTextMetrics(this.fontSize, {required this.lined}) : line = (fontSize * 1.6).roundToDouble();
@@ -492,15 +493,23 @@ class _EditorToolbar extends StatelessWidget {
                           },
                         ),
                         const _Divider(),
-                        _ToolBtn(
-                          icon: Icons.undo_rounded,
-                          tooltip: 'undo'.tr,
-                          onTap: quill.hasUndo ? quill.undo : null,
-                        ),
-                        _ToolBtn(
-                          icon: Icons.redo_rounded,
-                          tooltip: 'redo'.tr,
-                          onTap: quill.hasRedo ? quill.redo : null,
+                        // Always undo on the left, like the arrows themselves.
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Row(
+                            children: [
+                              _ToolBtn(
+                                icon: InkIcons.undo,
+                                tooltip: 'undo'.tr,
+                                onTap: quill.hasUndo ? quill.undo : null,
+                              ),
+                              _ToolBtn(
+                                icon: InkIcons.redo,
+                                tooltip: 'redo'.tr,
+                                onTap: quill.hasRedo ? quill.redo : null,
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     );

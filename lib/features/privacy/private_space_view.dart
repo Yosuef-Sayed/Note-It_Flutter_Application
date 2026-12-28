@@ -71,13 +71,15 @@ class PrivateSpaceView extends StatelessWidget {
           ],
         ),
         floatingActionButton: open
-            ? FloatingActionButton.extended(
-                heroTag: 'new-private-note',
-                backgroundColor: context.tokens.ink,
-                foregroundColor: context.tokens.paper,
-                onPressed: _newNote,
-                icon: const Icon(Icons.edit_rounded),
-                label: Text('new_note'.tr),
+            ? AboveToast(
+                child: FloatingActionButton.extended(
+                  heroTag: 'new-private-note',
+                  backgroundColor: context.tokens.ink,
+                  foregroundColor: context.tokens.paper,
+                  onPressed: _newNote,
+                  icon: const Icon(Icons.edit_rounded),
+                  label: Text('new_note'.tr),
+                ),
               )
             : null,
         body: SafeArea(

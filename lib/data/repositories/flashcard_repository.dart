@@ -481,11 +481,12 @@ class FlashcardRepository {
     final s = _db.select(_db.cards)
       ..where((c) => c.deletedAt.isNull() & c.isSuspended.equals(false) & c.lastReview.isNotNull());
     if (deckId != null) s.where((c) => c.deckId.equals(deckId));
-    final start = DateTime(now.year, now.month, now.day);
+    // In UTC every day is 24 hours long, also when the clocks change.
+    final start = DateTime.utc(now.year, now.month, now.day);
     final counts = List.filled(days, 0);
     for (final c in await s.get()) {
       final l = c.due.toLocal();
-      final i = DateTime(l.year, l.month, l.day).difference(start).inDays;
+      final i = DateTime.utc(l.year, l.month, l.day).difference(start).inDays;
       // Overdue cards count toward today; beyond the window is ignored.
       if (i < days) counts[i < 0 ? 0 : i]++;
     }
