@@ -1,7 +1,7 @@
 name: nauta
 description: "نوتة (Nauta): notes, tasks, voice capture and a clock that work offline, with AI on the device."
 publish_to: 'none'
-version: 2.0.0+22
+version: 2.0.0+23
 
 environment:
   sdk: ^3.13.5
