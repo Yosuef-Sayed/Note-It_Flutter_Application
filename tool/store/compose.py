@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Composes the store pictures from captures of the running app.
 
-  python3 tool/store/compose.py [play|appstore|ipad|feature|portfolio|brand] [name...]
+  python3 tool/store/compose.py [play|tablet|appstore|ipad|feature|portfolio|brand] [name...]
 
 Captures come from the demo build (tool/demo) and are kept in
 store/captures/{android,ios,ipad}/{en,ar}/NAME.png, dark ones as NAME_dark.png.
@@ -137,6 +137,31 @@ def scene(platform, lang, number, item, w, h):
     render(body, css, folder / f'{number:02d}_{name}.png', w, h)
 
 
+def tablet(lang, number, item):
+    """Google Play's tablet pictures, 16:9: headline on one side, the tablet capture on the other."""
+    name, shot, skin, en, ar = item
+    src = capture('ipad', lang, shot)
+    if not src.exists():
+        return print('missing', src.relative_to(ROOT))
+    head, line = en if lang == 'en' else ar
+    bg, ink, soft, brush, letter = SKINS[skin]
+    edge = f'border: 3px solid {"#DEDBEC" if skin == "paper" else "#363052"};' if skin in ('paper', 'night') else ''
+    css = f"""
+    body {{ background: {bg}; --brush: {brush}; }}
+    .letter {{ width: 1900px; top: 60px; inset-inline-start: -420px; }}
+    header {{ position: absolute; inset-inline-start: 130px; top: 0; width: 1010px; height: 1440px; display: flex; flex-direction: column; justify-content: center; }}
+    h1 {{ color: {ink}; font-size: {116 if lang == 'en' else 122}px; line-height: {1.14 if lang == 'en' else 1.32}; }}
+    p {{ color: {soft}; font-size: 44px; line-height: 1.45; margin-top: 34px; text-wrap: balance; }}
+    .shot {{ width: 1200px; height: 1440px; top: 120px; inset-inline-end: 110px; border-radius: 44px; {edge} box-shadow: 0 30px 90px rgba(18, 15, 32, .28); background: {PAPER}; }}
+    .shot img {{ margin-top: {-60 * 1200 / 2064}px; }}
+    """
+    body = f"""<body dir="{'rtl' if lang == 'ar' else 'ltr'}" lang="{lang}">
+    <svg class="letter" viewBox="0 0 100 100"><path d="{LETTER}" fill="{letter}"/></svg>
+    <header><h1>{marked(head)}</h1><p>{html.escape(line)}</p></header>
+    <div class="shot"><img src="{src.as_uri()}"></div>"""
+    render(body, css, STORE / 'play' / lang / 'tablet' / f'{number:02d}_{name}.png', 2560, 1440)
+
+
 def feature(lang):
     """The banner at the top of the Google Play page."""
     result, today = capture('android', lang, 'result'), capture('android', lang, 'today')
@@ -226,6 +251,8 @@ def main():
             # A simulator reports the Mac's memory on the page of the models.
             if what in ('all', 'appstore') and item[0] != 'ai':
                 scene('ios', lang, i, item, 1320, 2868)
+            if what in ('all', 'tablet') and item[0] in IPAD:
+                tablet(lang, i, item)
             if what in ('all', 'ipad') and item[0] in IPAD:
                 scene('ipad', lang, i, item, 2064, 2752)
         if what in ('all', 'feature'):
