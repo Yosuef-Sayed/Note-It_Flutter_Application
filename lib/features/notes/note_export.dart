@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:archive/archive.dart';
 import 'package:flutter/widgets.dart' show TextDirection;
+import 'package:get/get.dart' show Trans;
 import 'package:path/path.dart' as p;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -14,6 +15,7 @@ import '../../domain/entities/entities.dart';
 import 'code/code_languages.dart';
 import 'export/export_files.dart';
 import 'export/note_package.dart';
+import 'export/pdf_files.dart';
 import 'export/pdf_layout.dart';
 
 /// One run of text with inline styles.
@@ -145,7 +147,17 @@ List<DocLine> parseDelta(String body, String plainFallback) {
   return lines;
 }
 
-enum NoteExportFormat { txt, md, pdf, docx }
+enum NoteExportFormat {
+  txt,
+  md,
+  pdf,
+  docx,
+
+  /// Everything the app needs to bring the note back exactly.
+  package;
+
+  bool get showsPictures => this == pdf || this == docx;
+}
 
 abstract final class NoteExporter {
   static String _bullet(DocLine l, int n) => switch (l.list) {
@@ -269,7 +281,8 @@ abstract final class NoteExporter {
     return b.join('\n').trimRight();
   }
 
-  static Future<List<int>> toPdf(Note note, {List<ExportFile> files = const []}) async {
+  /// Pictures are shown. With [embed], every other file is put inside the PDF.
+  static Future<List<int>> toPdf(Note note, {List<ExportFile> files = const [], bool embed = false}) async {
     final doc = pw.Document(title: note.title, creator: 'Note It!');
     final layout = await PdfLayout.load(doc);
     final page = PdfPageFormat.a4;
@@ -323,6 +336,18 @@ abstract final class NoteExporter {
     if (below.isNotEmpty) out.add(pw.SizedBox(height: 10));
     for (final f in below) {
       await attachment(f);
+    }
+    final loose = [
+      for (final f in files)
+        if (f.image == null) f,
+    ];
+    if (loose.isNotEmpty && embed) {
+      out
+        ..add(pw.SizedBox(height: 10))
+        ..addAll(await layout.paragraph(DocLine([DocSpan('pdf_files_inside'.tr, italic: true)]), width));
+      embedFiles(doc.document, [
+        for (final f in loose) (name: f.name, mime: f.attachment.mimeType, bytes: await f.file.readAsBytes()),
+      ]);
     }
     doc.addPage(
       pw.MultiPage(
@@ -514,16 +539,20 @@ abstract final class NoteExporter {
   static Future<File> writeSource(Note note, FileStorage storage) async =>
       File(p.join((await storage.exportsDir()).path, sourceFileName(note))).writeAsString(note.plainText);
 
-  static Future<List<int>> encode(Note note, NoteExportFormat f, List<ExportFile> files) async => switch (f) {
-    NoteExportFormat.txt => utf8.encode(toText(note, files: files)),
-    NoteExportFormat.md => utf8.encode(toMarkdown(note, files: files)),
-    NoteExportFormat.pdf => await toPdf(note, files: files),
-    NoteExportFormat.docx => toDocx(note, files: files),
-  };
+  static Future<List<int>> encode(Note note, NoteExportFormat f, List<ExportFile> files, {bool embed = false}) async =>
+      switch (f) {
+        NoteExportFormat.txt => utf8.encode(toText(note, files: files)),
+        NoteExportFormat.md || NoteExportFormat.package => utf8.encode(toMarkdown(note, files: files)),
+        NoteExportFormat.pdf => await toPdf(note, files: files, embed: embed),
+        NoteExportFormat.docx => toDocx(note, files: files),
+      };
 
-  /// Writes the export to the app's exports folder and returns the file. A
-  /// note with attachments becomes a zip: the document, the original files
-  /// under `attachments/`, and what Note It! needs to import it back.
+  /// A PDF is built in memory, so bigger files stay next to it instead.
+  static const embedLimit = 48 * 1024 * 1024;
+
+  /// Writes the export to the app's exports folder and returns the file: the
+  /// document alone whenever it can hold everything. Otherwise a zip with the
+  /// document and the original files under `attachments/`.
   static Future<File> write(
     Note note,
     NoteExportFormat f,
@@ -532,14 +561,22 @@ abstract final class NoteExporter {
   }) async {
     final dir = await storage.exportsDir();
     final stem = fileStem(note);
-    final bytes = await encode(note, f, files);
-    if (files.isEmpty) return File(p.join(dir.path, '$stem.${f.name}')).writeAsBytes(bytes);
+    final loose = [
+      for (final x in files)
+        if (!f.showsPictures || x.image == null) x,
+    ];
+    final embed = f == NoteExportFormat.pdf && loose.fold(0, (sum, x) => sum + x.file.lengthSync()) <= embedLimit;
+    final bytes = await encode(note, f, files, embed: embed);
+    final package = f == NoteExportFormat.package;
+    final name = '$stem.${package ? NoteExportFormat.md.name : f.name}';
+    if (!package && (loose.isEmpty || embed)) return File(p.join(dir.path, name)).writeAsBytes(bytes);
     return NotePackage.write(
       File(p.join(dir.path, '$stem.zip')),
       note: note,
-      documentName: '$stem.${f.name}',
+      documentName: name,
       document: bytes,
-      files: files,
+      files: package ? files : loose,
+      importable: package,
     );
   }
 }

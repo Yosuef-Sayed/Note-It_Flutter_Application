@@ -213,6 +213,12 @@ Future<void> exportNote(Note note) async {
               label: label,
               onTap: () => Get.back(result: fmt),
             ),
+          ListTile(
+            leading: const Icon(Icons.move_to_inbox_outlined),
+            title: Text('export_package'.tr, style: context.text.bodyLarge),
+            subtitle: Text('export_package_desc'.tr),
+            onTap: () => Get.back(result: NoteExportFormat.package),
+          ),
           const SizedBox(height: Gap.md),
         ],
       ),
@@ -224,7 +230,7 @@ Future<void> exportNote(Note note) async {
     final files = await ExportFile.prepare(
       await repo.watchFor(AttachmentOwner.note, full.id).first,
       repo.absolutePath,
-      withImages: f == NoteExportFormat.pdf || f == NoteExportFormat.docx,
+      withImages: f.showsPictures,
     );
     return NoteExporter.write(full, f, sl<FileStorage>(), files: files);
   });

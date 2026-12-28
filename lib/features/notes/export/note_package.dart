@@ -13,12 +13,12 @@ import 'export_files.dart';
 /// A note and its attachments in one zip.
 ///
 /// ```
-/// Trip plan.pdf            the note in the chosen format
+/// Trip plan.md             the note in the chosen format
 /// attachments/map.jpg      the original files, under their own names
-/// note.json                lets Note It! rebuild the note exactly
+/// note.json                lets the app rebuild the note exactly
 /// ```
 ///
-/// Everything but `note.json` is useful without Note It!.
+/// Only an export meant to come back into the app has `note.json`.
 abstract final class NotePackage {
   static const _manifest = 'note.json';
   static const _format = 'noteit-note';
@@ -30,13 +30,14 @@ abstract final class NotePackage {
     required String documentName,
     required List<int> document,
     required List<ExportFile> files,
+    required bool importable,
   }) async {
     final zip = ZipFileEncoder()..create(out.path);
     zip.addArchiveFile(ArchiveFile.bytes(documentName, document));
     for (final f in files) {
       await zip.addFile(f.file, 'attachments/${f.name}');
     }
-    zip.addArchiveFile(ArchiveFile.string(_manifest, manifest(note, files)));
+    if (importable) zip.addArchiveFile(ArchiveFile.string(_manifest, manifest(note, files)));
     await zip.close();
     return out;
   }

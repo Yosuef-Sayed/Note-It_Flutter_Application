@@ -86,26 +86,40 @@ void main() {
 
   Future<Note?> import(File zip) => NotePackage.read(zip, notes: notes, attachments: attachments, storage: files);
 
+  Iterable<String> inside(File zip) => ZipDecoder().decodeBytes(zip.readAsBytesSync()).map((f) => f.name);
+
+  test('to another device: the note comes back exactly, files in place', () async {
+    final original = await noteWithFiles();
+    final zip = await export(original, NoteExportFormat.package);
+    expect(inside(zip), containsAll(['note.json', 'attachments/خريطة.png', 'attachments/خريطة (2).png']));
+
+    final copy = (await import(zip))!;
+    expect(copy.id, isNot(original.id));
+    expect(copy.title, original.title);
+    final restored = await attachments.watchFor(AttachmentOwner.note, copy.id).first;
+    expect(restored.map((a) => a.fileName), ['خريطة.png', 'خريطة.png']);
+    final inline = restored.firstWhere((a) => a.sizeBytes == 3);
+    final below = restored.firstWhere((a) => a.sizeBytes == 2);
+    expect(copy.body, contains('"attachment":"${inline.id}"'));
+    expect((below.gridX, below.gridY, below.gridW, below.gridH), (2, 1, 2, 3));
+    expect(await attachments.watchFor(AttachmentOwner.note, original.id).first, hasLength(2));
+  });
+
   for (final format in [NoteExportFormat.md, NoteExportFormat.txt, NoteExportFormat.docx]) {
-    test('${format.name}: files travel with the note and come back in place', () async {
-      final original = await noteWithFiles();
-      final zip = await export(original, format);
-      final names = ZipDecoder().decodeBytes(zip.readAsBytesSync()).map((f) => f.name);
+    test('${format.name}: the document and its files, and nothing else', () async {
+      final names = inside(await export(await noteWithFiles(), format));
+      expect(names, hasLength(3));
       expect(names, containsAll(['attachments/خريطة.png', 'attachments/خريطة (2).png']));
       expect(names.any((n) => n.endsWith('.${format.name}')), isTrue);
-
-      final copy = (await import(zip))!;
-      expect(copy.id, isNot(original.id));
-      expect(copy.title, original.title);
-      final restored = await attachments.watchFor(AttachmentOwner.note, copy.id).first;
-      expect(restored.map((a) => a.fileName), ['خريطة.png', 'خريطة.png']);
-      final inline = restored.firstWhere((a) => a.sizeBytes == 3);
-      final below = restored.firstWhere((a) => a.sizeBytes == 2);
-      expect(copy.body, contains('"attachment":"${inline.id}"'));
-      expect((below.gridX, below.gridY, below.gridW, below.gridH), (2, 1, 2, 3));
-      expect(await attachments.watchFor(AttachmentOwner.note, original.id).first, hasLength(2));
     });
   }
+
+  test('PDF: one PDF, whatever is attached', () async {
+    final f = await export(await noteWithFiles(), NoteExportFormat.pdf);
+    expect(f.path, endsWith('رحلة - Trip.pdf'));
+    expect(String.fromCharCodes(f.readAsBytesSync().take(5)), '%PDF-');
+    expect(File('${f.parent.path}/رحلة - Trip.zip').existsSync(), isFalse);
+  });
 
   test('a note without files exports as a plain document', () async {
     final n = await notes.create(title: 'Plain', plainText: 'hello');

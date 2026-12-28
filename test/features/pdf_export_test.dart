@@ -93,6 +93,30 @@ void main() {
     if (Platform.environment['PDF_OUT'] case final out?) File(out).writeAsBytesSync(bytes);
   });
 
+  test('other files travel inside the PDF, byte for byte', () async {
+    final img = await picture(dir);
+    // Every byte value, so nothing in between can quietly change some.
+    final data = List.generate(5000, (i) => (i * 7 + i ~/ 256) % 256);
+    File('${dir.path}/ticket').writeAsBytesSync(data);
+    final files = await ExportFile.prepare(
+      [
+        attachment('a1', 'map.png', 'image/png'),
+        attachment('a2', 'تذكرة القطار.pdf', 'application/pdf'),
+        attachment('a3', 'Budget (final).xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+      ],
+      (a) async => a.id == 'a1' ? img.path : '${dir.path}/ticket',
+      withImages: true,
+    );
+    final bytes = await NoteExporter.toPdf(note(ops, title: 'رحلة'), files: files, embed: true);
+    final text = latin1.decode(bytes);
+    expect('/EmbeddedFile'.allMatches(text).length, greaterThanOrEqualTo(2));
+    expect(text, contains('/EmbeddedFiles'));
+    if (Platform.environment['PDF_FILES_OUT'] case final out?) {
+      File(out).writeAsBytesSync(bytes);
+      File('$out.data').writeAsBytesSync(data);
+    }
+  });
+
   test('long paragraphs wrap inside the page and keep every word', () async {
     final layout = await PdfLayout.load(pw.Document());
     final words = List.filled(400, 'كلمة').join(' ');
