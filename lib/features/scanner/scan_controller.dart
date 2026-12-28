@@ -134,7 +134,8 @@ class ScanController extends GetxController {
     try {
       for (final path in paths) {
         try {
-          final copy = await File(path).copy(p.join((await _folder()).path, 'photo${_name++}${p.extension(path)}'));
+          final to = p.join((await _folder()).path, 'photo${_name++}${p.extension(path)}');
+          final copy = await _files.usePicked(path, (path) => File(path).copy(to));
           final pixels = await loadPixels(copy);
           final quad = await _find(pixels);
           final page = ScanPage(

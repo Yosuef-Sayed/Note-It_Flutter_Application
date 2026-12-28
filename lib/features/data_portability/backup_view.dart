@@ -138,8 +138,7 @@ class _BackupViewState extends State<BackupView> {
     ),
   );
 
-  Future<void> _restore(String? path) async {
-    if (path == null) return;
+  Future<void> _restore(String path) async {
     final sure = await _ask(
       () => Dialogs.confirm(title: 'backup_restore_action'.tr, message: 'backup_restore_confirm'.tr),
     );
@@ -224,7 +223,10 @@ class _BackupViewState extends State<BackupView> {
                 Icons.settings_backup_restore_rounded,
                 'backup_restore_action'.tr,
                 'backup_restore_desc'.tr,
-                () => _run(() async => _restore(await _pickOne())),
+                () => _run(() async {
+                  final path = await _pickOne();
+                  if (path != null) await sl<FileStorage>().usePicked(path, _restore);
+                }),
               ),
               if (_copies.isNotEmpty) ...[
                 SectionHeader('copies_title'.tr),
@@ -269,7 +271,7 @@ class _BackupViewState extends State<BackupView> {
                 () => _run(() async {
                   final path = await _pickOne();
                   if (path == null) return;
-                  final n = await _svc.importTasksCsv(File(path));
+                  final n = await sl<FileStorage>().usePicked(path, (path) => _svc.importTasksCsv(File(path)));
                   await Get.find<NotificationService>().rescheduleAll();
                   Toast.show('import_done'.trWith({'count': n}));
                 }),

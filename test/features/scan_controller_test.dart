@@ -61,6 +61,17 @@ void main() {
 
   ScanController controller(FakeReader r) => ScanController(r, files: files);
 
+  test('the copy a picker hands over is gone once the photo is in the scan', () async {
+    final handed = File(await save('a.jpg', photo(sheet(), tilted)));
+    final copy = await handed.copy('${(await files.tempDir()).path}/a.jpg');
+    final c = controller(FakeReader((_, _) async => []));
+    expect(await c.add([copy.path, handed.path]), 0);
+    expect(c.pages, hasLength(2));
+    expect(copy.existsSync(), isFalse);
+    expect(handed.existsSync(), isTrue, reason: 'not a copy made for the app');
+    c.onClose();
+  });
+
   test('a photo becomes a straight page, and changes make a new one', () async {
     final c = controller(FakeReader((_, _) async => []));
     expect(await c.add([await save('a.jpg', photo(sheet(), tilted))]), 0);

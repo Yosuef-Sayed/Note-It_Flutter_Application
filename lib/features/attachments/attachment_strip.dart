@@ -35,7 +35,12 @@ class AttachmentStrip extends StatelessWidget {
     for (final f in files) {
       try {
         final path = await _localPath(f);
-        added.add(await repo.importFile(path, fileName: f.name, owner: owner, ownerId: ownerId));
+        added.add(
+          await sl<FileStorage>().usePicked(
+            path,
+            (path) => repo.importFile(path, fileName: f.name, owner: owner, ownerId: ownerId),
+          ),
+        );
       } on FileSystemException catch (e) {
         Toast.show(e.message.contains('large') ? 'file_too_large'.tr : 'something_wrong'.tr);
       }

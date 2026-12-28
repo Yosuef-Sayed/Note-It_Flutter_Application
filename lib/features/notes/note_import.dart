@@ -38,6 +38,16 @@ abstract final class NoteImport {
     // Android can't filter by uncommon extensions (.dart, .kt…) - pick any
     // file and check the extension here instead.
     final picked = await Errand.run(() => FilePicker.pickFiles(dialogTitle: 'import_note_files'.tr));
+    try {
+      return await _import(picked);
+    } finally {
+      for (final f in picked) {
+        if (f.path case final path?) await sl<FileStorage>().dropPickedCopy(path);
+      }
+    }
+  }
+
+  static Future<int> _import(List<PlatformFile> picked) async {
     if (picked.isEmpty) return 0;
     final ok = extensions.toSet();
     final files = picked.where((f) => ok.contains(p.extension(f.name).replaceFirst('.', '').toLowerCase())).toList();

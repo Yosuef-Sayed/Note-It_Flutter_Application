@@ -3,9 +3,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/di/injector.dart';
+import '../../core/services/file_storage.dart';
 import '../../core/utils/errand.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
@@ -54,9 +55,7 @@ class _ModelsViewState extends State<ModelsView> {
       return;
     }
     setState(() => _importing = true);
-    // Pickers hand over a copy in the app's temporary folder.
-    final temporary = p.isWithin((await getTemporaryDirectory()).path, path);
-    final result = await m.importFile(path, ours: temporary);
+    final result = await m.importFile(path, ours: await sl<FileStorage>().isPickedCopy(path));
     if (!mounted) return;
     setState(() => _importing = false);
     switch (result) {
