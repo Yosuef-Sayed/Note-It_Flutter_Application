@@ -164,20 +164,37 @@ void main() {
     });
   });
 
-  group('Partly downloaded', () {
-    final speech = optionsOf(ModelKind.speech).last;
-    OptionState having(Map<String, PartState> parts) => OptionState.of(speech, (id) => parts[id] ?? PartState.none);
-    final filter = speech.parts.singleWhere((p) => p.fileName.contains('silero'));
-    final main = speech.parts.singleWhere((p) => p != filter);
+  group('Options that share a file', () {
+    final low = scannerOptions[0], mid = scannerOptions[1];
+    final shared = low.main;
+    final states = <String, PartState>{};
+    PartState of(String id) => states[id] ?? PartState.none;
+    setUp(states.clear);
 
-    test('the shared silence filter alone is not a started download', () {
-      final s = having({filter.id: PartState.done});
-      expect(s.partial, isFalse);
-      expect(s.phase, ModelPhase.notInstalled);
+    test('one being downloaded leaves the other alone', () {
+      expect(mid.main, shared);
+      states[shared.id] = const PartState(ModelPhase.downloading, progress: 0.5, mbPerSecond: 9);
+      expect(OptionState.of(low, of, going: true).phase, ModelPhase.downloading);
+      final other = OptionState.of(mid, of, going: null);
+      expect(other.phase, ModelPhase.notInstalled);
+      expect(other.doneBytes, 0);
+      expect(other.partial, isFalse);
     });
-    test('part of the model itself is', () {
-      final s = having({filter.id: PartState.done, main.id: const PartState(ModelPhase.notInstalled, progress: .3)});
-      expect(s.partial, isTrue);
+
+    test('once one is ready, the other says what is left', () {
+      for (final p in low.parts) {
+        states[p.id] = PartState.done;
+      }
+      expect(OptionState.of(low, of, going: null).phase, ModelPhase.installed);
+      final other = OptionState.of(mid, of, going: null);
+      expect(other.phase, ModelPhase.notInstalled);
+      expect(other.partial, isTrue);
+      expect(other.totalBytes - other.doneBytes, mid.part(PartRole.vision)!.sizeBytes);
+    });
+
+    test('a paused option stays paused while its file is fetched for another', () {
+      states[shared.id] = const PartState(ModelPhase.downloading, progress: 0.5);
+      expect(OptionState.of(mid, of, going: false).phase, ModelPhase.paused);
     });
   });
 
@@ -297,6 +314,141 @@ void main() {
       expect(settings.modelOptions['speech'], isNull);
     });
 
+    // What the person reported: starting the first scanner model started the
+    // second one too.
+    test('two scanner models are started, paused and cancelled apart', () async {
+      final low = scannerOptions[0], mid = scannerOptions[1];
+      final text = low.main, lowEye = low.part(PartRole.vision)!, midEye = mid.part(PartRole.vision)!;
+      await m.download(low);
+      expect(net.enqueued, [text.id, lowEye.id]);
+      net.send(text, PartEventKind.progress, progress: 0.4);
+      expect(m.stateOf(low).phase, ModelPhase.downloading);
+      expect(m.stateOf(mid).phase, ModelPhase.notInstalled);
+
+      // The second one only adds what the first doesn't bring.
+      await m.download(mid);
+      expect(net.enqueued, [text.id, lowEye.id, midEye.id]);
+      expect(m.stateOf(mid).phase, ModelPhase.downloading);
+
+      await m.pause(low);
+      expect(m.stateOf(low).phase, ModelPhase.paused);
+      expect(m.partState(lowEye.id).phase, ModelPhase.paused);
+      expect(m.partState(text.id).phase, ModelPhase.downloading, reason: 'the other one still needs it');
+      expect(m.stateOf(mid).phase, ModelPhase.downloading);
+
+      await m.cancel(low);
+      expect(m.stateOf(low).phase, ModelPhase.notInstalled);
+      expect(m.partState(lowEye.id).phase, ModelPhase.notInstalled);
+      expect(m.partState(text.id).phase, ModelPhase.downloading);
+
+      await m.cancel(mid);
+      expect(m.stateOf(mid).phase, ModelPhase.notInstalled);
+      expect(m.partState(text.id).phase, ModelPhase.notInstalled);
+      expect(await db.select(db.modelInstalls).get(), isEmpty);
+    });
+
+    test('deleting a model keeps the file another one uses', () async {
+      final low = scannerOptions[0], mid = scannerOptions[1];
+      for (final p in {...low.parts, ...mid.parts}) {
+        m.parts[p.id] = PartState.done;
+      }
+      await m.delete(low);
+      expect(m.isInstalled(mid), isTrue);
+      expect(m.stateOf(low).phase, ModelPhase.notInstalled);
+      expect(m.stateOf(low).partial, isTrue);
+    });
+
+    test('a cancelled download stays cancelled, whatever happens after', () async {
+      await m.download(o);
+      net
+        ..send(voice, PartEventKind.progress, progress: 0.4)
+        ..send(voice, PartEventKind.offline); // a retry is due
+      await m.cancel(o);
+      net.enqueued.clear();
+      net.canResume = true;
+      m.retryNow();
+      await m.checkStalled(now: DateTime.now().add(const Duration(hours: 1)));
+      for (final k in PartEventKind.values) {
+        net.send(voice, k, progress: 0.9);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(m.stateOf(o).phase, ModelPhase.notInstalled);
+      expect(net.enqueued, isEmpty);
+      expect(await db.select(db.modelInstalls).get(), isEmpty);
+
+      // Nor does it come back after a restart.
+      net.records[voice.id] = PartRecord.active;
+      net.cancelled.clear();
+      final again = ModelManager(
+        db: db,
+        files: FileStorage(root: dir),
+        downloader: net,
+      );
+      await again.init();
+      expect(again.stateOf(o).phase, ModelPhase.notInstalled);
+      expect(net.cancelled, contains(voice.id));
+      again.onClose();
+    });
+
+    test('cancelling at the last moment, after the file has arrived', () async {
+      await m.download(o);
+      final f = await part(voice);
+      final sink = f.openSync(mode: FileMode.write)..truncateSync(voice.sizeBytes); // sparse, right size
+      sink.closeSync();
+      net.send(voice, PartEventKind.complete);
+      expect(m.partState(voice.id).phase, ModelPhase.verifying);
+      await m.cancel(o);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(m.stateOf(o).phase, ModelPhase.notInstalled);
+      expect(await f.exists(), isFalse);
+      expect(await File(await m.pathFor(voice)).exists(), isFalse);
+    });
+
+    test('a file that arrives after cancelling is removed', () async {
+      await m.download(o);
+      await m.cancel(o);
+      final f = await part(vad);
+      await f.writeAsString('late');
+      net.send(vad, PartEventKind.complete);
+      await _untilAsync(() async => !await f.exists());
+      expect(m.stateOf(o).phase, ModelPhase.notInstalled);
+    });
+
+    test('cancelling one kind leaves the others downloading', () async {
+      await m.download(o);
+      await m.download(organizerOptions.first);
+      net.send(organizerOptions.first.main, PartEventKind.progress, progress: 0.2);
+      await m.cancel(o);
+      expect(m.stateOf(organizerOptions.first).phase, ModelPhase.downloading);
+      expect(m.wanted.keys, [organizerOptions.first.id]);
+    });
+
+    test('a paused download is still paused after a restart', () async {
+      await m.download(o);
+      net.send(voice, PartEventKind.progress, progress: 0.3);
+      await m.pause(o);
+      net.progress[voice.id] = 0.3;
+      net.records[voice.id] = PartRecord.paused;
+      final again = ModelManager(
+        db: db,
+        files: FileStorage(root: dir),
+        downloader: net,
+      );
+      await again.init();
+      expect(again.stateOf(o).phase, ModelPhase.paused);
+      expect(again.partState(voice.id).progress, 0.3);
+      again.onClose();
+    });
+
+    test('a file copied to the device is found, whatever its name', () async {
+      final shared = Directory('${dir.path}/shared/Download')..createSync(recursive: true);
+      final wrong = File('${shared.path}/other.bin')..writeAsBytesSync(List.filled(vad.sizeBytes, 3));
+      await m.findOnDevice();
+      expect(m.found, isEmpty);
+      expect(m.partState(vad.id).phase, ModelPhase.notInstalled);
+      expect(wrong.existsSync(), isTrue, reason: 'not ours to touch');
+    });
+
     test('a download that went silent is noticed', () async {
       await m.download(o);
       net.send(voice, PartEventKind.progress, progress: 0.2);
@@ -321,7 +473,7 @@ void main() {
       await again.init();
       expect(again.partState(voice.id).phase, ModelPhase.waitingRetry);
       expect(again.partState(voice.id).progress, 0.6);
-      expect(again.partState(vad.id).phase, ModelPhase.paused);
+      expect(again.stateOf(o).phase, ModelPhase.waitingRetry);
       expect(settings.modelOptions['speech'], o.id);
       again.onClose();
     });
@@ -363,6 +515,12 @@ void main() {
       expect(await ModelManager.matches('${f.path}2', 3, sha), isFalse);
     });
   });
+}
+
+Future<void> _untilAsync(Future<bool> Function() ok) async {
+  for (var i = 0; i < 200 && !await ok(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
 }
 
 Future<void> _until(bool Function() ok) async {

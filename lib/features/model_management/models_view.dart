@@ -2,6 +2,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/localization/app_translations.dart';
@@ -29,16 +31,29 @@ class _ModelsViewState extends State<ModelsView> {
   @override
   void initState() {
     super.initState();
-    m.device.refresh().then((p) {
-      if (p.totalBytes > 0) m.profile.value = p;
+    m.device.refresh().then((now) {
+      if (now.totalBytes > 0) m.profile.value = now;
     });
+    // Something may have been copied over since the app started.
+    m.findOnDevice();
   }
 
   Future<void> _import() async {
-    final path = (await FilePicker.pickFile(dialogTitle: 'model_import'.tr))?.path;
+    final path = (await FilePicker.pickFile(
+      dialogTitle: 'model_import'.tr,
+      type: FileType.custom,
+      allowedExtensions: [for (final e in ModelManager.modelExtensions) e.substring(1)],
+    ))?.path;
     if (path == null || !mounted) return;
+    // Not every file manager keeps to the filter.
+    if (!ModelManager.modelExtensions.contains(p.extension(path).toLowerCase())) {
+      Toast.error('model_import_type'.tr);
+      return;
+    }
     setState(() => _importing = true);
-    final result = await m.importFile(path);
+    // Pickers hand over a copy in the app's temporary folder.
+    final temporary = p.isWithin((await getTemporaryDirectory()).path, path);
+    final result = await m.importFile(path, ours: temporary);
     if (!mounted) return;
     setState(() => _importing = false);
     switch (result) {
@@ -84,6 +99,7 @@ class _ModelsViewState extends State<ModelsView> {
                 const IllustrationView(Illustration.models, size: 96),
               ],
             ),
+            const _Found(),
             const _Section(kind: ModelKind.speech, icon: Icons.graphic_eq_rounded),
             const _Section(kind: ModelKind.organizer, icon: Icons.auto_awesome_rounded),
             const _Section(kind: ModelKind.scanner, icon: Icons.document_scanner_outlined),
@@ -119,6 +135,54 @@ class _ModelsViewState extends State<ModelsView> {
         );
       }),
     );
+  }
+}
+
+/// Model files that were on the device already and are now in use.
+class _Found extends StatelessWidget {
+  const _Found();
+
+  @override
+  Widget build(BuildContext context) {
+    final m = Get.find<ModelManager>();
+    final t = context.tokens;
+    return Obx(() {
+      if (m.found.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: Gap.lg),
+        child: MarginCard(
+          railColor: t.success,
+          padding: const EdgeInsetsDirectional.fromSTEB(Gap.lg, Gap.md, Gap.xs, Gap.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('models_found'.tr, style: context.text.titleSmall),
+                    const SizedBox(height: 2),
+                    Text('models_found_desc'.tr, style: context.text.bodySmall),
+                    const SizedBox(height: Gap.sm),
+                    for (final x in m.found)
+                      Text(
+                        '${x.label} · ${Fmt.bytes(x.sizeBytes)}',
+                        textDirection: TextDirection.ltr,
+                        style: context.text.labelMedium,
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'close'.tr,
+                onPressed: m.found.clear,
+                icon: const Icon(Icons.close_rounded, size: 18),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
   }
 }
 
@@ -281,7 +345,14 @@ class _OptionCard extends StatelessWidget {
                     ),
                   ),
                 ],
-              if (state.phase != ModelPhase.installed && (state.phase != ModelPhase.notInstalled || state.partial)) ...[
+              if (state.partial) ...[
+                const SizedBox(height: Gap.sm),
+                Text(
+                  'model_shares'.trWith({'size': Fmt.bytes(state.totalBytes - state.doneBytes)}),
+                  style: context.text.labelSmall,
+                ),
+              ],
+              if (state.phase != ModelPhase.installed && state.phase != ModelPhase.notInstalled) ...[
                 const SizedBox(height: Gap.md),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
@@ -308,7 +379,7 @@ class _OptionCard extends StatelessWidget {
                     ModelFailure.storage => 'model_no_space'.tr,
                     _ => 'model_failed'.tr,
                   },
-                  _ => 'model_partly'.trWith({'size': Fmt.bytes(state.totalBytes - state.doneBytes)}),
+                  _ => '',
                 }, style: context.text.labelSmall?.copyWith(color: state.phase == ModelPhase.failed ? t.danger : null)),
                 if (option.parts.length > 1) _Parts(option: option),
               ],
@@ -410,22 +481,30 @@ class _Actions extends StatelessWidget {
       if (!await m.download(option)) Toast.error('model_not_compatible'.tr);
     }
 
-    Future<void> remove(String title, String message) async {
-      if (await Dialogs.confirm(title: title, message: message, destructive: true)) await m.delete(option);
+    Future<void> askDelete() async {
+      if (await Dialogs.confirm(title: 'model_delete'.tr, message: 'model_delete_confirm'.tr, destructive: true)) {
+        await m.delete(option);
+      }
     }
 
-    final cancel = TextButton(
-      onPressed: () => state.doneBytes > 50 * 1024 * 1024
-          ? remove('model_cancel_confirm'.tr, 'model_cancel_confirm_body'.tr)
-          : m.cancel(option),
-      child: Text('model_cancel'.tr),
-    );
+    Future<void> askCancel() async {
+      final sure = await Dialogs.confirm(
+        title: 'model_cancel_confirm'.tr,
+        message: 'model_cancel_confirm_body'.tr,
+        confirmLabel: 'model_cancel_yes'.tr,
+        cancelLabel: 'model_cancel_no'.tr,
+        destructive: true,
+      );
+      if (sure) await m.cancel(option);
+    }
+
+    final cancel = TextButton(onPressed: askCancel, child: Text('model_cancel'.tr));
     final buttons = switch (state.phase) {
       ModelPhase.notInstalled => [
         FilledButton.tonalIcon(
           onPressed: tooLarge ? null : download,
           icon: const Icon(Icons.download_rounded, size: 18),
-          label: Text((state.partial ? 'model_resume' : 'model_download').tr),
+          label: Text('model_download'.tr),
         ),
       ],
       ModelPhase.failed => [
@@ -443,10 +522,10 @@ class _Actions extends StatelessWidget {
         cancel,
         FilledButton.tonal(onPressed: () => m.resume(option), child: Text('model_resume'.tr)),
       ],
-      ModelPhase.verifying => const <Widget>[],
+      ModelPhase.verifying => [cancel],
       ModelPhase.installed => [
         TextButton(
-          onPressed: () => remove('model_delete'.tr, 'model_delete_confirm'.tr),
+          onPressed: askDelete,
           child: Text('model_delete'.tr, style: TextStyle(color: t.danger)),
         ),
         if (!active)
