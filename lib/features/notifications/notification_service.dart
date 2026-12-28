@@ -61,23 +61,43 @@ class NotificationService extends GetxService {
   Future<NotificationService> init({bool background = false}) async {
     ensureTimeZones();
     await _syncTimezone();
-    const android = AndroidInitializationSettings('@drawable/ic_stat_nauta');
-    const darwin = DarwinInitializationSettings(
-      requestAlertPermission: false,
-      requestBadgePermission: false,
-      requestSoundPermission: false,
-    );
-    await _plugin.initialize(
-      settings: const InitializationSettings(android: android, iOS: darwin),
-      onDidReceiveNotificationResponse: (r) => handlePayload(r.payload, actionId: r.actionId),
-      onDidReceiveBackgroundNotificationResponse: notificationActionInBackground,
-    );
+    await _register();
     if (background) return this..permissionGranted.value = true;
     final launch = await _plugin.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp ?? false) launchPayload = launch!.notificationResponse?.payload;
     await _createChannels();
     await refreshPermissionState();
     return this;
+  }
+
+  static const _buttonLabels = {'done': 'notif_mark_done', 'snooze': 'notif_snooze', 'alarm_skip': 'prealarm_cancel'};
+
+  /// The language the buttons on iOS were last named in.
+  Locale? _named;
+
+  /// Android takes the buttons with each notification. iOS wants every set
+  /// named up front, so this runs again when the language changes.
+  Future<void> _register() async {
+    _named = Get.locale;
+    await _plugin.initialize(
+      settings: InitializationSettings(
+        android: const AndroidInitializationSettings('@drawable/ic_stat_nauta'),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+          notificationCategories: [
+            for (final b in Buttons.values)
+              DarwinNotificationCategory(
+                b.name,
+                actions: [for (final a in b.actions) DarwinNotificationAction.plain(a, _buttonLabels[a]!.tr)],
+              ),
+          ],
+        ),
+      ),
+      onDidReceiveNotificationResponse: (r) => handlePayload(r.payload, actionId: r.actionId),
+      onDidReceiveBackgroundNotificationResponse: notificationActionInBackground,
+    );
   }
 
   static bool _tzReady = false;
@@ -268,7 +288,7 @@ class NotificationService extends GetxService {
 
   NotificationDetails _details(
     NotifyKind kind, {
-    List<AndroidNotificationAction> actions = const [],
+    Buttons? buttons,
     AndroidNotificationCategory? category,
     int? timeoutAfter,
     InterruptionLevel? level,
@@ -284,13 +304,17 @@ class NotificationService extends GetxService {
         playSound: sound != NotifySound.silent,
         sound: _androidSound(sound),
         category: category,
-        actions: actions,
+        actions: [
+          for (final a in buttons?.actions ?? const <String>[])
+            AndroidNotificationAction(a, _buttonLabels[a]!.tr, showsUserInterface: false, cancelNotification: true),
+        ],
         timeoutAfter: timeoutAfter,
         // Hide note/task text on the lock screen.
         visibility: NotificationVisibility.private,
       ),
       iOS: DarwinNotificationDetails(
         threadIdentifier: kind.name,
+        categoryIdentifier: buttons?.name,
         presentSound: sound != NotifySound.silent,
         sound: own ? 'notify_$sound.wav' : null,
         interruptionLevel: level,
@@ -346,6 +370,7 @@ class NotificationService extends GetxService {
 
   Future<void> _rescheduleAll() async {
     if (permissionGranted.value == false) return;
+    if (Platform.isIOS && _named != Get.locale) await _register();
     final tasks = await sl<TaskRepository>().allActive();
     final notes = await sl<NoteRepository>().watchReminders().first;
     final auto = _settings.autoReminders.value;
@@ -432,11 +457,7 @@ class NotificationService extends GetxService {
     final details = _details(
       p.kind,
       category: AndroidNotificationCategory.reminder,
-      actions: [
-        if (p.kind == NotifyKind.tasks)
-          AndroidNotificationAction('done', 'notif_mark_done'.tr, showsUserInterface: false, cancelNotification: true),
-        AndroidNotificationAction('snooze', 'notif_snooze'.tr, showsUserInterface: false, cancelNotification: true),
-      ],
+      buttons: p.kind == NotifyKind.tasks ? Buttons.task : Buttons.note,
     );
     Future<void> set(AndroidScheduleMode mode) => _plugin.zonedSchedule(
       id: row.id + 100, // ids < 100 are reserved for fixed notifications
@@ -696,14 +717,7 @@ class NotificationService extends GetxService {
         category: AndroidNotificationCategory.reminder,
         // Pointless once the alarm itself rings.
         timeoutAfter: ringsAt.difference(at).inMilliseconds,
-        actions: [
-          AndroidNotificationAction(
-            'alarm_skip',
-            'prealarm_cancel'.tr,
-            showsUserInterface: false,
-            cancelNotification: true,
-          ),
-        ],
+        buttons: Buttons.alarm,
       ),
       androidScheduleMode: await _mode(),
       payload: jsonEncode({'type': 'clock', 'route': Routes.clock, 'alarm': nativeId}),
@@ -774,6 +788,16 @@ class NotificationService extends GetxService {
         Get.until((r) => r.settings.name == Routes.home || r.isFirst);
     }
   }
+}
+
+/// The sets of buttons a notification can carry.
+enum Buttons {
+  task(['done', 'snooze']),
+  note(['snooze']),
+  alarm(['alarm_skip']);
+
+  const Buttons(this.actions);
+  final List<String> actions;
 }
 
 class _Planned {

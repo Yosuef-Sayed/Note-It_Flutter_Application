@@ -411,6 +411,7 @@ void main() {
       await f.writeAsString('late');
       net.send(vad, PartEventKind.complete);
       await _untilAsync(() async => !await f.exists());
+      await pumpEventQueue(); // its record goes right after the file
       expect(m.stateOf(o).phase, ModelPhase.notInstalled);
     });
 

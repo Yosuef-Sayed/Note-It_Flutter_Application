@@ -3,6 +3,8 @@ import LocalAuthentication
 import UIKit
 import UserNotifications
 import alarm
+import flutter_local_notifications
+import flutter_timezone
 import os
 
 @main
@@ -33,8 +35,29 @@ import os
     }
   }
 
+  /// iOS stops the app moments after a button on a notification is pressed.
+  /// This asks for the seconds it takes to start and save the change.
+  private static func stayAwake() {
+    let app = UIApplication.shared
+    var task = UIBackgroundTaskIdentifier.invalid
+    func end() {
+      guard task != .invalid else { return }
+      app.endBackgroundTask(task)
+      task = .invalid
+    }
+    task = app.beginBackgroundTask { end() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 15) { end() }
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // A button on a notification runs in an engine of its own. It gets only
+    // what it needs: the others belong to the app that is on screen.
+    FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
+      AppDelegate.stayAwake()
+      FlutterLocalNotificationsPlugin.register(with: registry.registrar(forPlugin: "FlutterLocalNotificationsPlugin")!)
+      FlutterTimezonePlugin.register(with: registry.registrar(forPlugin: "FlutterTimezonePlugin")!)
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NautaDevice") {
       DeviceInfoChannel.register(messenger: registrar.messenger())
       LaunchActions.register(messenger: registrar.messenger())

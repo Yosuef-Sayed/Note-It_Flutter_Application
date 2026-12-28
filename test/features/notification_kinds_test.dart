@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -129,6 +130,61 @@ void main() {
       expect(again.timerSound.value, 'oasis');
       again.apply({...kv, 'pref.notifySounds': 'tasks:../../x,summary'});
       expect(again.soundOf(NotifyKind.tasks), 'drop');
+    });
+  });
+
+  group('buttons on iPhone', () {
+    late Map<Object?, Object?> start;
+    setUp(() async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      phone();
+      IOSFlutterLocalNotificationsPlugin.registerWith();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(plugin, (c) async {
+        if (c.method == 'initialize') start = c.arguments as Map;
+        if (c.method == 'zonedSchedule') pending[(c.arguments as Map)['id'] as int] = c.arguments as Map;
+        return null;
+      });
+      await Harness.setUp();
+      NotificationService.ensureTimeZones();
+      Get.addTranslations(AppTranslations().keys);
+    });
+    tearDown(() async {
+      await Harness.tearDown();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    Map<String, List<Object?>> sets() => {
+      for (final c in (start['notificationCategories']! as List).cast<Map<Object?, Object?>>())
+        c['identifier']! as String: [for (final a in c['actions']! as List) (a as Map)['title']],
+    };
+
+    test('every set is named up front, in the language of the app', () async {
+      Get.locale = const Locale('en');
+      await ns().init(background: true);
+      expect(sets(), {
+        'task': ['Mark done', 'Snooze 10 min'],
+        'note': ['Snooze 10 min'],
+        'alarm': ['Cancel this alarm'],
+      });
+      Get.locale = const Locale('ar');
+      await ns().init(background: true);
+      expect(sets().values.expand((e) => e), everyElement(matches(RegExp('[\u0600-\u06FF]'))));
+    });
+
+    test('a reminder says which set it has', () async {
+      Get.locale = const Locale('en');
+      await sl<TaskRepository>().create(title: 'Dentist', dueDate: tomorrow, dueMinute: 600);
+      final n = await sl<NoteRepository>().create(title: 'Gate', plainText: 'x');
+      await sl<NoteRepository>().setReminder(n.id, tomorrow.atMinute(700));
+      final at = tomorrow.atMinute(480);
+      await ns().schedulePreAlarm(nativeId: 10, at: at, ringsAt: at.add(AlarmService.preAlarm), label: '');
+      await ns().rescheduleAll();
+      final carried = {
+        for (final e in pending.values) e['title']: (e['platformSpecifics']! as Map)['categoryIdentifier'],
+      };
+      expect(carried, containsPair('Dentist', 'task'));
+      expect(carried, containsPair('Gate', 'note'));
+      expect(carried.values, contains('alarm'));
     });
   });
 
