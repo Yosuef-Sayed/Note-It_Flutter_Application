@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../core/di/injector.dart';
-import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
@@ -14,6 +13,7 @@ import '../../domain/repositories/repositories.dart';
 import '../../routes/app_routes.dart';
 import '../notes/note_actions.dart';
 import '../notes/widgets/note_card.dart';
+import '../security/security_view.dart';
 import 'unlock_panel.dart';
 import 'vault_service.dart';
 import 'vault_setup_view.dart';
@@ -21,8 +21,11 @@ import 'vault_setup_view.dart';
 /// Shows [child] only while the private space is open. When it closes, the
 /// contents are gone at once and the app returns to where it started.
 class PrivateScreen extends StatefulWidget {
-  const PrivateScreen({super.key, required this.child});
+  const PrivateScreen({super.key, required this.child, this.note = false});
   final Widget child;
+
+  /// It is a locked note, which may lock again as it closes.
+  final bool note;
   @override
   State<PrivateScreen> createState() => _PrivateScreenState();
 }
@@ -33,7 +36,7 @@ class _PrivateScreenState extends State<PrivateScreen> {
   @override
   void initState() {
     super.initState();
-    VaultService.to.entered();
+    widget.note ? VaultService.to.noteOpened() : VaultService.to.entered();
     _w = ever(VaultService.to.open, (open) {
       if (open || !mounted) return;
       WidgetsBinding.instance.addPostFrameCallback((_) => Get.until((r) => r.isFirst));
@@ -43,7 +46,7 @@ class _PrivateScreenState extends State<PrivateScreen> {
   @override
   void dispose() {
     _w.dispose();
-    VaultService.to.left();
+    widget.note ? VaultService.to.noteClosed() : VaultService.to.left();
     super.dispose();
   }
 
@@ -89,15 +92,13 @@ class _PrivateSpaceViewState extends State<PrivateSpaceView> {
           ],
         ),
         floatingActionButton: open
-            ? AboveToast(
-                child: FloatingActionButton.extended(
-                  heroTag: 'new-private-note',
-                  backgroundColor: context.tokens.ink,
-                  foregroundColor: context.tokens.paper,
-                  onPressed: _newNote,
-                  icon: const Icon(Icons.edit_rounded),
-                  label: Text('new_note'.tr),
-                ),
+            ? FloatingActionButton.extended(
+                heroTag: 'new-private-note',
+                backgroundColor: context.tokens.ink,
+                foregroundColor: context.tokens.paper,
+                onPressed: _newNote,
+                icon: const Icon(Icons.edit_rounded),
+                label: Text('new_note'.tr),
               )
             : null,
         body: SafeArea(
@@ -133,10 +134,14 @@ class _PrivateSpaceViewState extends State<PrivateSpaceView> {
             help: 'auto_lock_help'.tr,
             value: v.autoLock.value,
             onChanged: v.setAutoLock,
-            options: [
-              Option(0, 'auto_lock_now'.tr),
-              for (final m in const [1, 5, 15]) Option(m, 'auto_lock_minutes'.trWith({'n': m})),
-            ],
+            options: SecurityView.autoLockOptions(),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.sticky_note_2_outlined),
+            title: Text('lock_on_close'.tr),
+            subtitle: Text('lock_on_close_desc'.tr),
+            value: v.lockOnClose.value,
+            onChanged: v.setLockOnClose,
           ),
           const QuickUnlockSwitch(),
           const DiscreetSwitch(),

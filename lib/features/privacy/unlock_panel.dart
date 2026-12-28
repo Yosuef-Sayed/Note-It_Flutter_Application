@@ -50,7 +50,7 @@ class _UnlockPanelState extends State<UnlockPanel> with SingleTickerProviderStat
   void initState() {
     super.initState();
     _watchWait();
-    if (!_recovery && (v.method.value == VaultMethod.device || v.quick.value)) {
+    if (!_recovery && !v.rested && (v.method.value == VaultMethod.device || v.quick.value)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _device());
     }
   }

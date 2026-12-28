@@ -24,6 +24,7 @@ import 'package:nauta/features/notifications/notification_service.dart';
 import 'package:nauta/features/plans/billing_service.dart';
 import 'package:nauta/features/plans/plan_service.dart';
 import 'package:nauta/features/privacy/vault_service.dart';
+import 'package:nauta/features/security/app_lock.dart';
 import 'package:nauta/features/scanner/page_reader.dart';
 import 'package:nauta/features/shared/stores.dart';
 import 'package:nauta/features/synchronization/cloud_api.dart';
@@ -66,6 +67,7 @@ class Harness {
       database: db,
       files: files,
       vault: VaultService(db, files, keys: FakeKeys(), stretch: quick),
+      deviceLock: FakeLock(),
     );
     Get.put(TaskStore(), permanent: true);
     Get.put(OrganizationStore(), permanent: true);
@@ -105,6 +107,7 @@ class Harness {
     Brightness brightness = Brightness.light,
     Size size = const Size(390, 844),
     double textScale = 1,
+    Widget Function(Widget)? wrap,
   }) async {
     // Each screen starts its own navigation stack.
     Get.routing.args = null;
@@ -128,7 +131,7 @@ class Harness {
         getPages: AppPages.pages,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
+          child: wrap == null ? child! : wrap(child!),
         ),
         home: child,
       ),
@@ -153,6 +156,7 @@ class Harness {
     await Get.delete<SyncService>(force: true);
     await Get.delete<PlanService>(force: true);
     await Get.delete<VaultService>(force: true);
+    await Get.delete<AppLock>(force: true);
   }
 }
 

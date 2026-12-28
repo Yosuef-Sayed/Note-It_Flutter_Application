@@ -521,3 +521,32 @@ class SectionHeader extends StatelessWidget {
     );
   }
 }
+
+/// A titled block of settings.
+class SettingsGroup extends StatelessWidget {
+  const SettingsGroup({super.key, required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(title),
+        // A Material (not a coloured Container) so list tiles inside can
+        // paint their own ink splashes and selection backgrounds.
+        Material(
+          color: t.raised,
+          shape: RoundedRectangleBorder(
+            borderRadius: Radii.card,
+            side: BorderSide(color: t.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: children),
+        ),
+      ],
+    );
+  }
+}

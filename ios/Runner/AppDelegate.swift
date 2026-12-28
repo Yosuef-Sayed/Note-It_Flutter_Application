@@ -71,17 +71,32 @@ import os
 /// app switcher has nothing to show.
 final class PrivacyShield {
   private static let shared = PrivacyShield()
-  private var on = false
+  private var privateOpen = false, appLocks = false
+  private var on: Bool { privateOpen || appLocks }
   private var cover: UIView?
 
   static func register(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "nauta/system", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
       switch call.method {
-      case "hasDeviceLock":
-        result(LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil))
+      case "deviceLock":
+        result(DeviceLock.info())
+      case "askDeviceLock":
+        let arguments = call.arguments as? [String: Any] ?? [:]
+        DeviceLock.ask(
+          reason: arguments["title"] as? String ?? "",
+          biometrics: arguments["biometrics"] as? Bool ?? true,
+          answer: result)
+      case "openLockSettings":
+        // Settings has no public link to the passcode page; the app's own page
+        // is where Face ID is allowed.
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return result(false) }
+        UIApplication.shared.open(url) { result($0) }
       case "shieldScreen":
-        shared.on = call.arguments as? Bool ?? false
+        shared.privateOpen = call.arguments as? Bool ?? false
+        result(nil)
+      case "shieldPreview":
+        shared.appLocks = call.arguments as? Bool ?? false
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
@@ -106,6 +121,65 @@ final class PrivacyShield {
   @objc private func show() {
     cover?.removeFromSuperview()
     cover = nil
+  }
+}
+
+/// The device's own lock: what it offers, and asking for it. The system shows
+/// the prompt and checks the person; the app only hears whether it was them.
+enum DeviceLock {
+  static func info() -> [String: Any] {
+    let context = LAContext()
+    var error: NSError?
+    let secure = context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+    let ready = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    let biometric: String
+    if ready {
+      biometric = "ready"
+    } else {
+      switch (error as? LAError)?.code {
+      case .biometryNotEnrolled, .passcodeNotSet: biometric = "notSetUp"
+      case .biometryLockout: biometric = "busy"
+      // The sensor is there, but the person didn't allow it for this app.
+      case .biometryNotAvailable where context.biometryType != .none: biometric = "denied"
+      default: biometric = "missing"
+      }
+    }
+    return [
+      "secure": secure,
+      "biometric": biometric,
+      "fingerprint": context.biometryType == .touchID,
+      "face": context.biometryType == .faceID,
+      "keys": secure,
+    ]
+  }
+
+  /// The passcode always works too, so a face that isn't recognised never
+  /// locks anybody out.
+  static func ask(reason: String, biometrics: Bool, answer: @escaping FlutterResult) {
+    let context = LAContext()
+    var error: NSError?
+    guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+      return answer((error as? LAError)?.code == .passcodeNotSet ? "none" : "failed")
+    }
+    let done: (Bool, Error?) -> Void = { ok, error in
+      DispatchQueue.main.async { answer(ok ? "ok" : word(for: error)) }
+    }
+    if biometrics {
+      context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason, reply: done)
+    } else if let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlocked, .devicePasscode, nil) {
+      context.evaluateAccessControl(access, operation: .useItem, localizedReason: reason, reply: done)
+    } else {
+      answer("failed")
+    }
+  }
+
+  private static func word(for error: Error?) -> String {
+    switch (error as? LAError)?.code {
+    case .userCancel, .appCancel, .systemCancel, .userFallback: return "cancelled"
+    case .biometryLockout: return "lockedOut"
+    case .passcodeNotSet: return "none"
+    default: return "failed"
+    }
   }
 }
 

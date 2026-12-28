@@ -22,6 +22,7 @@ import '../features/plans/plans_view.dart';
 import '../features/recurring_tasks/routines_view.dart';
 import '../features/scanner/scan_view.dart';
 import '../features/search/search_view.dart';
+import '../features/security/security_view.dart';
 import '../features/settings/settings_view.dart';
 import '../features/shell/home_shell.dart';
 import '../features/tasks/matrix_view.dart';
@@ -59,6 +60,7 @@ abstract final class AppPages {
     GetPage(name: Routes.privateSpace, page: () => const PrivateSpaceView()),
     GetPage(name: Routes.archive, page: () => const ArchiveView()),
     GetPage(name: Routes.reminders, page: () => const RemindersView()),
+    GetPage(name: Routes.security, page: () => const SecurityView()),
     GetPage(name: Routes.notifications, page: () => const NotificationSettingsView()),
     GetPage(name: Routes.flashcards, page: () => const FlashcardsView()),
     GetPage(name: Routes.clock, page: () => const ClockView()),

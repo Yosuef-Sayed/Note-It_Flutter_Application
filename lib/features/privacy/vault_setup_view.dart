@@ -7,8 +7,12 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/paper.dart';
 import '../../core/security/vault_crypto.dart';
+import '../security/app_lock.dart';
+import '../security/security_view.dart' show DeviceLockBuilder;
 import 'secret_inputs.dart';
 import 'vault_service.dart';
+
+String _lockError(PlatformException e) => (promptCancelled(e) ? 'device_lock_failed' : 'device_lock_unavailable').tr;
 
 enum _Step { choose, enter, repeat, code, where }
 
@@ -28,7 +32,6 @@ class _VaultSetupViewState extends State<VaultSetupView> {
   String _secret = '', _code = '';
   String? _error;
   bool _busy = false;
-  late final Future<bool> _device = v.deviceLockAvailable();
 
   void _go(_Step s) => setState(() {
     _step = s;
@@ -73,9 +76,8 @@ class _VaultSetupViewState extends State<VaultSetupView> {
       _code = await v.create(_method, secret, promptTitle: title);
       _secret = '';
       if (mounted) _go(_Step.code);
-    } on PlatformException {
-      // Turned back at the system's prompt, or it isn't available.
-      if (mounted) setState(() => _error = 'device_lock_failed'.tr);
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = _lockError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -128,13 +130,19 @@ class _VaultSetupViewState extends State<VaultSetupView> {
       Text('choose_lock'.tr, style: context.text.titleMedium),
       const SizedBox(height: Gap.md),
       if (_error != null) ...[Text(_error!, style: TextStyle(color: t.danger)), const SizedBox(height: Gap.md)],
-      FutureBuilder<bool>(
-        future: _device,
-        builder: (_, s) => Column(
+      DeviceLockBuilder(
+        builder: (_, phone) => Column(
           children: [
             for (final (m, icon, label, desc) in [
-              if (s.data ?? false)
-                (VaultMethod.device, Icons.fingerprint_rounded, 'lock_device'.tr, 'lock_device_desc'.tr),
+              // Shown without a lock too, or nobody would learn why it's not
+              // there: it leads to where one is set up.
+              if (phone.keys || !phone.secure)
+                (
+                  VaultMethod.device,
+                  Icons.fingerprint_rounded,
+                  'lock_device'.tr,
+                  (phone.keys ? 'lock_device_desc' : 'device_lock_first').tr,
+                ),
               (VaultMethod.pin, Icons.dialpad_rounded, 'lock_pin'.tr, 'lock_pin_desc'.tr),
               (VaultMethod.password, Icons.password_rounded, 'password'.tr, 'lock_password_desc'.tr),
               (VaultMethod.pattern, Icons.pattern_rounded, 'lock_pattern'.tr, 'lock_pattern_desc'.tr),
@@ -142,7 +150,11 @@ class _VaultSetupViewState extends State<VaultSetupView> {
               Padding(
                 padding: const EdgeInsets.only(bottom: Gap.md),
                 child: Pressable(
-                  onTap: _busy ? null : () => _choose(m),
+                  onTap: _busy
+                      ? null
+                      : m == VaultMethod.device && !phone.keys
+                      ? () => AppLock.to.device.openSettings()
+                      : () => _choose(m),
                   child: Container(
                     padding: const EdgeInsets.all(Gap.lg),
                     decoration: BoxDecoration(
@@ -235,8 +247,8 @@ class _QuickUnlockSwitchState extends State<QuickUnlockSwitch> {
     try {
       await v.setQuick(on, promptTitle: 'quick_unlock'.tr);
       Haptics.light();
-    } on PlatformException {
-      Toast.error('device_lock_failed'.tr);
+    } on PlatformException catch (e) {
+      Toast.error(_lockError(e));
     }
   }
 

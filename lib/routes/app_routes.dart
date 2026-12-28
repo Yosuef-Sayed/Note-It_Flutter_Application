@@ -21,6 +21,7 @@ abstract final class Routes {
   static const archive = '/archive';
   static const reminders = '/reminders';
   static const notifications = '/notifications';
+  static const security = '/security';
   static const flashcards = '/flashcards';
   static const deck = '/flashcards/deck'; // arguments: deck id
   static const study = '/flashcards/study'; // arguments: StudyArgs

@@ -24,6 +24,7 @@ import '../notifications/notification_service.dart';
 
 import '../notifications/permission_card.dart';
 import '../onboarding/product_tour.dart';
+import '../plans/plan_service.dart';
 import '../synchronization/sync_service.dart';
 import 'accent_row.dart';
 
@@ -47,7 +48,7 @@ class SettingsView extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
           children: [
             const _AccountCard(),
-            _Group(
+            SettingsGroup(
               title: 'appearance'.tr,
               children: [
                 Padding(
@@ -109,7 +110,7 @@ class SettingsView extends StatelessWidget {
                 ),
               ],
             ),
-            _Group(
+            SettingsGroup(
               title: 'writing'.tr,
               children: [
                 _SliderTile(
@@ -141,7 +142,7 @@ class SettingsView extends StatelessWidget {
                 ),
               ],
             ),
-            _Group(
+            SettingsGroup(
               title: 'language'.tr,
               children: [
                 ChoiceTile<String?>(
@@ -168,7 +169,7 @@ class SettingsView extends StatelessWidget {
                 ),
               ],
             ),
-            _Group(
+            SettingsGroup(
               title: 'notifications'.tr,
               children: [
                 const Padding(
@@ -185,7 +186,19 @@ class SettingsView extends StatelessWidget {
                 _nav(Icons.alarm_rounded, 'reminders'.tr, Routes.reminders),
               ],
             ),
-            _Group(
+            SettingsGroup(
+              title: 'security'.tr,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.shield_outlined),
+                  title: Text('security_title'.tr),
+                  subtitle: Text('security_desc'.tr),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Get.toNamed(Routes.security),
+                ),
+              ],
+            ),
+            SettingsGroup(
               title: 'feedback'.tr,
               children: [
                 SwitchListTile(title: Text('haptics'.tr), value: s.haptics.value, onChanged: s.setHaptics),
@@ -205,7 +218,7 @@ class SettingsView extends StatelessWidget {
                   ),
               ],
             ),
-            _Group(
+            SettingsGroup(
               title: 'ai_and_voice'.tr,
               children: [
                 ListTile(
@@ -240,21 +253,19 @@ class SettingsView extends StatelessWidget {
                 _nav(Icons.graphic_eq_rounded, 'captures'.tr, Routes.captures),
               ],
             ),
-            _Group(
+            SettingsGroup(
               title: 'data_storage'.tr,
               children: [
-                // Once it exists, an unremarkable line that says nothing
-                // about what is behind it.
-                Obx(() {
-                  final shown = VaultService.to.showsUp;
-                  return ListTile(
-                    leading: Icon(shown ? Icons.lock_outline_rounded : Icons.shield_outlined),
-                    title: Text((shown ? 'private_space' : 'security').tr),
-                    subtitle: shown ? Text('private_desc'.tr) : null,
+                // Once it exists, the way there is through Security, which
+                // reads the same whether or not anything is locked.
+                if (VaultService.to.showsUp)
+                  ListTile(
+                    leading: const Icon(Icons.lock_outline_rounded),
+                    title: Text('private_space'.tr),
+                    subtitle: Text('private_desc'.tr),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Get.toNamed(Routes.privateSpace),
-                  );
-                }),
+                  ),
                 _nav(Icons.folder_outlined, 'organize'.tr, Routes.organize),
                 _nav(Icons.attach_file_rounded, 'files'.tr, Routes.files),
                 _nav(Icons.archive_outlined, 'archive'.tr, Routes.archive),
@@ -262,7 +273,7 @@ class SettingsView extends StatelessWidget {
                 _nav(Icons.save_alt_rounded, 'backup_restore'.tr, Routes.backup),
               ],
             ),
-            _Group(
+            SettingsGroup(
               title: 'help'.tr,
               children: [
                 ListTile(
@@ -284,7 +295,28 @@ class SettingsView extends StatelessWidget {
                 ),
               ],
             ),
-            _Group(
+            SettingsGroup(
+              title: 'plan_yours'.tr,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.workspace_premium_outlined),
+                  title: Text('plans_pricing'.tr),
+                  subtitle: Text('plans_pricing_desc'.tr),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'plan_${PlanService.to.plan.value.name}'.tr,
+                        style: context.text.labelLarge?.copyWith(color: context.tokens.accent),
+                      ),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                  onTap: () => Get.toNamed(Routes.purchase),
+                ),
+              ],
+            ),
+            SettingsGroup(
               title: 'about'.tr,
               children: [
                 ListTile(
@@ -459,34 +491,6 @@ class _AccountCard extends StatelessWidget {
           ),
         );
       }),
-    );
-  }
-}
-
-class _Group extends StatelessWidget {
-  const _Group({required this.title, required this.children});
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(title),
-        // A Material (not a coloured Container) so list tiles inside can
-        // paint their own ink splashes and selection backgrounds.
-        Material(
-          color: t.raised,
-          shape: RoundedRectangleBorder(
-            borderRadius: Radii.card,
-            side: BorderSide(color: t.line),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(children: children),
-        ),
-      ],
     );
   }
 }

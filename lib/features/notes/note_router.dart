@@ -59,7 +59,7 @@ class _NoteRouterState extends State<NoteRouter> {
         final n = s.data;
         if (n != null && n.isSealed) return const Scaffold(body: SizedBox.shrink());
         final editor = n != null && n.isCode ? CodeNoteView(note: n) : _editor;
-        return n != null && n.isLocked ? PrivateScreen(child: editor) : editor;
+        return n != null && n.isLocked ? PrivateScreen(note: true, child: editor) : editor;
       },
     );
   }

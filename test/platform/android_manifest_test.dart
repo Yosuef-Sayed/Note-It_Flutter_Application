@@ -34,4 +34,12 @@ void main() {
       expect(tag('uses-permission', 'android.permission.$p'), contains('tools:node="remove"'), reason: p);
     }
   });
+
+  test('the phone\'s lock can be asked for', () {
+    // Without it Android refuses before showing anything, which looked like
+    // "the phone's lock wasn't confirmed".
+    final p = tag('uses-permission', 'android.permission.USE_BIOMETRIC');
+    expect(p, isNotNull);
+    expect(p, isNot(contains('tools:node="remove"')));
+  });
 }

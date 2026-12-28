@@ -30,6 +30,11 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The app lock and locked notes ask for a fingerprint, a face or the
+         phone's PIN. Without this Android refuses to even say whether one is
+         set up. The older name is for Android 8. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" android:maxSdkVersion="27" />
     <!-- Media Sync subscription. -->
     <uses-permission android:name="com.android.vending.BILLING" />
 

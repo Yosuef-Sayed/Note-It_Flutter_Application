@@ -11,6 +11,8 @@ import '../../data/repositories/task_repository_impl.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/services/note_sealer.dart';
 import '../../features/privacy/vault_service.dart';
+import '../../features/security/app_lock.dart';
+import '../../features/security/device_lock.dart';
 import '../../features/synchronization/file_sync.dart';
 import '../services/file_storage.dart';
 import '../services/settings_service.dart';
@@ -26,6 +28,7 @@ Future<Map<String, String>> configureDependencies({
   AppDatabase? database,
   FileStorage? files,
   VaultService? vault,
+  DeviceLock deviceLock = const DeviceLock(),
 }) async {
   final db = database ?? AppDatabase.open();
   sl.registerSingleton<AppDatabase>(db, dispose: (d) => d.close());
@@ -35,6 +38,7 @@ Future<Map<String, String>> configureDependencies({
   sl.registerSingleton<ChangeTracker>(tracker);
   sl.registerLazySingleton<FileStorage>(() => files ?? FileStorage());
 
+  Get.put(AppLock(db, device: deviceLock)..apply(kv), permanent: true);
   final private = (vault ?? VaultService(db, sl<FileStorage>()))..apply(kv);
   sl.registerSingleton<NoteSealer>(private);
   Get.put<VaultService>(private, permanent: true);

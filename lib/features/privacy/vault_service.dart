@@ -13,13 +13,23 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/security/vault_crypto.dart';
 import '../../core/services/file_storage.dart';
+import '../../core/utils/errand.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/services/note_sealer.dart';
+import '../security/app_lock.dart';
+import '../security/device_lock.dart';
 import 'vault_move.dart';
 
 enum VaultMethod { device, pin, password, pattern }
 
 enum UnlockResult { opened, wrong, cancelled, unavailable }
+
+/// Whether the person turned the system's prompt away themselves (Android:
+/// 5, 10 and 13; Apple: -128). Anything else went wrong before or during it.
+bool promptCancelled(PlatformException e) {
+  final text = '${e.code} ${e.message}'.toLowerCase();
+  return text.contains('cancel') || text.contains('-128') || RegExp(r'error \[(5|10|13)\]').hasMatch(text);
+}
 
 /// Where the pieces that never leave this device are kept. A fake stands in
 /// for it in tests.
@@ -41,7 +51,6 @@ class PlatformVaultKeyStore implements VaultKeyStore {
     aOptions: AndroidOptions(resetOnError: false, storageNamespace: 'note_it_vault'),
     iOptions: IOSOptions(accessibility: KeychainAccessibility.unlocked_this_device, synchronizable: false),
   );
-  static const _system = MethodChannel('nauta/system');
 
   FlutterSecureStorage _locked(String title) => FlutterSecureStorage(
     aOptions: AndroidOptions.biometric(
@@ -67,15 +76,7 @@ class PlatformVaultKeyStore implements VaultKeyStore {
   Future<void> delete(String key) => _plain.delete(key: key);
 
   @override
-  Future<bool> canUseDeviceLock() async {
-    try {
-      return await _system.invokeMethod<bool>('hasDeviceLock') ?? false;
-    } on PlatformException {
-      return false;
-    } on MissingPluginException {
-      return false;
-    }
-  }
+  Future<bool> canUseDeviceLock() async => (await const DeviceLock().info()).keys;
 
   @override
   Future<String?> readBehindLock(String key, String title) => _locked(title).read(key: key);
@@ -115,7 +116,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   final DateTime Function() _now;
 
   static const _record = 'vault.record', _fails = 'vault.fails', _wait = 'vault.retryAt', _auto = 'vault.autoLock';
-  static const _discreet = 'vault.discreet';
+  static const _discreet = 'vault.discreet', _onClose = 'vault.lockOnClose';
   static const _pepper = 'vault.pepper', _lockKey = 'vault.key';
 
   /// Wrong attempts before waiting begins.
@@ -139,6 +140,14 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   /// Not offered among the tools once it exists; the owner knows where it is.
   final discreet = true.obs;
   bool get showsUp => !exists.value || !discreet.value;
+
+  /// Closing a locked note locks it again, however long the space would have
+  /// stayed open.
+  final lockOnClose = false.obs;
+
+  /// Set while the space has just locked behind a closed note: whoever closed
+  /// it is done, so the phone's lock isn't asked for until they say so.
+  bool rested = false;
   final retryAt = Rxn<DateTime>();
 
   Uint8List? _key;
@@ -164,6 +173,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     quick.value = _data['quick'] == true;
     autoLock.value = int.tryParse(kv[_auto] ?? '') ?? 1;
     discreet.value = kv[_discreet] != 'false';
+    lockOnClose.value = kv[_onClose] == 'true';
     retryAt.value = DateTime.tryParse(kv[_wait] ?? '');
   }
 
@@ -337,7 +347,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   Future<void> setQuick(bool on, {String promptTitle = ''}) async {
     if (method.value == VaultMethod.device || on == quick.value) return;
     if (on) {
-      await _keys.writeBehindLock(_lockKey, base64Encode(_need), promptTitle);
+      await _prompt(() => _keys.writeBehindLock(_lockKey, base64Encode(_need), promptTitle));
     } else {
       await _keys.deleteBehindLock(_lockKey);
     }
@@ -347,6 +357,11 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   Future<void> setDiscreet(bool on) async {
     discreet.value = on;
     await _db.setKv(_discreet, '$on');
+  }
+
+  Future<void> setLockOnClose(bool on) async {
+    lockOnClose.value = on;
+    await _db.setKv(_onClose, '$on');
   }
 
   Future<void> setAutoLock(int minutes) async {
@@ -364,7 +379,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
 
   Future<Map<String, Object?>> _wrapFor(VaultMethod m, String secret, Uint8List key, String title) async {
     if (m == VaultMethod.device) {
-      await _keys.writeBehindLock(_lockKey, base64Encode(key), title);
+      await _prompt(() => _keys.writeBehindLock(_lockKey, base64Encode(key), title));
       return {'method': m.name};
     }
     final salt = VaultCrypto.random(16);
@@ -421,7 +436,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
 
   Future<UnlockResult> unlockWithDevice(String title) async {
     try {
-      final k = await _keys.readBehindLock(_lockKey, title);
+      final k = await _prompt(() => _keys.readBehindLock(_lockKey, title));
       if (k == null) return UnlockResult.unavailable;
       final key = base64Decode(k);
       if (key.length != VaultCrypto.keyBytes) return UnlockResult.unavailable;
@@ -430,8 +445,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     } on PlatformException catch (e) {
       // Changing the phone's lock can retire its key for good; the recovery
       // code is the way in then.
-      final text = '${e.code} ${e.message}'.toLowerCase();
-      return text.contains('cancel') || text.contains('-128') ? UnlockResult.cancelled : UnlockResult.unavailable;
+      return promptCancelled(e) ? UnlockResult.cancelled : UnlockResult.unavailable;
     }
   }
 
@@ -456,8 +470,23 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     await _db.setKv(_wait, retryAt.value!.toUtc().toIso8601String());
   }
 
+  bool _prompting = false;
+
+  /// While the system asks for the phone's lock, its page may cover the app.
+  /// That isn't leaving it.
+  Future<T> _prompt<T>(Future<T> Function() ask) async {
+    _prompting = true;
+    try {
+      return await (Get.isRegistered<AppLock>() ? AppLock.to.during(ask) : ask());
+    } finally {
+      _prompting = false;
+      _left = null;
+    }
+  }
+
   Future<void> _opened(Uint8List key) async {
     _key = key;
+    rested = false;
     retryAt.value = null;
     await _db.deleteKv(_fails);
     await _db.deleteKv(_wait);
@@ -473,6 +502,13 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   // -------------------------------------------------------------- closing
 
   int _screens = 0;
+  bool _errand = false;
+
+  /// How long it stays open while the app isn't in front.
+  Duration get _stay => Errand.limit(
+    lockOnClose.value && _notes > 0 ? Duration.zero : Duration(minutes: autoLock.value),
+    errand: _errand,
+  );
 
   /// Screens that show something private say when they come and go. Leaving
   /// the last one locks the space, at once or after the chosen time.
@@ -486,6 +522,31 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     if (_screens > 0 || _key == null) return;
     // Screens go in the middle of building a frame; this changes others.
     autoLock.value == 0 ? unawaited(Future<void>(() => _screens == 0 ? close() : null)) : _arm();
+  }
+
+  int _notes = 0;
+
+  /// The same for one locked note.
+  void noteOpened() {
+    _notes++;
+    entered();
+  }
+
+  void noteClosed() {
+    if (_notes > 0) _notes--;
+    left();
+    if (!lockOnClose.value || _notes > 0 || _key == null) return;
+    rested = true;
+    unawaited(Future<void>(() => _notes == 0 ? close() : null));
+  }
+
+  final _writes = <Future<void>>{};
+
+  /// A note that saves itself while closing: the key waits for it.
+  void finishing(Future<void> write) {
+    late final Future<void> w;
+    w = write.catchError((Object _) {}).whenComplete(() => _writes.remove(w));
+    _writes.add(w);
   }
 
   /// Something was done in the space: the time starts over. Typing isn't seen
@@ -515,6 +576,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
         // One editor failing must not keep the space open.
       }
     }
+    await Future.wait([..._writes]);
     _key?.fillRange(0, _key!.length, 0);
     _key = null;
     open.value = false;
@@ -553,23 +615,25 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_key == null) return;
+    if (_key == null || _prompting) return;
     switch (state) {
       case AppLifecycleState.paused || AppLifecycleState.hidden:
         if (_left != null) return;
         _left = _now();
+        _errand = Errand.running;
         _timer?.cancel();
-        if (autoLock.value == 0) {
+        if (_stay == Duration.zero) {
           unawaited(close());
         } else {
-          _timer = Timer(Duration(minutes: autoLock.value), close);
+          _timer = Timer(_stay, close);
         }
       case AppLifecycleState.resumed:
         final left = _left;
         _left = null;
         _timer?.cancel();
         // Timers stand still while the system has the app suspended.
-        if (left != null && _now().difference(left) >= Duration(minutes: autoLock.value)) {
+        final away = left == null ? null : _now().difference(left);
+        if (away != null && (away.isNegative || away >= _stay)) {
           unawaited(close());
         } else {
           _arm();

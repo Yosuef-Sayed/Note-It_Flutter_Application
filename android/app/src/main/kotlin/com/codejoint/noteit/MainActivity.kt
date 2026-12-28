@@ -1,7 +1,6 @@
 package com.codejoint.noteit
 
 import android.app.ActivityManager
-import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
@@ -35,6 +34,7 @@ class MainActivity : FlutterActivity() {
 
     private var launchChannel: MethodChannel? = null
     private var pendingAction: String? = null
+    private lateinit var lock: DeviceLock
     private val widgetWork = Executors.newSingleThreadExecutor()
 
     // The alarm screen may cover the lock screen, but only while an alarm is
@@ -48,6 +48,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         AlarmRingingLiveData.instance.removeObserver(ringing)
+        lock.dispose()
         widgetWork.shutdown()
         super.onDestroy()
     }
@@ -70,8 +71,6 @@ class MainActivity : FlutterActivity() {
                 getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         "isBatteryUnrestricted" ->
             getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-        "hasDeviceLock" ->
-            getSystemService(KeyguardManager::class.java).isDeviceSecure
         "openFullScreenSettings" ->
             if (Build.VERSION.SDK_INT >= 34) {
                 open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
@@ -85,15 +84,33 @@ class MainActivity : FlutterActivity() {
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                 .putExtra(Settings.EXTRA_CHANNEL_ID, argument as? String),
         )
+        // Where a fingerprint, face or screen lock is set up.
+        "openLockSettings" ->
+            (Build.VERSION.SDK_INT >= 30 && argument == true && open(Intent(Settings.ACTION_BIOMETRIC_ENROLL))) ||
+                open(Intent(Settings.ACTION_SECURITY_SETTINGS))
         "openBatterySettings" ->
             open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         else -> null
     }
 
-    /** While private notes are open: no screenshots, no app switcher preview. */
-    private fun shieldScreen(on: Boolean) {
+    private var privateOpen = false
+    private var appLocks = false
+
+    /**
+     * While private notes are open: no screenshots, no app switcher preview.
+     * With the app lock on: no preview, but screenshots still work where
+     * Android can tell the two apart.
+     */
+    private fun shield() {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!appLocks)
         val flag = WindowManager.LayoutParams.FLAG_SECURE
+        val on = privateOpen || (appLocks && Build.VERSION.SDK_INT < 33)
         if (on) window.addFlags(flag) else window.clearFlags(flag)
+    }
+
+    @Deprecated("The system page for the phone's lock on Android 9 and earlier answers here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!lock.onActivityResult(requestCode, resultCode)) super.onActivityResult(requestCode, resultCode, data)
     }
 
     private fun open(intent: Intent): Boolean = try {
@@ -105,6 +122,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        lock = DeviceLock(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nauta/device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -114,11 +132,25 @@ class MainActivity : FlutterActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nauta/system")
             .setMethodCallHandler { call, result ->
-                if (call.method == "shieldScreen") {
-                    shieldScreen(call.arguments == true)
-                    result.success(null)
-                } else {
-                    system(call.method, call.arguments)?.let(result::success) ?: result.notImplemented()
+                when (call.method) {
+                    "shieldScreen" -> {
+                        privateOpen = call.arguments == true
+                        shield()
+                        result.success(null)
+                    }
+                    "shieldPreview" -> {
+                        appLocks = call.arguments == true
+                        shield()
+                        result.success(null)
+                    }
+                    "deviceLock" -> result.success(lock.info())
+                    "askDeviceLock" -> lock.ask(
+                        title = call.argument<String>("title").orEmpty(),
+                        reason = call.argument<String>("reason"),
+                        biometrics = call.argument<Boolean>("biometrics") != false,
+                        result = result,
+                    )
+                    else -> system(call.method, call.arguments)?.let(result::success) ?: result.notImplemented()
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nauta/widgets").setMethodCallHandler(::widgets)

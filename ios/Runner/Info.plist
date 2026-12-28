@@ -51,7 +51,7 @@
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>نوتة opens the photos you choose, to scan them into notes.</string>
 		<key>NSFaceIDUsageDescription</key>
-		<string>نوتة uses Face ID to open the private notes you locked with it.</string>
+		<string>نوتة uses Face ID to unlock the app and the notes you locked, if you turn that on.</string>
 		<key>NSMicrophoneUsageDescription</key>
 		<string>نوتة uses the microphone to record voice captures. Audio is turned into text on your device. It is only uploaded if you turn on file sync.</string>
 		<key>UIApplicationSceneManifest</key>

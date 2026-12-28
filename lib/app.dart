@@ -10,6 +10,7 @@ import 'core/services/settings_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/notifications/notification_service.dart';
 import 'features/plans/plan_service.dart';
+import 'features/security/app_lock_gate.dart';
 import 'features/shared/stores.dart';
 import 'features/voice_recording/capture_pipeline.dart';
 import 'routes/app_pages.dart';
@@ -112,7 +113,7 @@ class _NautaAppState extends State<NautaApp> with WidgetsBindingObserver {
               textScaler: TextScaler.linear(scale),
               disableAnimations: mq.disableAnimations || reduceMotion,
             ),
-            child: child!,
+            child: AppLockGate(child: child!),
           );
         },
       );

@@ -22,6 +22,7 @@ import 'features/notifications/notification_service.dart';
 import 'features/plans/billing_service.dart';
 import 'features/plans/plan_service.dart';
 import 'features/privacy/vault_service.dart';
+import 'features/security/app_lock.dart';
 import 'features/shared/stores.dart';
 import 'features/synchronization/sync_service.dart';
 import 'features/voice_recording/capture_pipeline.dart';
@@ -66,7 +67,7 @@ Future<void> bootstrap() async {
   final organizer = Get.put(LlamaOrganizer(models), permanent: true);
   Get.put(CapturePipeline(transcriber: WhisperTranscriber(models), organizer: organizer), permanent: true);
   Get.put<PageReader>(LlamaPageReader(models), permanent: true);
-  Get.put(RecorderService(), permanent: true);
+  final recorder = Get.put(RecorderService(), permanent: true);
   Get.put(PlanService(), permanent: true).apply(kv);
   Get.put(SyncService(), permanent: true);
   Get.put(BillingService(), permanent: true);
@@ -80,11 +81,16 @@ Future<void> bootstrap() async {
   await _guard(() => timer.restore(kv));
   await _guard(() => pomodoro.restore(kv));
   Get.put(AlarmService(), permanent: true);
+  AppLock.to.busy.addAll([
+    () => recorder.isActive,
+    () => const {Routes.pomodoro, Routes.clock, Routes.alarmRing}.contains(Get.currentRoute),
+  ]);
 }
 
 /// Phase two, called after the first frame.
 Future<void> bootstrapDeferred() async {
   final ns = Get.find<NotificationService>();
+  await _guard(AppLock.to.begin);
   await _guard(ns.init);
   _setupShortcuts();
   await _guard(_setupLaunchActions);
@@ -149,7 +155,8 @@ Future<void> _guard(FutureOr<Object?> Function() f) async {
 Future<void> _setupLaunchActions() async {
   const channel = MethodChannel('nauta/launch');
   void handle(Object? action) {
-    if (action is String) unawaited(HomeWidgetService.open(action));
+    // Nothing starts behind the lock, least of all a recording.
+    if (action is String) AppLock.to.whenOpen(() => unawaited(HomeWidgetService.open(action)));
   }
 
   channel.setMethodCallHandler((call) async {
@@ -164,16 +171,18 @@ Future<void> _setupLaunchActions() async {
 
 void _setupShortcuts() {
   const actions = QuickActions();
-  actions.initialize((type) {
-    switch (type) {
-      case 'capture':
-        Get.toNamed(Routes.capture, arguments: {'autostart': true});
-      case 'note':
-        Get.toNamed(Routes.note);
-      case 'search':
-        Get.toNamed(Routes.search);
-    }
-  });
+  actions.initialize(
+    (type) => AppLock.to.whenOpen(() {
+      switch (type) {
+        case 'capture':
+          Get.toNamed(Routes.capture, arguments: {'autostart': true});
+        case 'note':
+          Get.toNamed(Routes.note);
+        case 'search':
+          Get.toNamed(Routes.search);
+      }
+    }),
+  );
   refreshShortcuts();
 }
 
