@@ -75,8 +75,7 @@ class SecurityView extends StatelessWidget {
   static String after(int seconds) => switch (seconds) {
     0 => 'lock_at_once'.tr,
     < 60 => 'lock_after_seconds'.trWith({'n': seconds}),
-    60 => 'lock_after_minute'.tr,
-    _ => 'lock_after_minutes'.trWith({'n': seconds ~/ 60}),
+    _ => 'lock_after_minutes'.trCount(seconds ~/ 60),
   };
 
   @override
@@ -166,7 +165,7 @@ class SecurityView extends StatelessWidget {
 
   static List<Option<int>> autoLockOptions() => [
     Option(0, 'auto_lock_now'.tr),
-    for (final m in const [1, 5, 15]) Option(m, 'auto_lock_minutes'.trWith({'n': m})),
+    for (final m in const [1, 5, 15]) Option(m, after(m * 60)),
   ];
 }
 
