@@ -2,7 +2,7 @@
 
 | Folder | What it is |
 |---|---|
-| `play/` | Google Play: `icon_512.png`, and for English and Arabic the texts (`listing.md`), pictures (1080×1920), pictures for tablets (`tablet/`) and the feature graphic (1024×500) |
+| `play/` | Google Play: `icon_512.png`, and for English and Arabic the texts (`listing.md`), pictures (1080×1920), pictures for tablets (`tablet/`) and the feature graphic (1024×500). `declarations.md` has the answers for the forms Google asks for before a review |
 | `brand/` | The logo on light and on dark |
 | `appstore/` | App Store: texts, iPhone pictures (1320×2868) and iPad pictures (2064×2752, in `ipad/`). Nothing has been submitted; there is no Apple Developer account yet |
 | `portfolio/` | Wide pictures (2400×1600) for a portfolio, a CV or a post |

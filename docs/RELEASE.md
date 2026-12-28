@@ -38,11 +38,13 @@ Needs an Apple Developer account: a team for the app and the `NautaWidgets` exte
 - [ ] A promo code, if there is to be one ([what Google allows](SUPABASE.md#promo-codes))
 - [ ] Buy a plan with a licence tester account (Play Console → Settings → License testing)
 - [x] Privacy policy and account deletion page at a public address (`store/site`, see [store/README.md](../store/README.md))
-- [ ] Data safety form: email address and the content someone chooses to sync, encrypted on the way, deletable in the app; no ads, no tracking, nothing sold
-- [ ] Reasons for permissions: microphone (voice notes), camera (scanner), notifications, exact alarms and full-screen alarms (the alarm clock), foreground services (recording, downloads)
+- [x] Data safety form: email address and the content someone chooses to sync, encrypted on the way, deletable in the app; no ads, no tracking, nothing sold
+- [x] Internal testing: 2.0.0 (24), released on 28 December 2026
+- [ ] Declarations for advertising ID, full-screen intent and foreground services ([answers](../store/play/declarations.md))
+- [ ] Closed testing: send 2.0.0 (24) for review. Countries, testers and notes are saved
 - [ ] A new personal Play account needs a closed test with 12 testers for 14 days before production
 
-Google Play keeps release notes only in languages the listing has. After the Arabic listing is saved, add the Arabic notes from `store/play/ar/listing.md` to the release.
+Google Play keeps release notes only in languages the listing has, English and Arabic here.
 
 The texts, pictures and icon for both stores are in [store](../store/README.md).
 
