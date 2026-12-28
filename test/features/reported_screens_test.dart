@@ -9,7 +9,10 @@ import 'package:nauta/core/theme/app_theme.dart';
 import 'package:nauta/core/widgets/common.dart';
 import 'package:nauta/core/widgets/filters.dart';
 import 'package:nauta/core/widgets/ink_icons.dart';
+import 'package:nauta/domain/entities/entities.dart';
 import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/features/ai_assistant/note_ai_tools.dart';
+import 'package:nauta/features/ai_assistant/proposal_card.dart';
 import 'package:nauta/features/counters/counters_view.dart';
 import 'package:nauta/features/flashcards/deck_view.dart';
 import 'package:nauta/features/notes/code/code_note_view.dart';
@@ -292,4 +295,45 @@ void main() {
   appTest('counters open without errors in Arabic', (tester) async {
     await Harness.pump(tester, const CountersView(), locale: const Locale('ar'));
   });
+
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    appTest('tasks found in a note are shown first, saved on request, and can be taken back ($locale)', (tester) async {
+      const body =
+          '[{"insert":"Book the train"},{"insert":"\\n","attributes":{"list":"checked"}},'
+          '{"insert":"Call the hotel"},{"insert":"\\n","attributes":{"list":"unchecked"}},'
+          '{"insert":"احجز المركب"},{"insert":"\\n","attributes":{"list":"unchecked"}}]';
+      final n = (await tester.runAsync(
+        () => sl<NoteRepository>().create(title: 'Trip', body: body, plainText: 'Book the train'),
+      ))!;
+      await Harness.pump(tester, const HomeShell(), locale: locale);
+      unawaited(Get.to<void>(() => const NoteEditorView(), arguments: n.id));
+      await Harness.settle(tester);
+      Future<List<TaskItem>> tasks() async => (await tester.runAsync(() => sl<TaskRepository>().allActive()))!;
+
+      await tester.tap(find.byTooltip('ai_tools'.tr));
+      await Harness.settle(tester);
+      await tester.scrollUntilVisible(
+        find.widgetWithText(ActionChip, 'note_to_tasks'.tr),
+        120,
+        scrollable: find.descendant(of: find.byType(EditorAiPanel), matching: find.byType(Scrollable)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ActionChip, 'note_to_tasks'.tr));
+      for (var i = 0; i < 20 && find.byType(ProposalCard).evaluate().isEmpty; i++) {
+        await Harness.settle(tester, 1);
+      }
+      await Harness.settle(tester);
+      expect(find.byType(ProposalCard), findsNWidgets(2));
+      expect(await tasks(), isEmpty);
+
+      await tester.tap(find.byType(Checkbox).last);
+      await Harness.settle(tester);
+      await change(tester, () => tester.tap(find.widgetWithText(FilledButton, 'save'.tr)));
+      expect((await tasks()).map((t) => t.title), ['Call the hotel']);
+      expect(find.byType(ProposalCard), findsNothing);
+
+      await change(tester, () => tester.tap(find.text('undo'.tr)));
+      expect(await tasks(), isEmpty);
+    });
+  }
 }

@@ -442,7 +442,9 @@ class OrganizerValidator {
       final lead = out[i - 1].first;
       final leads =
           lead.date != null && lead.minute == null && !lead.past && lead.start <= _contentStart(drafts[i - 1]);
-      if (leads && _sameSentence(drafts[i - 1].end, drafts[i].start)) out[i].add(lead);
+      // Counted from the day itself: the entry may already contain the full
+      // stop that ends its sentence.
+      if (leads && _sameSentence(lead.end, drafts[i].start)) out[i].add(lead);
     }
     return out;
   }

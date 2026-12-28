@@ -14,6 +14,7 @@ import '../../data/database/app_database.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/services/evidence.dart';
+import '../../domain/services/note_tasks.dart';
 import '../../domain/services/organizer_contract.dart';
 import '../../domain/services/transcript_gate.dart';
 import '../ai_assistant/ai_engines.dart';
@@ -449,11 +450,22 @@ class CapturePipeline extends GetxService {
     return organizer.organize(check, await _context(DateTime.now()));
   }
 
-  /// Creates tasks found in a piece of text; returns how many.
-  Future<int> tasksFromText(String sourceId, String text) async {
-    final tasks = (await propose(text)).items.where((i) => !i.kind.isNote).toList();
-    if (tasks.isEmpty) return 0;
-    return (await createEntries(sourceId, tasks, replacePrevious: false)).length;
+  /// What a note asks for, for the person to choose from. Open boxes are taken
+  /// as they are written; only other text goes to the model. Nothing is saved.
+  Future<List<OrganizedItem>> proposeFromNote(List<Object?> ops) async {
+    final note = NoteTasks.read(ops);
+    final context = await _context(DateTime.now());
+    final boxes = [for (final line in note.open) NoteTasks.fromLine(line, context)];
+    final check = TranscriptGate.check(note.prose);
+    if (!check.usable) return boxes;
+    try {
+      final found = (await organizer.organize(check, context)).items.where((i) => !i.kind.isNote).toList();
+      return [...boxes, ...NoteTasks.withoutRepeats(boxes, found)];
+    } on AiUnavailable {
+      // The checklist needs no model.
+      if (boxes.isEmpty) rethrow;
+      return boxes;
+    }
   }
 
   /// "Save as note" without an organizer model.

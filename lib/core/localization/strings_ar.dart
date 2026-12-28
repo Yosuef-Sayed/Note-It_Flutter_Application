@@ -139,7 +139,7 @@ const Map<String, String> arStrings = {
   'summarize': 'تلخيص',
   'ai_tools': 'أدوات الذكاء',
   'summary': 'الملخّص',
-  'tasks_extracted': 'أُنشئت @count مهام',
+  'tasks_extracted': 'أُضيف إلى المهام: @count',
   'no_tasks_found': 'لم يُعثر على مهام في هذه الملاحظة',
   'voice_note': 'ملاحظة صوتية',
 

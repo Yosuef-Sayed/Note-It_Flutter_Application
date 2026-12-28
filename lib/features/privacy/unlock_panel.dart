@@ -205,6 +205,8 @@ class _UnlockPanelState extends State<UnlockPanel> with SingleTickerProviderStat
         textDirection: TextDirection.ltr,
         textAlign: TextAlign.center,
         textCapitalization: TextCapitalization.characters,
+        // The code is Latin: an Arabic keyboard would be the wrong one.
+        keyboardType: TextInputType.visiblePassword,
         autocorrect: false,
         enableSuggestions: false,
         decoration: const InputDecoration(hintText: 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'),

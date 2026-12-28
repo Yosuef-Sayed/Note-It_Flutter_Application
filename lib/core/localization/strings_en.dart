@@ -140,7 +140,7 @@ const Map<String, String> enStrings = {
   'summarize': 'Summarize',
   'ai_tools': 'AI tools',
   'summary': 'Summary',
-  'tasks_extracted': '@count tasks created',
+  'tasks_extracted': 'Added to Tasks: @count',
   'no_tasks_found': 'No tasks found in this note',
   'voice_note': 'Voice note',
 

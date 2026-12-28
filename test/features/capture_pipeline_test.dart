@@ -242,6 +242,57 @@ void main() {
     expect(await tasks(), isEmpty);
   });
 
+  group('tasks out of a written note', () {
+    Map<String, Object?> box(bool done) => {
+      'insert': '\n',
+      'attributes': {'list': done ? 'checked' : 'unchecked'},
+    };
+    final trip = [
+      {'insert': 'Train on Thursday night, back on Sunday.\nBook the train'},
+      box(true),
+      {'insert': 'Hotel near the river'},
+      box(true),
+      {'insert': 'Boat to the Nubian village'},
+      box(false),
+      {'insert': 'Pack the camera and a warm jacket'},
+      box(false),
+    ];
+
+    test('open boxes are taken as written, ticked ones are done, nothing is saved yet', () async {
+      brain.answer = {
+        'items': [
+          entry('Train on Thursday night', 'event', 'Train'),
+          entry('back on Sunday.', 'event', 'Back'),
+          entry('Book the train Hotel near the river', 'task', 'Book a train hotel'),
+          entry('Boat to the Nubian village', 'task', 'Boat to the Nubian village'),
+        ],
+      };
+      final found = await pipeline.proposeFromNote(trip);
+      expect(found.map((i) => i.title), [
+        'Boat to the Nubian village',
+        'Pack the camera and a warm jacket',
+        'Train',
+        'Back',
+      ]);
+      expect(found.take(2).every((i) => i.date == null && i.steps.isEmpty), isTrue, reason: 'Sunday is not theirs');
+      expect(found.skip(2).every((i) => i.date != null), isTrue);
+      expect(await tasks(), isEmpty);
+    });
+
+    test('a checklist needs no model, other text does', () async {
+      brain.unavailable = const AiUnavailable(AiUnavailableReason.noOrganizerModel);
+      expect((await pipeline.proposeFromNote(trip)).length, 2);
+      expect((await pipeline.proposeFromNote(trip.skip(5).toList())).length, 1);
+      expect(brain.calls, 1, reason: 'boxes alone are not worth a question');
+      expect(
+        () => pipeline.proposeFromNote([
+          {'insert': 'Call Ahmed tomorrow about the contract\n'},
+        ]),
+        throwsA(isA<AiUnavailable>()),
+      );
+    });
+  });
+
   test('processing twice does not double the entries', () async {
     brain.answer = {
       'items': [entry('water the plants', 'task', 'Water the plants')],

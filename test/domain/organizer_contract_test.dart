@@ -177,6 +177,21 @@ void main() {
       expect(r.items.map((i) => i.date?.key), ['2026-12-20', '2026-12-20', null]);
     });
 
+    test('a day at the end of a sentence stays there, also when the model copied the full stop', () {
+      final r = _run('Back on Sunday. Book the train. Pack the camera', [
+        _item('Back on Sunday.', 'event', 'Back'),
+        _item('Book the train.', 'task', 'Book the train'),
+        _item('Pack the camera', 'task', 'Pack the camera'),
+      ]);
+      expect(r.items.map((i) => i.date?.key), ['2026-12-20', null, null]);
+      final ar = _run('راجعين يوم الجمعة. احجز القطر. جهز الشنطة', [
+        _item('راجعين يوم الجمعة.', 'event', 'راجعين'),
+        _item('احجز القطر.', 'task', 'احجز القطر'),
+        _item('جهز الشنطة', 'task', 'جهز الشنطة'),
+      ]);
+      expect(ar.items.map((i) => i.date?.key), ['2026-12-25', null, null]);
+    });
+
     test('repeating', () {
       final i = one('take the medicine every day at 9 am');
       expect(i.repeat?.frequency, RecurrenceFrequency.daily);

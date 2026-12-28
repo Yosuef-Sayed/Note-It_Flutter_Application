@@ -1,20 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as q;
 import 'package:get/get.dart';
 
 import '../../core/di/injector.dart';
-import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/repositories/repositories.dart';
+import '../../domain/services/note_tasks.dart';
 import '../../routes/app_routes.dart';
 import '../model_management/model_catalog.dart';
 import '../model_management/model_manager.dart';
 import '../notes/note_editor_controller.dart';
 import '../voice_recording/capture_pipeline.dart';
 import 'ai_engines.dart';
+import 'note_tasks_sheet.dart';
 
 /// Offline AI actions for the note being edited, shown above the keyboard.
 /// Works on the selected text, or the whole note when nothing is selected.
@@ -53,9 +56,18 @@ class _EditorAiPanelState extends State<EditorAiPanel> {
     return s.isValid && !s.isCollapsed ? _quill.document.getPlainText(s.start, s.end - s.start).trim() : '';
   }
 
+  /// The selected part of the note, or all of it.
+  List<Object?> get _ops {
+    final s = _quill.selection;
+    final all = _quill.document.toDelta();
+    return (_selected.isEmpty ? all : all.slice(s.start, s.end)).toJson();
+  }
+
   Future<void> _run(AssistAction? action) async {
     if (_busy) return;
-    if (Get.find<ModelManager>().active(ModelKind.organizer) == null) {
+    // A checklist can be read without a model.
+    final needsModel = action != null || NoteTasks.read(_ops).open.isEmpty;
+    if (needsModel && Get.find<ModelManager>().active(ModelKind.organizer) == null) {
       final go = await Dialogs.confirm(
         title: 'capture_need_llm'.tr,
         message: 'capture_need_llm_body'.tr,
@@ -82,10 +94,11 @@ class _EditorAiPanelState extends State<EditorAiPanel> {
     try {
       if (action == null) {
         final n = await c.ensureNote();
-        final created = await pipeline.tasksFromText('note:${n.id}', input);
-        created == 0
+        final found = await pipeline.proposeFromNote(_ops);
+        if (!mounted) return;
+        found.isEmpty
             ? Toast.show('no_tasks_found'.tr)
-            : Toast.success('tasks_extracted'.trWith({'count': created}), icon: Icons.auto_awesome_rounded);
+            : unawaited(Dialogs.sheet<void>(NoteTasksSheet(noteId: n.id, items: found)));
       } else {
         final out = (await pipeline.assist(
           action,

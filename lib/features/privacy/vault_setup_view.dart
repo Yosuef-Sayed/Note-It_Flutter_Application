@@ -352,6 +352,8 @@ class _RecoveryCodeCardState extends State<RecoveryCodeCard> {
           textDirection: TextDirection.ltr,
           textAlign: TextAlign.center,
           textCapitalization: TextCapitalization.characters,
+          // The code is Latin: an Arabic keyboard would be the wrong one.
+          keyboardType: TextInputType.visiblePassword,
           autocorrect: false,
           enableSuggestions: false,
           maxLength: 5,
