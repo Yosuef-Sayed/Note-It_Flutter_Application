@@ -640,13 +640,13 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
       return;
     }
     if (offset.dy < 0) {
-      _verticalViewport.jumpTo(_verticalViewport.pixels + offset.dy);
+      _verticalViewport.jumpTo(max(0, _verticalViewport.pixels + offset.dy));
     } else if (offset.dy > size.height - _preferredLineHeight) {
       _verticalViewport.jumpTo(_verticalViewport.pixels + offset.dy - (size.height - _preferredLineHeight));
     }
     if (_horizontalViewport != null) {
       if (offset.dx < 0) {
-        _horizontalViewport!.jumpTo(_horizontalViewport!.pixels + offset.dx);
+        _horizontalViewport!.jumpTo(max(0, _horizontalViewport!.pixels + offset.dx));
       } else if (offset.dx > size.width - _preferredLineHeight) {
         _horizontalViewport!.jumpTo(_horizontalViewport!.pixels + offset.dx - (size.width - _preferredLineHeight));
       }
@@ -654,7 +654,11 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   }
 
   void makePositionCenterIfInvisible(CodeLinePosition position, {int tryCount = 0, bool animated = false}) {
-    void scrollViewport(ViewportOffset viewport, num target) {
+    // Changed for Nauta: never beyond the start of the page. In a low window
+    // "the middle" of the first lines lies above it, and a negative position
+    // is one the layout can't show.
+    void scrollViewport(ViewportOffset viewport, num wanted) {
+      final num target = max(0, wanted);
       if (animated) {
         viewport.animateTo(target.toDouble(), duration: positionCenteringDuration, curve: Curves.decelerate);
       } else {
@@ -1006,7 +1010,13 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     return null;
   }
 
-  void _updateDisplayRenderParagraphs() {
+  static const int _maxLayoutPasses = 8;
+
+  /// Changed for Nauta: [pass] counts how often the layout has started over
+  /// because the scroll position moved under it. It used to do that without an
+  /// end when no earlier line was left to show, which ran the stack over,
+  /// several seconds for every frame, and left the page empty.
+  void _updateDisplayRenderParagraphs([int pass = 0]) {
     final double effectiveWidth;
     if (_horizontalViewport == null) {
       effectiveWidth = constraints.maxWidth - _padding.horizontal;
@@ -1026,7 +1036,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     } else {
       if (_codes.length <= _displayParagraphs.first.index) {
         _displayParagraphs.clear();
-        _updateDisplayRenderParagraphs();
+        _updateDisplayRenderParagraphs(pass);
         return;
       }
       if (target < _displayParagraphs.first.top) {
@@ -1072,7 +1082,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     }
     // The codes length maybe changed, this will make the displayParagraphs empty.
     if (_displayParagraphs.isEmpty) {
-      _updateDisplayRenderParagraphs();
+      if (pass < _maxLayoutPasses) {
+        _updateDisplayRenderParagraphs(pass + 1);
+      }
       return;
     }
     final double totalHeight = _displayParagraphs.last.bottom + (_codes.length - (_displayParagraphs.last.index + 1)) * _preferredLineHeight + paddingBottom;
@@ -1087,8 +1099,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
       _horizontalViewport!.applyContentDimensions(0, _horizontalViewportSize!);
     }
     // applyContentDimensions will change the _verticalViewport.pixels, we should rebuild.
-    if (_displayParagraphs.first.offset.dy > _verticalViewport.pixels + paddingTop) {
-      _updateDisplayRenderParagraphs();
+    if (pass < _maxLayoutPasses && _displayParagraphs.first.index > 0
+      && _displayParagraphs.first.offset.dy > _verticalViewport.pixels + paddingTop) {
+      _updateDisplayRenderParagraphs(pass + 1);
       return;
     }
 
