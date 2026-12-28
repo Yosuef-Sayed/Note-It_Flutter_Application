@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Composes the store pictures from captures of the running app.
 
-  python3 tool/store/compose.py [play|appstore|ipad|feature|portfolio] [name...]
+  python3 tool/store/compose.py [play|appstore|ipad|feature|portfolio|brand] [name...]
 
 Captures come from the demo build (tool/demo) and are kept in
 store/captures/{android,ios,ipad}/{en,ar}/NAME.png, dark ones as NAME_dark.png.
@@ -90,6 +90,7 @@ def render(body, css, out, w, h, alpha=False):
         raw = Path(tmp) / 'out.png'
         subprocess.run([CHROMIUM, '--headless', '--hide-scrollbars', '--allow-file-access-from-files', '--force-device-scale-factor=1',
                         f'--user-data-dir={tmp}/profile', f'--window-size={w},{h}', '--virtual-time-budget=3000',
+                        *(['--default-background-color=00000000'] if alpha else []),
                         f'--screenshot={raw}', page.as_uri()], check=True, capture_output=True)
         from PIL import Image
         im = Image.open(raw)
@@ -147,16 +148,42 @@ def feature(lang):
     css = f"""
     body {{ background: {IRIS}; --brush: {SUN}; }}
     .letter {{ width: 760px; top: -90px; inset-inline-start: -170px; }}
-    h1 {{ position: absolute; color: #fff; inset-inline-start: 48px; top: {170 if lang == 'en' else 146}px; font-size: {54 if lang == 'en' else 60}px; line-height: {1.2 if lang == 'en' else 1.4}; }}
+    .name {{ position: absolute; inset-inline-start: 48px; top: 56px; display: flex; align-items: center; gap: 14px; color: #fff; font: 700 44px/1 Kufam; }}
+    .name svg {{ width: 62px; }}
+    h1 {{ position: absolute; color: #fff; inset-inline-start: 48px; top: {196 if lang == 'en' else 172}px; font-size: {54 if lang == 'en' else 60}px; line-height: {1.2 if lang == 'en' else 1.4}; }}
     .shot {{ width: 300px; height: 600px; border-radius: 26px; box-shadow: 0 18px 50px rgba(18, 15, 32, .38); background: {PAPER}; }}
     .shot img {{ margin-top: -36px; }}
     .a {{ {side}: 212px; top: 96px; transform: rotate(-7deg); }}
     .b {{ {side}: -40px; top: 34px; transform: rotate(5deg); }}
     """
     body = f"""<body dir="{'rtl' if lang == 'ar' else 'ltr'}" lang="{lang}">
-    <svg class="letter" viewBox="0 0 100 100"><path d="{LETTER}" fill="#6A5CF5"/></svg><h1>{head}</h1>
+    <svg class="letter" viewBox="0 0 100 100"><path d="{LETTER}" fill="#6A5CF5"/></svg>
+    <div class="name"><svg viewBox="8 2 84 90">{mark('#FFFFFF', SUN, '#CFC8FC')}</svg>نوتة</div><h1>{head}</h1>
     <div class="shot a"><img src="{today.as_uri()}"></div><div class="shot b"><img src="{result.as_uri()}"></div>"""
     render(body, css, STORE / 'play' / lang / 'feature_graphic.png', 1024, 500)
+
+
+def mark(letter, dot, fold):
+    """The logo: the letter noon, whose dot is a note falling into it."""
+    return (f'<path d="{LETTER}" fill="{letter}"/><path d="M78.5 20C79.6 23.2 80.4 26 80.9 28.4C81.2 30 82.4 30.7 83.9 30.2L87 28.8Z" fill="{fold}"/>'
+            f'<rect x="37.5" y="17" width="25" height="25" rx="3.2" transform="rotate(45 50 29.5)" fill="{dot}"/>')
+
+
+def brand():
+    """The name for the bottom of the splash screen, and the logo with the name next to it."""
+    for theme, ink, letter, fold in (('light', INK, IRIS, '#B9B1FA'), ('dark', MOON, '#A79BFF', '#5D5594')):
+        css = f'''
+        body {{ display: grid; place-items: center; background: transparent; }}
+        b {{ font: 700 150px/1 Kufam; color: {ink}; }}'''
+        render('<body dir="rtl" lang="ar"><b>نوتة</b>', css, ROOT / f'assets/brand/branding_{theme}.png', 800, 320, alpha=True)
+        css = f'''
+        body {{ display: flex; align-items: center; justify-content: center; gap: 70px; background: transparent; }}
+        svg {{ width: 520px; margin-top: 30px; }}
+        div {{ text-align: center; }}
+        b {{ display: block; font: 700 330px/1.25 Kufam; color: {ink}; }}
+        i {{ display: block; font: 500 92px/1 Readex; letter-spacing: .34em; margin-right: -.34em; color: {ink}; opacity: .72; }}'''
+        render(f'<body dir="rtl" lang="ar"><svg viewBox="8 2 84 90">{mark(letter, SUN, fold)}</svg>'
+               '<div><b>نوتة</b><i dir="ltr">Nauta</i></div>', css, STORE / 'brand' / f'logo_{theme}.png', 1600, 700, alpha=True)
 
 
 # Wide pictures for a portfolio or CV: three captures side by side.
@@ -187,6 +214,8 @@ def showcase(platform, lang, item):
 
 def main():
     what, only = (sys.argv[1:2] or ['all'])[0], set(sys.argv[2:])
+    if what in ('all', 'brand'):
+        brand()
     chosen = lambda n: not only or n in only
     for lang in ('en', 'ar'):
         for i, item in enumerate(SCENES, 1):
