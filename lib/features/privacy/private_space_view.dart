@@ -33,6 +33,7 @@ class _PrivateScreenState extends State<PrivateScreen> {
   @override
   void initState() {
     super.initState();
+    VaultService.to.entered();
     _w = ever(VaultService.to.open, (open) {
       if (open || !mounted) return;
       WidgetsBinding.instance.addPostFrameCallback((_) => Get.until((r) => r.isFirst));
@@ -42,6 +43,7 @@ class _PrivateScreenState extends State<PrivateScreen> {
   @override
   void dispose() {
     _w.dispose();
+    VaultService.to.left();
     super.dispose();
   }
 
@@ -51,8 +53,24 @@ class _PrivateScreenState extends State<PrivateScreen> {
 }
 
 /// Every locked and hidden note, behind the lock.
-class PrivateSpaceView extends StatelessWidget {
+class PrivateSpaceView extends StatefulWidget {
   const PrivateSpaceView({super.key});
+  @override
+  State<PrivateSpaceView> createState() => _PrivateSpaceViewState();
+}
+
+class _PrivateSpaceViewState extends State<PrivateSpaceView> {
+  @override
+  void initState() {
+    super.initState();
+    VaultService.to.entered();
+  }
+
+  @override
+  void dispose() {
+    VaultService.to.left();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -120,6 +138,8 @@ class PrivateSpaceView extends StatelessWidget {
               for (final m in const [1, 5, 15]) Option(m, 'auto_lock_minutes'.trWith({'n': m})),
             ],
           ),
+          const QuickUnlockSwitch(),
+          const DiscreetSwitch(),
           SheetAction(
             icon: Icons.key_rounded,
             label: 'change_lock'.tr,

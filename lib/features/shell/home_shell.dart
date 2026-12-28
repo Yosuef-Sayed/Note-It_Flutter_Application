@@ -9,6 +9,7 @@ import '../../core/widgets/ink_orb.dart';
 import '../../core/widgets/paper.dart';
 import '../../core/widgets/toast.dart';
 import '../../routes/app_routes.dart';
+import '../privacy/vault_service.dart';
 import '../calendar/calendar_view.dart';
 import '../dashboard/today_view.dart';
 import '../notes/notes_view.dart';
@@ -225,7 +226,20 @@ class InkDock extends StatelessWidget {
       (Icons.calendar_month_outlined, 'nav_calendar'),
     ];
     Widget item(int i) => Expanded(
-      child: _DockItem(icon: items[i].$1, label: items[i].$2.tr, selected: index == i, onTap: () => onTap(i)),
+      child: _DockItem(
+        icon: items[i].$1,
+        label: items[i].$2.tr,
+        selected: index == i,
+        onTap: () => onTap(i),
+        // Notes, held: the owner's way into the private space.
+        onLongPress: i != 1
+            ? null
+            : () {
+                if (!VaultService.to.exists.value) return;
+                Haptics.medium();
+                Get.toNamed<void>(Routes.privateSpace);
+              },
+      ),
     );
     return Padding(
       padding: EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, math.max(bottom, Gap.md)),
@@ -268,11 +282,18 @@ class InkDock extends StatelessWidget {
 }
 
 class _DockItem extends StatelessWidget {
-  const _DockItem({required this.icon, required this.label, required this.selected, required this.onTap});
+  const _DockItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.onLongPress,
+  });
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -284,6 +305,7 @@ class _DockItem extends StatelessWidget {
       label: label,
       child: InkResponse(
         onTap: onTap,
+        onLongPress: onLongPress,
         radius: 34,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

@@ -174,6 +174,7 @@ class CodeNoteController extends GetxController {
   }
 
   void _schedule() {
+    if (_note.isLocked) VaultService.to.used();
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 600), save);
   }

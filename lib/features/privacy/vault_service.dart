@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show TableUpdate;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -114,6 +115,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   final DateTime Function() _now;
 
   static const _record = 'vault.record', _fails = 'vault.fails', _wait = 'vault.retryAt', _auto = 'vault.autoLock';
+  static const _discreet = 'vault.discreet';
   static const _pepper = 'vault.pepper', _lockKey = 'vault.key';
 
   /// Wrong attempts before waiting begins.
@@ -126,8 +128,17 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   /// Length of the PIN, to know when it is complete; 0 for other methods.
   final pinLength = 0.obs;
 
-  /// Minutes away from the app before the space closes; 0 = at once.
+  /// Minutes until the space closes after leaving it or the app, and after
+  /// the last touch while it is on screen; 0 = at once.
   final autoLock = 1.obs;
+
+  /// Opens with a fingerprint or face as well. The PIN, password or pattern
+  /// stays the way in when that doesn't work.
+  final quick = false.obs;
+
+  /// Not offered among the tools once it exists; the owner knows where it is.
+  final discreet = true.obs;
+  bool get showsUp => !exists.value || !discreet.value;
   final retryAt = Rxn<DateTime>();
 
   Uint8List? _key;
@@ -150,7 +161,9 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     exists.value = _data['recovery'] is String;
     method.value = VaultMethod.values.asNameMap()[_data['method']] ?? VaultMethod.pin;
     pinLength.value = _data['length'] is int ? _data['length']! as int : 0;
+    quick.value = _data['quick'] == true;
     autoLock.value = int.tryParse(kv[_auto] ?? '') ?? 1;
+    discreet.value = kv[_discreet] != 'false';
     retryAt.value = DateTime.tryParse(kv[_wait] ?? '');
   }
 
@@ -158,11 +171,13 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   void onInit() {
     super.onInit();
     WidgetsBinding.instance.addObserver(this);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
   }
 
   @override
   void onClose() {
     WidgetsBinding.instance.removeObserver(this);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _timer?.cancel();
     super.onClose();
   }
@@ -241,7 +256,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     final to = keyOf(portable, recoveryCode);
     if (to == null) return false;
     await moveToKey(_db, _files, from: _need, to: to);
-    if (method.value == VaultMethod.device) await _keys.deleteBehindLock(_lockKey);
+    if (method.value == VaultMethod.device || quick.value) await _keys.deleteBehindLock(_lockKey);
     await _store({
       for (final k in const ['v', 'id', 'recoverySalt', 'recovery']) k: portable[k],
       'method': VaultMethod.pin.name,
@@ -288,7 +303,8 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     final wrapped = await _wrapFor(m, secret, key, promptTitle);
     await _store({
       for (final e in _data.entries)
-        if (!const {'method', 'salt', 'wrapped', 'length'}.contains(e.key)) e.key: e.value,
+        if (!{'method', 'salt', 'wrapped', 'length', if (m == VaultMethod.device) 'quick'}.contains(e.key))
+          e.key: e.value,
       ...wrapped,
     });
     if (before == VaultMethod.device && m != VaultMethod.device) await _keys.deleteBehindLock(_lockKey);
@@ -301,8 +317,26 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     return code;
   }
 
+  /// Adds or removes the fingerprint or face as a second, quicker way in.
+  /// The system asks for it once, so it can only be added by its owner.
+  Future<void> setQuick(bool on, {String promptTitle = ''}) async {
+    if (method.value == VaultMethod.device || on == quick.value) return;
+    if (on) {
+      await _keys.writeBehindLock(_lockKey, base64Encode(_need), promptTitle);
+    } else {
+      await _keys.deleteBehindLock(_lockKey);
+    }
+    await _store({..._data, 'quick': on});
+  }
+
+  Future<void> setDiscreet(bool on) async {
+    discreet.value = on;
+    await _db.setKv(_discreet, '$on');
+  }
+
   Future<void> setAutoLock(int minutes) async {
     autoLock.value = minutes;
+    _arm();
     await _db.setKv(_auto, '$minutes');
   }
 
@@ -349,6 +383,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     exists.value = true;
     method.value = VaultMethod.values.byName(data['method']! as String);
     pinLength.value = data['length'] as int? ?? 0;
+    quick.value = data['quick'] == true;
   }
 
   // -------------------------------------------------------------- opening
@@ -412,6 +447,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
     await _db.deleteKv(_fails);
     await _db.deleteKv(_wait);
     open.value = true;
+    _arm();
     await _shield(on: true);
     _refresh();
     for (final f in [...whenOpened]) {
@@ -420,6 +456,39 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   }
 
   // -------------------------------------------------------------- closing
+
+  int _screens = 0;
+
+  /// Screens that show something private say when they come and go. Leaving
+  /// the last one locks the space, at once or after the chosen time.
+  void entered() {
+    _screens++;
+    _arm();
+  }
+
+  void left() {
+    if (_screens > 0) _screens--;
+    if (_screens > 0 || _key == null) return;
+    // Screens go in the middle of building a frame; this changes others.
+    autoLock.value == 0 ? unawaited(Future<void>(() => _screens == 0 ? close() : null)) : _arm();
+  }
+
+  /// Something was done in the space: the time starts over. Typing isn't seen
+  /// here by itself, so editors say so.
+  void used() {
+    if (_screens > 0) _arm();
+  }
+
+  void _onPointer(PointerEvent e) {
+    if (e is PointerDownEvent) used();
+  }
+
+  void _arm() {
+    if (_key == null || _left != null) return;
+    _timer?.cancel();
+    // "At once" is about leaving. Without a touch, a minute has to pass.
+    _timer = Timer(Duration(minutes: autoLock.value == 0 ? 1 : autoLock.value), close);
+  }
 
   Future<void> close() async {
     if (_key == null) return;
@@ -485,7 +554,11 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
         _left = null;
         _timer?.cancel();
         // Timers stand still while the system has the app suspended.
-        if (left != null && _now().difference(left) >= Duration(minutes: autoLock.value)) unawaited(close());
+        if (left != null && _now().difference(left) >= Duration(minutes: autoLock.value)) {
+          unawaited(close());
+        } else {
+          _arm();
+        }
       case _:
     }
   }

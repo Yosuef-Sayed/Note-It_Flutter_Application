@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -346,6 +347,65 @@ void main() {
       expect((await notes().getNote(n.id))!.title, 'Draft, finished');
     });
 
+    test('a fingerprint opens it too, and the PIN still does', () async {
+      await vault.create(VaultMethod.pin, '482913');
+      await vault.setQuick(true);
+      await vault.close();
+      keys.refuse = PlatformException(code: 'Exception', message: 'Biometric hardware unavailable');
+      expect(await vault.unlockWithDevice('t'), UnlockResult.unavailable);
+      expect(await vault.unlock('482913'), UnlockResult.opened, reason: 'the way in when a finger is not enough');
+      await vault.close();
+      keys.refuse = null;
+      expect(await vault.unlockWithDevice('t'), UnlockResult.opened);
+
+      // It outlives a new PIN and a restart, and leaves nothing when removed.
+      await vault.changeMethod(VaultMethod.password, 'long enough');
+      final again = VaultService(db, FileStorage(root: dir), keys: keys, stretch: quick)..apply(await db.allKv());
+      expect(again.quick.value, isTrue);
+      expect(await again.unlockWithDevice('t'), UnlockResult.opened);
+      await vault.setQuick(false);
+      expect(keys.locked, isEmpty);
+      await vault.close();
+      expect(await vault.unlockWithDevice('t'), UnlockResult.unavailable);
+      expect(await vault.unlock('long enough'), UnlockResult.opened);
+    });
+
+    test('leaving the private screens closes it, and so does doing nothing', () {
+      fakeAsync((time) {
+        vault.create(VaultMethod.pin, '482913');
+        time.flushMicrotasks();
+        time.elapse(const Duration(milliseconds: 10));
+        expect(vault.isOpen, isTrue);
+
+        // On screen and in use: it stays open.
+        vault.entered();
+        for (var i = 0; i < 6; i++) {
+          time.elapse(const Duration(seconds: 40));
+          vault.used();
+        }
+        expect(vault.isOpen, isTrue);
+        // Untouched for the chosen minute.
+        time.elapse(const Duration(seconds: 70));
+        expect(vault.isOpen, isFalse);
+        vault.left();
+
+        // "At once" closes it with the last private screen.
+        vault.setAutoLock(0);
+        vault.unlock('482913');
+        time.elapse(const Duration(milliseconds: 10));
+        expect(vault.isOpen, isTrue);
+        vault
+          ..entered() // the list
+          ..entered() // a note
+          ..left();
+        time.elapse(const Duration(seconds: 1));
+        expect(vault.isOpen, isTrue);
+        vault.left();
+        time.elapse(const Duration(seconds: 1));
+        expect(vault.isOpen, isFalse);
+      });
+    });
+
     group('in a backup', () {
       late BackupService here;
       setUp(() => here = BackupService(db, FileStorage(root: dir), sl<ChangeTracker>(), vault: vault));
@@ -470,6 +530,10 @@ void main() {
       await Harness.settle(tester);
       expect(find.textContaining("isn't the last group"), findsOneWidget);
       await tester.enterText(find.byType(TextField), last.toLowerCase());
+      await tester.tap(find.text('Done'));
+      await Harness.settle(tester);
+      // It won't be among the tools, so its owner is told the way.
+      expect(find.textContaining('Press and hold Notes'), findsWidgets);
       await tester.tap(find.text('Done'));
       await Harness.settle(tester, 20);
       expect(find.text('Bank details'), findsNothing);

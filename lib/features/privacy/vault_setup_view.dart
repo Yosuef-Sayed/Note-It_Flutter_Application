@@ -10,7 +10,7 @@ import '../../core/security/vault_crypto.dart';
 import 'secret_inputs.dart';
 import 'vault_service.dart';
 
-enum _Step { choose, enter, repeat, code }
+enum _Step { choose, enter, repeat, code, where }
 
 /// Creates the private space, or with [change] picks another way to open it.
 /// Returns true once it's done.
@@ -107,7 +107,8 @@ class _VaultSetupViewState extends State<VaultSetupView> {
             children: switch (_step) {
               _Step.choose => _chooseStep(context),
               _Step.enter || _Step.repeat => _enterStep(context),
-              _Step.code => [RecoveryCodeCard(code: _code, onDone: () => Get.back(result: true))],
+              _Step.code => [RecoveryCodeCard(code: _code, onDone: () => _go(_Step.where))],
+              _Step.where => _whereStep(context),
             },
           ),
         ),
@@ -175,6 +176,18 @@ class _VaultSetupViewState extends State<VaultSetupView> {
     ];
   }
 
+  /// It won't be among the tools any more, so its owner has to know the way.
+  List<Widget> _whereStep(BuildContext context) => [
+    HighlightTitle('where_title'.tr, style: context.text.headlineMedium),
+    const SizedBox(height: Gap.md),
+    Text('where_body'.tr, style: context.text.bodyLarge?.copyWith(color: context.tokens.inkSoft)),
+    const SizedBox(height: Gap.xl),
+    const DiscreetSwitch(),
+    const QuickUnlockSwitch(),
+    const SizedBox(height: Gap.xl),
+    FilledButton(onPressed: () => Get.back(result: true), child: Text('done'.tr)),
+  ];
+
   List<Widget> _enterStep(BuildContext context) {
     final t = context.tokens, again = _step == _Step.repeat;
     return [
@@ -204,6 +217,61 @@ class _VaultSetupViewState extends State<VaultSetupView> {
       const SizedBox(height: Gap.lg),
       if (_busy) const Center(child: CircularProgressIndicator()),
     ];
+  }
+}
+
+/// Shown while the space is open: also open it with a fingerprint or face.
+class QuickUnlockSwitch extends StatefulWidget {
+  const QuickUnlockSwitch({super.key});
+  @override
+  State<QuickUnlockSwitch> createState() => _QuickUnlockSwitchState();
+}
+
+class _QuickUnlockSwitchState extends State<QuickUnlockSwitch> {
+  final v = VaultService.to;
+  late final Future<bool> _can = v.deviceLockAvailable();
+
+  Future<void> _set(bool on) async {
+    try {
+      await v.setQuick(on, promptTitle: 'quick_unlock'.tr);
+      Haptics.light();
+    } on PlatformException {
+      Toast.error('device_lock_failed'.tr);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _can,
+    builder: (_, s) => Obx(() {
+      if (v.method.value == VaultMethod.device || !(s.data ?? false)) return const SizedBox.shrink();
+      return SwitchListTile(
+        secondary: const Icon(Icons.fingerprint_rounded),
+        title: Text('quick_unlock'.tr),
+        subtitle: Text('quick_unlock_desc'.tr),
+        value: v.quick.value,
+        onChanged: _set,
+      );
+    }),
+  );
+}
+
+/// Keep the space out of the tools.
+class DiscreetSwitch extends StatelessWidget {
+  const DiscreetSwitch({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = VaultService.to;
+    return Obx(
+      () => SwitchListTile(
+        secondary: const Icon(Icons.visibility_off_outlined),
+        title: Text('discreet'.tr),
+        subtitle: Text('discreet_desc'.tr),
+        value: v.discreet.value,
+        onChanged: v.setDiscreet,
+      ),
+    );
   }
 }
 

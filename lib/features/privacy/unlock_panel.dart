@@ -50,7 +50,7 @@ class _UnlockPanelState extends State<UnlockPanel> with SingleTickerProviderStat
   void initState() {
     super.initState();
     _watchWait();
-    if (!_recovery && v.method.value == VaultMethod.device) {
+    if (!_recovery && (v.method.value == VaultMethod.device || v.quick.value)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _device());
     }
   }
@@ -91,7 +91,7 @@ class _UnlockPanelState extends State<UnlockPanel> with SingleTickerProviderStat
         unawaited(_shake.forward(from: 0));
         _watchWait();
       case UnlockResult.unavailable:
-        if (!v.mustWait) setState(() => _error = 'device_lock_changed'.tr);
+        if (!v.mustWait) setState(() => _error = (v.quick.value ? 'quick_unavailable' : 'device_lock_changed').tr);
       case UnlockResult.cancelled:
         break;
     }
@@ -171,6 +171,16 @@ class _UnlockPanelState extends State<UnlockPanel> with SingleTickerProviderStat
               },
             ),
           ),
+        if (!_recovery && v.quick.value) ...[
+          const SizedBox(height: Gap.md),
+          Center(
+            child: TextButton.icon(
+              onPressed: _busy ? null : _device,
+              icon: const Icon(Icons.fingerprint_rounded),
+              label: Text('quick_unlock'.tr),
+            ),
+          ),
+        ],
         const SizedBox(height: Gap.sm),
         SizedBox(height: 4, child: _busy ? LinearProgressIndicator(borderRadius: BorderRadius.circular(2)) : null),
         if (!v.needsRecovery)

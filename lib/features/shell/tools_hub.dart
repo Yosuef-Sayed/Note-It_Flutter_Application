@@ -6,6 +6,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/paper.dart';
 import '../../routes/app_routes.dart';
+import '../privacy/vault_service.dart';
 
 class _Tool {
   const _Tool(this.icon, this.label, this.route, {this.args, this.color});
@@ -59,7 +60,7 @@ class _HubBody extends StatelessWidget {
       (
         'hub_library'.tr,
         [
-          _Tool(Icons.lock_outline_rounded, 'private_space'.tr, Routes.privateSpace),
+          if (VaultService.to.showsUp) _Tool(Icons.lock_outline_rounded, 'private_space'.tr, Routes.privateSpace),
           _Tool(Icons.archive_outlined, 'archive'.tr, Routes.archive),
           _Tool(Icons.delete_outline_rounded, 'trash'.tr, Routes.trash),
           _Tool(Icons.folder_outlined, 'organize'.tr, Routes.organize),

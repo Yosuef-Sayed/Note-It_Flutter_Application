@@ -152,6 +152,7 @@ class Harness {
     // Their timers run for as long as the app does.
     await Get.delete<SyncService>(force: true);
     await Get.delete<PlanService>(force: true);
+    await Get.delete<VaultService>(force: true);
   }
 }
 

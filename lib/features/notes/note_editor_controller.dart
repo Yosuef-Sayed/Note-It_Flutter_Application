@@ -194,6 +194,7 @@ class NoteEditorController extends GetxController {
 
   void _schedule() {
     _dirty = true;
+    if (note.value?.isLocked ?? false) VaultService.to.used();
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 600), save);
   }

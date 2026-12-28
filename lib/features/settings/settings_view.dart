@@ -16,6 +16,7 @@ import '../../core/widgets/ink_slider.dart';
 import '../../core/widgets/paper.dart';
 import '../../core/widgets/pickers.dart';
 import '../../routes/app_routes.dart';
+import '../privacy/vault_service.dart';
 import '../model_management/model_catalog.dart';
 import '../model_management/model_manager.dart';
 import '../notes/appearance_sheet.dart';
@@ -298,13 +299,18 @@ class SettingsView extends StatelessWidget {
             _Group(
               title: 'data_storage'.tr,
               children: [
-                ListTile(
-                  leading: const Icon(Icons.lock_outline_rounded),
-                  title: Text('private_space'.tr),
-                  subtitle: Text('private_desc'.tr),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Get.toNamed(Routes.privateSpace),
-                ),
+                // Once it exists, an unremarkable line that says nothing
+                // about what is behind it.
+                Obx(() {
+                  final shown = VaultService.to.showsUp;
+                  return ListTile(
+                    leading: Icon(shown ? Icons.lock_outline_rounded : Icons.shield_outlined),
+                    title: Text((shown ? 'private_space' : 'security').tr),
+                    subtitle: shown ? Text('private_desc'.tr) : null,
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Get.toNamed(Routes.privateSpace),
+                  );
+                }),
                 _nav(Icons.folder_outlined, 'organize'.tr, Routes.organize),
                 _nav(Icons.attach_file_rounded, 'files'.tr, Routes.files),
                 _nav(Icons.archive_outlined, 'archive'.tr, Routes.archive),
