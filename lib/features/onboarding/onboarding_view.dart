@@ -76,7 +76,7 @@ class _OnboardingViewState extends State<OnboardingView> {
                   controller: _pager,
                   onPageChanged: (i) => setState(() => _page = i),
                   children: [
-                    _LanguagePage(onPicked: _next, onFinish: _finish),
+                    _LanguagePage(onFinish: _finish),
                     const _AppearancePage(),
                     _AccountPage(onFinish: _finish),
                   ],
@@ -99,7 +99,7 @@ class _OnboardingViewState extends State<OnboardingView> {
                         ),
                       ),
                     const Spacer(),
-                    if (_page < 2) FilledButton(onPressed: _next, child: Text('next'.tr)),
+                    if (_page < 2) FilledButton(onPressed: _next, child: Text('continue'.tr)),
                   ],
                 ),
               ),
@@ -160,8 +160,7 @@ class _BigChoice extends StatelessWidget {
 }
 
 class _LanguagePage extends StatelessWidget {
-  const _LanguagePage({required this.onPicked, required this.onFinish});
-  final VoidCallback onPicked;
+  const _LanguagePage({required this.onFinish});
   final _Finish onFinish;
   @override
   Widget build(BuildContext context) {
@@ -176,10 +175,7 @@ class _LanguagePage extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: Gap.md),
           child: _BigChoice(
             selected: chosen == c,
-            onTap: () async {
-              await s.setLocale(c);
-              onPicked();
-            },
+            onTap: () => s.setLocale(c),
             child: Row(
               children: [
                 CircleAvatar(

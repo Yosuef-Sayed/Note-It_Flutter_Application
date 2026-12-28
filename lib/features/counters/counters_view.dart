@@ -47,14 +47,12 @@ class CountersView extends StatelessWidget {
     final t = context.tokens;
     return Scaffold(
       appBar: AppBar(title: Text('counters'.tr)),
-      floatingActionButton: AboveToast(
-        child: FloatingActionButton.extended(
-          onPressed: () => CounterEditor.show(),
-          backgroundColor: t.ink,
-          foregroundColor: t.paper,
-          icon: const Icon(Icons.add_rounded),
-          label: Text('new_counter'.tr),
-        ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => CounterEditor.show(),
+        backgroundColor: t.ink,
+        foregroundColor: t.paper,
+        icon: const Icon(Icons.add_rounded),
+        label: Text('new_counter'.tr),
       ),
       body: DotGrid(
         child: StreamBuilder<List<Counter>>(

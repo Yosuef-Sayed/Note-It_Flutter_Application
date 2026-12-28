@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/utils/errand.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
@@ -39,10 +40,12 @@ class _ModelsViewState extends State<ModelsView> {
   }
 
   Future<void> _import() async {
-    final path = (await FilePicker.pickFile(
-      dialogTitle: 'model_import'.tr,
-      type: FileType.custom,
-      allowedExtensions: [for (final e in ModelManager.modelExtensions) e.substring(1)],
+    final path = (await Errand.run(
+      () => FilePicker.pickFile(
+        dialogTitle: 'model_import'.tr,
+        type: FileType.custom,
+        allowedExtensions: [for (final e in ModelManager.modelExtensions) e.substring(1)],
+      ),
     ))?.path;
     if (path == null || !mounted) return;
     // Not every file manager keeps to the filter.

@@ -145,9 +145,9 @@ class NoteRepositoryImpl implements NoteRepository {
     }
     if (q.folderId != null) s.where(_t.folderId.equals(q.folderId!));
     if (q.favoritesOnly) s.where(_t.isFavorite.equals(true));
-    for (final tagId in q.tagIds) {
+    if (q.tagIds.isNotEmpty) {
       // Tag ids are UUIDs, so a quoted substring match is exact.
-      s.where(_t.tagIds.like('%"$tagId"%'));
+      s.where(Expression.or([for (final id in q.tagIds) _t.tagIds.like('%"$id"%')]));
     }
     s.orderBy([
       if (!q.trashed) OrderingTerm.desc(_t.isPinned),

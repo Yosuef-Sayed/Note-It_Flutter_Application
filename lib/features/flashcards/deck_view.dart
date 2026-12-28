@@ -73,14 +73,12 @@ class _DeckViewState extends State<DeckView> {
               ),
             ],
           ),
-          floatingActionButton: AboveToast(
-            child: FloatingActionButton.extended(
-              onPressed: () => CardEditor.show(deckId: deck.id),
-              backgroundColor: color,
-              foregroundColor: onColor(color),
-              icon: const Icon(Icons.add_rounded),
-              label: Text('new_card'.tr),
-            ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => CardEditor.show(deckId: deck.id),
+            backgroundColor: color,
+            foregroundColor: onColor(color),
+            icon: const Icon(Icons.add_rounded),
+            label: Text('new_card'.tr),
           ),
           body: StreamBuilder<List<Flashcard>>(
             stream: repo.watchCards(id, query: _query),

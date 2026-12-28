@@ -52,9 +52,8 @@ class TasksView extends StatelessWidget {
             Obx(() {
               final b = store.buckets;
               final tags = c.tagIds.toSet();
-              bool inFolder(TaskItem x) =>
-                  (c.folderId.value == null || x.folderId == c.folderId.value) && tags.every(x.tagIds.contains);
-              List<TaskItem> f(List<TaskItem> l) => l.where(inFolder).toList();
+              bool inFolder(TaskItem x) => c.folderId.value == null || x.folderId == c.folderId.value;
+              List<TaskItem> f(List<TaskItem> l) => l.where((x) => inFolder(x) && hasAnyTag(x.tagIds, tags)).toList();
               List<TaskItem> pool(TaskFilter f) => switch (f) {
                 TaskFilter.all => [...b.overdue, ...b.today, ...b.upcoming, ...b.later, ...b.someday],
                 TaskFilter.today => b.today,
@@ -117,7 +116,8 @@ class TasksView extends StatelessWidget {
                               TagsFilter(
                                 tags: org.tags,
                                 selected: tags,
-                                countOf: (id) => f(shown).where((x) => x.tagIds.contains(id)).length,
+                                countOf: (id) => shown.where((x) => inFolder(x) && x.tagIds.contains(id)).length,
+                                shown: f(shown).length,
                                 onToggle: (id) => tags.contains(id) ? c.tagIds.remove(id) : c.tagIds.add(id),
                                 onClear: c.tagIds.clear,
                               ),
@@ -125,9 +125,7 @@ class TasksView extends StatelessWidget {
                               FilterPill(
                                 label: folder.name,
                                 dot: Color(folder.color),
-                                count: shown
-                                    .where((x) => x.folderId == folder.id && tags.every(x.tagIds.contains))
-                                    .length,
+                                count: shown.where((x) => x.folderId == folder.id && hasAnyTag(x.tagIds, tags)).length,
                                 selected: c.folderId.value == folder.id,
                                 onTap: () => c.folderId.value = c.folderId.value == folder.id ? null : folder.id,
                               ),
@@ -187,15 +185,13 @@ class TasksView extends StatelessWidget {
               end: Gap.xl,
               bottom: HomeShell.fabBottom(context),
               child: Obx(
-                () => AboveToast(
-                  child: FloatingActionButton.extended(
-                    heroTag: 'new-task',
-                    backgroundColor: t.ink,
-                    foregroundColor: t.paper,
-                    onPressed: () => QuickAddTask.show(routine: c.segment.value == 1, folderId: c.folderId.value),
-                    icon: const Icon(Icons.add_rounded),
-                    label: Text(c.segment.value == 1 ? 'new_routine'.tr : 'new_task'.tr),
-                  ),
+                () => FloatingActionButton.extended(
+                  heroTag: 'new-task',
+                  backgroundColor: t.ink,
+                  foregroundColor: t.paper,
+                  onPressed: () => QuickAddTask.show(routine: c.segment.value == 1, folderId: c.folderId.value),
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(c.segment.value == 1 ? 'new_routine'.tr : 'new_task'.tr),
                 ),
               ),
             ),

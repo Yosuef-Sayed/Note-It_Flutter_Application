@@ -8,6 +8,7 @@ import 'package:flutter_quill/flutter_quill.dart' as q;
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/utils/errand.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
@@ -87,7 +88,7 @@ class _ScanViewState extends State<ScanView> {
 
   Future<void> _pick(Future<List<XFile>> Function() pick) async {
     try {
-      await _add(await pick());
+      await _add(await Errand.run(pick));
     } on PlatformException catch (e) {
       Toast.error((e.code.contains('denied') ? 'scan_camera_denied' : 'scan_no_camera').tr);
     }

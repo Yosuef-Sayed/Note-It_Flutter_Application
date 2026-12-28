@@ -216,7 +216,7 @@ class _ClockTabState extends State<_ClockTab> {
             itemBuilder: (_, z) => Dismissible(
               key: ValueKey(z),
               onDismissed: (_) => _remove(z),
-              child: _WorldClock(city: cities.saved(z), zone: z),
+              child: _WorldClock(city: cities.saved(z), zone: z, onRemove: () => _remove(z)),
             ),
           ),
       ],
@@ -252,16 +252,18 @@ String _difference(Duration ahead, DateTime now) {
 }
 
 class _WorldClock extends StatelessWidget {
-  const _WorldClock({required this.city, required this.zone});
+  const _WorldClock({required this.city, required this.zone, required this.onRemove});
   final City? city;
 
   /// Shown by itself when no city is known for it.
   final String zone;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) => _Seconds(
     builder: (context, now) {
       final ahead = _aheadOf(city?.zone ?? zone, now);
+      final name = city?.name ?? zone.split('/').last.replaceAll('_', ' ');
       return MarginCard(
         railColor: context.tokens.accent,
         child: Row(
@@ -272,7 +274,7 @@ class _WorldClock extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(city?.name ?? zone.split('/').last.replaceAll('_', ' '), style: context.text.titleMedium),
+                  Text(name, style: context.text.titleMedium),
                   Text(
                     [if (city != null) city!.country, _difference(ahead, now)].join(' · '),
                     style: context.text.bodySmall,
@@ -282,6 +284,11 @@ class _WorldClock extends StatelessWidget {
             ),
             const SizedBox(width: Gap.sm),
             Text(Fmt.time(now.add(ahead)), style: context.text.titleLarge),
+            IconButton(
+              tooltip: 'remove_city'.trParams({'city': name}),
+              icon: Icon(Icons.close_rounded, size: 20, color: context.tokens.inkSoft),
+              onPressed: onRemove,
+            ),
           ],
         ),
       );
@@ -398,15 +405,13 @@ class _AlarmsTab extends StatelessWidget {
         PositionedDirectional(
           end: Gap.xl,
           bottom: Gap.xl + MediaQuery.paddingOf(context).bottom,
-          child: AboveToast(
-            child: FloatingActionButton.extended(
-              heroTag: 'alarm_add',
-              backgroundColor: t.ink,
-              foregroundColor: t.paper,
-              onPressed: () => AlarmEditor.show(),
-              icon: const Icon(Icons.add_alarm_rounded),
-              label: Text('new_alarm'.tr),
-            ),
+          child: FloatingActionButton.extended(
+            heroTag: 'alarm_add',
+            backgroundColor: t.ink,
+            foregroundColor: t.paper,
+            onPressed: () => AlarmEditor.show(),
+            icon: const Icon(Icons.add_alarm_rounded),
+            label: Text('new_alarm'.tr),
           ),
         ),
       ],
@@ -1201,8 +1206,7 @@ class AlarmRingView extends StatefulWidget {
   State<AlarmRingView> createState() => _AlarmRingViewState();
 }
 
-class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProviderStateMixin {
-  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+class _AlarmRingViewState extends State<AlarmRingView> {
   final s = Get.find<AlarmService>();
   Worker? _w;
 
@@ -1227,6 +1231,31 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
   @override
   void dispose() {
     _w?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: s.ringing.value == null,
+    child: AlarmRingPanel(onDone: _close),
+  );
+}
+
+/// What rings, with its buttons: a page of its own, and also shown over the
+/// app lock, because an alarm must stop without unlocking anything.
+class AlarmRingPanel extends StatefulWidget {
+  const AlarmRingPanel({super.key, this.onDone});
+  final VoidCallback? onDone;
+  @override
+  State<AlarmRingPanel> createState() => _AlarmRingPanelState();
+}
+
+class _AlarmRingPanelState extends State<AlarmRingPanel> with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+  final s = Get.find<AlarmService>();
+
+  @override
+  void dispose() {
     _pulse.dispose();
     super.dispose();
   }
@@ -1237,81 +1266,78 @@ class _AlarmRingViewState extends State<AlarmRingView> with SingleTickerProvider
     final a = s.ringing.value;
     final isTimer = a?.id == kTimerAlarmId;
     final fg = t.ink;
-    return PopScope(
-      canPop: a == null,
-      child: Scaffold(
-        backgroundColor: t.paper,
-        body: SafeArea(
-          child: Column(
-            children: [
-              const Spacer(),
-              AnimatedBuilder(
-                animation: _pulse,
-                builder: (_, child) => CustomPaint(painter: _PulsePainter(_pulse.value, t.accent), child: child),
-                child: SizedBox.square(
-                  dimension: 220,
-                  child: Center(
-                    child: Icon(
-                      isTimer ? Icons.hourglass_bottom_rounded : Icons.alarm_rounded,
-                      size: 72,
-                      color: onColor(t.accent),
-                    ),
+    return Scaffold(
+      backgroundColor: t.paper,
+      body: SafeArea(
+        child: Column(
+          children: [
+            const Spacer(),
+            AnimatedBuilder(
+              animation: _pulse,
+              builder: (_, child) => CustomPaint(painter: _PulsePainter(_pulse.value, t.accent), child: child),
+              child: SizedBox.square(
+                dimension: 220,
+                child: Center(
+                  child: Icon(
+                    isTimer ? Icons.hourglass_bottom_rounded : Icons.alarm_rounded,
+                    size: 72,
+                    color: onColor(t.accent),
                   ),
                 ),
               ),
-              const SizedBox(height: Gap.xxl),
-              _Seconds(
-                builder: (context, now) => Text(
-                  Fmt.time(now),
-                  style: context.text.displayLarge?.copyWith(color: fg, fontWeight: FontWeight.w700),
-                ),
+            ),
+            const SizedBox(height: Gap.xxl),
+            _Seconds(
+              builder: (context, now) => Text(
+                Fmt.time(now),
+                style: context.text.displayLarge?.copyWith(color: fg, fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: Gap.sm),
-              Text(
-                a?.notificationSettings.title ?? 'alarm'.tr,
-                style: context.text.titleLarge?.copyWith(color: fg.withValues(alpha: 0.8)),
-              ),
-              const Spacer(),
-              Padding(
-                padding: const EdgeInsets.all(Gap.xl),
-                child: Row(
-                  children: [
-                    if (!isTimer && a != null)
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: fg,
-                            side: BorderSide(color: fg.withValues(alpha: 0.4)),
-                            minimumSize: const Size.fromHeight(60),
-                          ),
-                          onPressed: () async {
-                            await s.snooze(a);
-                            _close();
-                          },
-                          child: Text('snooze'.tr),
-                        ),
-                      ),
-                    if (!isTimer) const SizedBox(width: Gap.md),
+            ),
+            const SizedBox(height: Gap.sm),
+            Text(
+              a?.notificationSettings.title ?? 'alarm'.tr,
+              style: context.text.titleLarge?.copyWith(color: fg.withValues(alpha: 0.8)),
+            ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.all(Gap.xl),
+              child: Row(
+                children: [
+                  if (!isTimer && a != null)
                     Expanded(
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: fg,
+                          side: BorderSide(color: fg.withValues(alpha: 0.4)),
                           minimumSize: const Size.fromHeight(60),
-                          backgroundColor: t.accent,
-                          foregroundColor: onColor(t.accent),
                         ),
                         onPressed: () async {
-                          if (a != null) await s.stop(a.id);
-                          if (isTimer) await Get.find<TimerService>().reset();
-                          _close();
+                          await s.snooze(a);
+                          widget.onDone?.call();
                         },
-                        child: Text('stop'.tr),
+                        child: Text('snooze'.tr),
                       ),
                     ),
-                  ],
-                ),
+                  if (!isTimer) const SizedBox(width: Gap.md),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(60),
+                        backgroundColor: t.accent,
+                        foregroundColor: onColor(t.accent),
+                      ),
+                      onPressed: () async {
+                        if (a != null) await s.stop(a.id);
+                        if (isTimer) await Get.find<TimerService>().reset();
+                        widget.onDone?.call();
+                      },
+                      child: Text('stop'.tr),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -22,13 +22,19 @@ class NoteQuery {
   final int? limit;
   final String? folderId;
 
-  /// Notes must carry *all* of these tags.
+  /// Notes that carry *at least one* of these tags. Empty = any note.
   final Set<String> tagIds;
   final bool archived;
   final bool trashed;
   final bool favoritesOnly;
   final NoteSort sort;
 }
+
+/// How several picked tags work together, everywhere in the app: an entry is
+/// shown when it has at least one of them. No tag picked means no restriction.
+/// Tags, favourites and the folder narrow each other down.
+bool hasAnyTag(Iterable<String> tagsOfEntry, Iterable<String> picked) =>
+    picked.isEmpty || picked.any(tagsOfEntry.contains);
 
 /// The notes of the ordinary list, grouped by everything one can filter by,
 /// so any filter can say how many notes it would show.
@@ -39,7 +45,7 @@ class NoteCounts {
   int count({String? folderId, bool favorite = false, Iterable<String> tagIds = const []}) => _groups
       .where((g) => folderId == null || g.folderId == folderId)
       .where((g) => !favorite || g.favorite)
-      .where((g) => tagIds.every(g.tagIds.contains))
+      .where((g) => hasAnyTag(g.tagIds, tagIds))
       .fold(0, (n, g) => n + g.count);
 }
 

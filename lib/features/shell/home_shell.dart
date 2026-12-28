@@ -7,7 +7,6 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/ink_orb.dart';
 import '../../core/widgets/paper.dart';
-import '../../core/widgets/toast.dart';
 import '../../routes/app_routes.dart';
 import '../privacy/vault_service.dart';
 import '../calendar/calendar_view.dart';
@@ -65,9 +64,7 @@ class HomeShell extends StatelessWidget {
           );
         },
       ),
-      bottomNavigationBar: ToastShelf(
-        child: Obx(() => InkDock(index: c.index.value, onTap: c.go)),
-      ),
+      bottomNavigationBar: Obx(() => InkDock(index: c.index.value, onTap: c.go)),
     );
   }
 }

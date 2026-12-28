@@ -71,12 +71,10 @@ class RoutinesView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('routines_title'.tr)),
-    floatingActionButton: AboveToast(
-      child: FloatingActionButton.extended(
-        onPressed: () => QuickAddTask.show(routine: true),
-        icon: const Icon(Icons.add_rounded),
-        label: Text('new_routine'.tr),
-      ),
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: () => QuickAddTask.show(routine: true),
+      icon: const Icon(Icons.add_rounded),
+      label: Text('new_routine'.tr),
     ),
     body: const CustomScrollView(
       slivers: [

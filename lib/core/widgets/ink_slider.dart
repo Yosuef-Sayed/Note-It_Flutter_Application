@@ -55,14 +55,18 @@ class InkSlider extends StatelessWidget {
       onIncrease: on ? () => _set(up) : null,
       onDecrease: on ? () => _set(down) : null,
       child: ExcludeSemantics(
-        child: Slider(
-          value: value,
-          min: min,
-          max: max,
-          divisions: divisions,
-          showValueIndicator: ShowValueIndicator.never,
-          onChanged: onChanged,
-          onChangeEnd: onChangeEnd,
+        // It still stops at [divisions]; only the dots for them are not drawn.
+        child: SliderTheme(
+          data: SliderTheme.of(context).copyWith(tickMarkShape: SliderTickMarkShape.noTickMark),
+          child: Slider(
+            value: value,
+            min: min,
+            max: max,
+            divisions: divisions,
+            showValueIndicator: ShowValueIndicator.never,
+            onChanged: onChanged,
+            onChangeEnd: onChangeEnd,
+          ),
         ),
       ),
     );

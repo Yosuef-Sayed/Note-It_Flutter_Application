@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,15 +10,20 @@ import 'package:nauta/core/theme/app_theme.dart';
 import 'package:nauta/core/widgets/common.dart';
 import 'package:nauta/core/widgets/filters.dart';
 import 'package:nauta/core/widgets/ink_icons.dart';
+import 'package:nauta/core/widgets/ink_slider.dart';
+import 'package:nauta/data/database/app_database.dart';
 import 'package:nauta/domain/entities/entities.dart';
 import 'package:nauta/domain/repositories/repositories.dart';
 import 'package:nauta/features/ai_assistant/note_ai_tools.dart';
 import 'package:nauta/features/ai_assistant/proposal_card.dart';
+import 'package:nauta/features/clock/clock_view.dart';
+import 'package:nauta/features/clock/world_cities.dart';
 import 'package:nauta/features/counters/counters_view.dart';
 import 'package:nauta/features/flashcards/deck_view.dart';
 import 'package:nauta/features/notes/code/code_note_view.dart';
 import 'package:nauta/features/notes/note_editor_view.dart';
 import 'package:nauta/features/notes/notes_view.dart';
+import 'package:nauta/features/onboarding/onboarding_view.dart';
 import 'package:nauta/features/settings/settings_view.dart';
 import 'package:nauta/features/shared/tags_filter.dart';
 import 'package:nauta/features/shell/home_shell.dart';
@@ -136,7 +142,7 @@ void main() {
     expect(countOn(tester, 'Uni'), 1, reason: 'counts go with the chosen tag');
     await tester.tap(find.widgetWithText(CheckboxMenuButton, tagLabel('home')));
     await Harness.settle(tester);
-    expect(countOn(tester, '${tagLabel('home')} +1'), 1);
+    expect(countOn(tester, '${tagLabel('home')} +1'), 2, reason: 'work or home');
     await tester.tap(find.text('Clear tags'));
     await Harness.settle(tester);
     expect(Get.find<NotesController>().tagIds, isEmpty);
@@ -150,6 +156,154 @@ void main() {
     expect((countOn(tester, 'All'), countOn(tester, 'Favorites'), countOn(tester, 'Uni')), (4, 2, 3));
     await change(tester, () => notes.trash(d));
     expect((countOn(tester, 'All'), countOn(tester, 'Favorites'), countOn(tester, 'Uni')), (3, 1, 2));
+  });
+
+  /// One entry for each way of carrying the tags Work, Personal and Uni.
+  const carried = {
+    'only work': ['work'],
+    'only uni': ['uni'],
+    'work and personal': ['work', 'personal'],
+    'all three': ['work', 'personal', 'uni'],
+    'work and another': ['work', 'other'],
+    'only another': ['other'],
+    'no tag': <String>[],
+  };
+
+  for (final kind in ['notes', 'tasks']) {
+    appTest('several tags show $kind with any of them, within folder and favorites', (tester) async {
+      final ids = <String, String>{};
+      late String folder;
+      await tester.runAsync(() async {
+        final org = sl<OrganizationRepository>();
+        folder = (await org.createFolder('Uni work', 0xFF5B4BE0)).id;
+        for (final t in ['work', 'personal', 'uni', 'other']) {
+          ids[t] = (await org.createTag(t, 0xFF5B4BE0)).id;
+        }
+        for (final MapEntry(key: title, value: tags) in carried.entries) {
+          final tagIds = [for (final t in tags) ids[t]!];
+          final inFolder = title == 'all three' || title == 'only another' ? folder : null;
+          if (kind == 'notes') {
+            final n = await sl<NoteRepository>().create(
+              title: title,
+              plainText: 'x',
+              tagIds: tagIds,
+              folderId: inFolder,
+            );
+            if (title == 'only work' || title == 'no tag') await sl<NoteRepository>().setFavorite(n.id, true);
+          } else {
+            await sl<TaskRepository>().create(title: title, tagIds: tagIds, folderId: inFolder);
+          }
+        }
+      });
+      final notes = kind == 'notes';
+      await Harness.pump(
+        tester,
+        Scaffold(body: notes ? const NotesView() : const TasksView()),
+        size: const Size(1200, 1600),
+      );
+      void expectShown(Set<String> titles) {
+        for (final t in carried.keys) {
+          expect(find.text(t), titles.contains(t) ? findsOneWidget : findsNothing, reason: t);
+        }
+      }
+
+      Future<void> pick(List<String> names) async {
+        await tester.tap(find.byType(TagsFilter));
+        await Harness.settle(tester);
+        for (final n in names) {
+          await tester.tap(find.widgetWithText(CheckboxMenuButton, tagLabel(n)));
+          await Harness.settle(tester);
+        }
+        await tester.tapAt(const Offset(1190, 1500));
+        await Harness.settle(tester);
+      }
+
+      expectShown(carried.keys.toSet());
+      await pick(['work']);
+      expectShown({'only work', 'work and personal', 'all three', 'work and another'});
+      await pick(['personal', 'uni']);
+      const any = {'only work', 'only uni', 'work and personal', 'all three', 'work and another'};
+      expectShown(any);
+      expect(tester.widget<TagsFilter>(find.byType(TagsFilter)).shown, any.length);
+
+      // A folder and favorites narrow that down.
+      final n = notes ? Get.find<NotesController>() : null;
+      n == null ? Get.find<TasksController>().folderId.value = folder : n.folderId.value = folder;
+      await Harness.settle(tester);
+      expectShown({'all three'});
+      n == null ? Get.find<TasksController>().folderId.value = null : n.folderId.value = null;
+      if (n != null) {
+        n.favoritesOnly.value = true;
+        await Harness.settle(tester);
+        expectShown({'only work'});
+        n.favoritesOnly.value = false;
+      }
+      await pick(['work', 'personal', 'uni']);
+      expectShown(carried.keys.toSet());
+    });
+  }
+
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    appTest('a world clock goes with its button, and stays gone (${locale.languageCode})', (tester) async {
+      final db = sl<AppDatabase>();
+      await tester.runAsync(WorldCities.load);
+      await tester.runAsync(() => db.setKv('clock.zones', jsonEncode(['Asia/Tokyo', 'Europe/London', 'Asia/Dubai'])));
+      Future<List<Object?>> saved() async =>
+          (await tester.runAsync(() async => jsonDecode((await db.getKv('clock.zones'))!) as List))!;
+      await Harness.pump(tester, const ClockView(), locale: locale, size: const Size(390, 1200), textScale: 1.3);
+      await Harness.settle(tester, 20);
+      final remove = find.byIcon(Icons.close_rounded);
+      expect(remove, findsNWidgets(3));
+      expect(tester.getSize(find.ancestor(of: remove.at(1), matching: find.byType(IconButton))).shortestSide, 48);
+      await tester.tap(remove.at(1));
+      await Harness.settle(tester);
+      expect(remove, findsNWidgets(2), reason: 'at once');
+      expect(await saved(), ['Asia/Tokyo', 'Asia/Dubai']);
+      await tester.tap(find.text('undo'.tr));
+      await Harness.settle(tester);
+      expect(await saved(), ['Asia/Tokyo', 'Europe/London', 'Asia/Dubai'], reason: 'back in its place');
+      await tester.tap(remove.first);
+      await Harness.settle(tester);
+      await tester.pump(const Duration(seconds: 6));
+      await Harness.settle(tester);
+
+      // Opened again, as after a restart.
+      await tester.pumpWidget(const SizedBox());
+      await Harness.pump(tester, const ClockView(), locale: locale, size: const Size(390, 1200));
+      await Harness.settle(tester, 20);
+      expect(remove, findsNWidgets(2));
+      expect(await saved(), ['Europe/London', 'Asia/Dubai']);
+    });
+  }
+
+  for (final (tap, code) in [('العربية', 'ar'), ('English', 'en')]) {
+    appTest('choosing $tap at the start only chooses it', (tester) async {
+      await Harness.pump(tester, const OnboardingView(), locale: Locale(code == 'ar' ? 'en' : 'ar'));
+      final pages = find.byType(PageView);
+      double page() => tester.widget<PageView>(pages).controller!.page!;
+      await tester.tap(find.text(tap));
+      await Harness.settle(tester, 25);
+      expect(page(), 0, reason: 'still here, to look at the choice');
+      expect(Get.locale?.languageCode, code);
+      expect(Get.find<SettingsService>().localeCode.value, code);
+      expect(Directionality.of(tester.element(pages)), code == 'ar' ? TextDirection.rtl : TextDirection.ltr);
+      await tester.tap(find.text('continue'.tr));
+      await Harness.settle(tester, 25);
+      expect(page(), 1);
+      expect(find.text('continue'.tr), findsWidgets);
+    });
+  }
+
+  appTest('sliders have no dots along the track', (tester) async {
+    await Harness.pump(
+      tester,
+      Scaffold(
+        body: InkSlider(name: 'Size', value: 3, min: 1, max: 9, divisions: 8, onChanged: (_) {}),
+      ),
+    );
+    final slider = find.byType(Slider);
+    expect(SliderTheme.of(tester.element(slider)).tickMarkShape, SliderTickMarkShape.noTickMark);
+    expect(tester.widget<Slider>(slider).divisions, 8, reason: 'it still stops at whole steps');
   });
 
   appTest('task filters show counts and one Tags entry', (tester) async {
@@ -176,28 +330,37 @@ void main() {
   group('messages sit at the bottom', () {
     Finder bar() => find.byKey(const ValueKey('toast'));
 
-    appTest('right above the dock, and the button makes room', (tester) async {
-      await tester.runAsync(() => sl<NoteRepository>().create(title: 'Budget', plainText: 'x'));
-      await Harness.pump(tester, const HomeShell());
-      Get.find<ShellController>().go(1);
-      await Harness.settle(tester);
-      final fab = find.widgetWithText(FloatingActionButton, 'Create');
-      final before = tester.getRect(fab);
-      Toast.show('Moved to Trash', actionLabel: 'Undo', onAction: () {});
-      await Harness.settle(tester);
-      final r = tester.getRect(bar());
-      final dock = tester.getRect(find.byType(InkDock));
-      expect(dock.top - r.bottom, inInclusiveRange(0, 12));
-      expect(tester.getRect(fab).bottom, lessThanOrEqualTo(r.top));
-      await tester.pump(const Duration(seconds: 4));
-      expect(bar(), findsOneWidget, reason: 'Undo keeps its time');
-      await tester.pump(const Duration(seconds: 1));
-      await Harness.settle(tester);
-      expect(bar(), findsNothing);
-      expect(tester.getRect(fab), before);
-    });
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      appTest('on Notes at the very bottom, and nothing moves (${locale.languageCode})', (tester) async {
+        await tester.runAsync(() => sl<NoteRepository>().create(title: 'Budget', plainText: 'x'));
+        await Harness.pump(tester, const HomeShell(), locale: locale);
+        tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+        tester.view.padding = const FakeViewPadding(bottom: 48);
+        Get.find<ShellController>().go(1);
+        await Harness.settle(tester);
+        final parts = [find.byType(FloatingActionButton).hitTestable(), find.byType(InkDock), find.text('Budget')];
+        final before = [for (final f in parts) tester.getRect(f)];
+        for (final undo in [true, false]) {
+          Toast.show('Moved', actionLabel: undo ? 'Undo' : null, onAction: undo ? () {} : null);
+          for (var i = 0; i < 12; i++) {
+            await Harness.settle(tester, 1);
+            expect([for (final f in parts) tester.getRect(f)], before);
+          }
+          final r = tester.getRect(bar());
+          expect(844 - 24 - r.bottom, inInclusiveRange(4, 12), reason: 'just above the system\'s own bar');
+          expect(before.first.overlaps(r), isFalse, reason: 'Create stays in reach');
+          await tester.pump(const Duration(seconds: 2));
+          await Harness.settle(tester, 6);
+          expect(bar(), undo ? findsOneWidget : findsNothing, reason: 'Undo keeps its time');
+          await tester.pump(const Duration(seconds: 3));
+          await Harness.settle(tester);
+          expect(bar(), findsNothing);
+          expect([for (final f in parts) tester.getRect(f)], before);
+        }
+      });
+    }
 
-    appTest('at the very bottom of a plain page, above the keyboard and a toolbar', (tester) async {
+    appTest('above the keyboard when it is up', (tester) async {
       await Harness.pump(tester, const Scaffold(body: SizedBox.expand()));
       Toast.show('Saved');
       await Harness.settle(tester);
@@ -209,13 +372,6 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       await Harness.settle(tester);
       expect(bar(), findsNothing, reason: 'an ordinary message goes sooner than one with Undo');
-
-      Get.to<void>(() => const NoteEditorView());
-      await Harness.settle(tester, 20);
-      Toast.show('Copied');
-      await Harness.settle(tester);
-      final toolbar = tester.getRect(find.byIcon(Icons.auto_awesome_rounded));
-      expect(toolbar.top - tester.getRect(bar()).bottom, inInclusiveRange(0, 40));
     });
   });
 

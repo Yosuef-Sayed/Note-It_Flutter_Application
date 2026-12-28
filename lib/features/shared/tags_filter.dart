@@ -15,14 +15,19 @@ class TagsFilter extends StatelessWidget {
     required this.tags,
     required this.selected,
     required this.countOf,
+    required this.shown,
     required this.onToggle,
     required this.onClear,
   });
   final List<Tag> tags;
   final Set<String> selected;
 
-  /// How many items there would be with this tag as well.
+  /// How many items carry this tag.
   final int Function(String tagId) countOf;
+
+  /// How many are on screen with the chosen tags, which is those that carry
+  /// at least one of them.
+  final int shown;
   final void Function(String tagId) onToggle;
   final VoidCallback onClear;
 
@@ -83,7 +88,7 @@ class TagsFilter extends StatelessWidget {
           selected: one != null,
           // With tags chosen: what they leave on screen. Otherwise how many
           // tags there are to choose from.
-          count: one == null ? null : countOf(one.id),
+          count: one == null ? null : shown,
           opens: true,
           onTap: () => menu.isOpen ? menu.close() : menu.open(),
         ),
