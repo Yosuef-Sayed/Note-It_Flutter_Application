@@ -230,7 +230,7 @@ class TodayView extends StatelessWidget {
   }) => [
     _sectionHeader(context, title, count, trailing: trailing, color: color),
     SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: Gap.md),
+      padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
       sliver: SliverToBoxAdapter(
         child: Container(
           decoration: BoxDecoration(

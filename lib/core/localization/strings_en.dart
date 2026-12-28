@@ -400,7 +400,6 @@ const Map<String, String> enStrings = {
   'version': 'Version @v',
   'privacy': 'Privacy',
   'privacy_policy': 'Privacy policy',
-  'privacy_summary': 'Your notes, tasks, recordings and files stay on this device. Sync is optional. Recordings and files are only uploaded with a plan that includes file sync, once you turn it on.',
   'licenses': 'Open-source licenses',
   'haptics': 'Haptic feedback',
   'grid_notes': 'Notes in grid',
@@ -1378,7 +1377,6 @@ const Map<String, String> enStrings = {
   // Account and phone meet, automatic sync, cloud space
   'plan_text_unlimited': 'No limit on notes and tasks in the cloud',
   'plan_file_space': '@size in the cloud for photos, recordings and files',
-  'plan_intro_price': 'Introductory price. If it changes, Google Play tells you first.',
   'usage_unlimited': '@used, no limit',
   'usage_cloud_only': 'This is your cloud space. What is on your phone doesn\'t count.',
   'usage_nearly': 'Your cloud space is nearly full. After that, new things stay on this phone only.',
@@ -1442,4 +1440,7 @@ const Map<String, String> enStrings = {
   'code_promo_which_body_few': 'Your code gives you @count days of one of these for free. It works once.',
   'code_promo_which_body_many': 'Your code gives you @count days of one of these for free. It works once.',
   'code_promo_which_body_other': 'Your code gives you @count days of one of these for free. It works once.',
+  'what_syncs_files_off': 'They stay on this phone',
+  'privacy_summary': 'Your notes, tasks, recordings and files stay on this device. An account is optional. With one, your notes and tasks are synced, and photos, recordings and files only while you leave that switched on.',
+  'plan_intro_price': "Introductory price. If it changes, you'll be told before you pay.",
 };

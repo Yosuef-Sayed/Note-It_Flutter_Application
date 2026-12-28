@@ -67,13 +67,8 @@ class _Panel extends StatelessWidget {
             leading: Icon(Icons.check_circle_rounded, color: t.success),
             title: Text('what_syncs_text'.tr),
           ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.check_circle_rounded, color: t.success),
-            title: Text('what_syncs_files'.tr),
-            subtitle: Text('what_syncs_files_limit'.trWith({'size': Fmt.bytes(Plan.maxFileBytes)})),
-          ),
-          if (plan.mediaLimit > 0)
+          const _FilesToo(),
+          if (plan.mediaLimit > 0 && sync.withFiles.value)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text('files_wifi_only'.tr),
@@ -386,6 +381,7 @@ class _ConnectState extends State<_Connect> {
             const SizedBox(height: Gap.sm),
             OutlinedButton(onPressed: _look, child: Text('retry'.tr)),
           ] else ...[
+            const _FilesToo(),
             choice(
               Icons.merge_rounded,
               'connect_keep'.tr,
@@ -400,6 +396,30 @@ class _ConnectState extends State<_Connect> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Files are bigger and more personal than notes, so they have a switch of
+/// their own. It is on screen before anything is sent.
+class _FilesToo extends StatelessWidget {
+  const _FilesToo();
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = Get.find<SyncService>();
+    return Obx(
+      () => SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text('what_syncs_files'.tr),
+        subtitle: Text(
+          sync.withFiles.value
+              ? 'what_syncs_files_limit'.trWith({'size': Fmt.bytes(Plan.maxFileBytes)})
+              : 'what_syncs_files_off'.tr,
+        ),
+        value: sync.withFiles.value,
+        onChanged: sync.setWithFiles,
       ),
     );
   }

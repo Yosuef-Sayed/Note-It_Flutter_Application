@@ -286,6 +286,10 @@ abstract final class AppTheme {
         ),
         textStyle: textTheme.bodyMedium,
       ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: tokens.ink,
+        foregroundColor: tokens.paper,
+      ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: tokens.ink,

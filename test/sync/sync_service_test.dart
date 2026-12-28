@@ -382,6 +382,34 @@ void main() {
     expect(await cloud.sql("select count(*) from public.notes where user_id = '$user'"), '1');
   });
 
+  test('files stay here while their switch is off, and go once it is on', () async {
+    Future<String> uploaded() => cloud.sql("select count(*) from storage.objects where name like '$user/%'");
+    final file = File('${Directory.systemTemp.createTempSync('nauta_file_').path}/a.txt')..writeAsStringSync('hello');
+    addTearDown(() => file.parent.deleteSync(recursive: true));
+    await sync.setWithFiles(false);
+    final n = await write('with a file');
+    await sl<AttachmentRepository>().importFile(
+      file.path,
+      fileName: 'a.txt',
+      owner: AttachmentOwner.note,
+      ownerId: n.id,
+    );
+    await connect(user);
+    await sync.syncNow();
+    expect(sync.status.value, SyncStatus.idle);
+    expect(sync.pending.value, 0, reason: 'it waits for nothing');
+    expect(await uploaded(), '0');
+
+    // The connection of a test isn't Wi-Fi.
+    await sync.setFilesOnWifiOnly(false);
+    expect(await uploaded(), '0');
+    await sync.setWithFiles(true);
+    for (var i = 0; i < 100 && await uploaded() != '1'; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(await uploaded(), '1');
+  });
+
   test('when a plan ends its extras go and everything written stays', () async {
     await cloud.givePlan(user, 'genius');
     await write('kept');

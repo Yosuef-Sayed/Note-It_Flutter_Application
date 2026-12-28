@@ -398,7 +398,6 @@ const Map<String, String> arStrings = {
   'version': 'الإصدار @v',
   'privacy': 'الخصوصية',
   'privacy_policy': 'سياسة الخصوصية',
-  'privacy_summary': 'تبقى ملاحظاتك ومهامك وتسجيلاتك وملفاتك على هذا الجهاز. المزامنة اختيارية، ولا تُرفع التسجيلات والملفات إلا مع باقة تشمل مزامنة الملفات وبعد أن تشغّلها.',
   'licenses': 'تراخيص البرمجيات المفتوحة',
   'haptics': 'الاهتزاز اللمسي',
   'grid_notes': 'عرض الملاحظات كشبكة',
@@ -1371,7 +1370,6 @@ const Map<String, String> arStrings = {
   // Account and phone meet, automatic sync, cloud space
   'plan_text_unlimited': 'بلا حد للملاحظات والمهام في السحابة',
   'plan_file_space': '@size في السحابة للصور والتسجيلات والملفات',
-  'plan_intro_price': 'سعر تعريفي. إذا تغيّر فسيخبرك Google Play أولًا.',
   'usage_unlimited': '@used، بلا حد',
   'usage_cloud_only': 'هذه مساحتك السحابية. ما على هاتفك لا يُحسب منها.',
   'usage_nearly': 'أوشكت مساحتك السحابية على الامتلاء. بعدها سيبقى الجديد على هذا الهاتف فقط.',
@@ -1435,4 +1433,7 @@ const Map<String, String> arStrings = {
   'code_promo_which_body_few': 'يمنحك الرمز @count أيام مجانًا من إحدى الباقتين. يعمل مرة واحدة.',
   'code_promo_which_body_many': 'يمنحك الرمز @count يومًا مجانًا من إحدى الباقتين. يعمل مرة واحدة.',
   'code_promo_which_body_other': 'يمنحك الرمز @count يوم مجانًا من إحدى الباقتين. يعمل مرة واحدة.',
+  'what_syncs_files_off': 'تبقى على هذا الهاتف',
+  'privacy_summary': 'ملاحظاتك ومهامك وتسجيلاتك وملفاتك تبقى على هذا الجهاز. الحساب اختياري. ومعه تُزامَن ملاحظاتك ومهامك، أما الصور والتسجيلات والملفات فلا تُزامَن إلا ما دام خيارها مفعّلًا.',
+  'plan_intro_price': 'سعر تعريفي. إذا تغيّر فستعرف قبل أن تدفع.',
 };

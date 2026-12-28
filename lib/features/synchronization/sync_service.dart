@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
@@ -89,6 +90,10 @@ class SyncService extends GetxService with WidgetsBindingObserver {
 
   /// This phone's private space isn't the account's; see [joinVault].
   final otherVault = false.obs;
+
+  /// Whether photos, recordings and files go to the cloud too. Asked before
+  /// anything is sent, and can be changed any time.
+  final withFiles = true.obs;
   final filesOnWifiOnly = true.obs;
 
   StreamSubscription<void>? _changesSub;
@@ -104,7 +109,10 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   Future<void>? _running;
   String? _uid;
 
-  static const _kLastSync = 'sync.lastSyncedAt', _kUser = 'sync.userId', _kWifi = 'sync.filesWifiOnly';
+  static const _kLastSync = 'sync.lastSyncedAt',
+      _kUser = 'sync.userId',
+      _kWifi = 'sync.filesWifiOnly',
+      _kFiles = 'sync.files';
   static const _kAutomatic = 'sync.automatic', _kPace = 'sync.pace';
 
   bool get configured => api.configured;
@@ -126,6 +134,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     lastSynced.value = DateTime.tryParse(await _db.getKv(_kLastSync) ?? '');
     filesOnWifiOnly.value = await _db.getKv(_kWifi) != 'false';
     automatic.value = await _db.getKv(_kAutomatic) != 'false';
+    withFiles.value = await _db.getKv(_kFiles) != 'false';
     pace.value = SyncPace.values.asNameMap()[await _db.getKv(_kPace)] ?? SyncPace.right;
     VaultService.to.whenOpened.add(_vaultOpened);
     WidgetsBinding.instance.addObserver(this);
@@ -313,8 +322,13 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   }
 
   Future<void> _refreshPending() async {
+    // Files that are meant to stay here aren't waiting for anything.
     final r = await _db
-        .customSelect('SELECT count(*) AS n, count(CASE WHEN attempts > 0 THEN 1 END) AS bad FROM sync_outbox')
+        .customSelect(
+          'SELECT count(*) AS n, count(CASE WHEN attempts > 0 THEN 1 END) AS bad FROM sync_outbox '
+          "WHERE ? OR entity <> 'attachments'",
+          variables: [Variable.withBool(withFiles.value)],
+        )
         .getSingle();
     pending.value = r.read<int>('n');
     refused.value = r.read<int>('bad');
@@ -410,7 +424,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     try {
       await refreshPlan(ifOlderThan: const Duration(minutes: 15));
       final plans = PlanService.to.state.value;
-      engine.withFiles = plans.mediaLimit > 0;
+      engine.withFiles = plans.mediaLimit > 0 && withFiles.value;
       final report = await engine.run();
       await files.clean(here: report.staleFiles);
       if (report.changed) {
@@ -440,10 +454,20 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   Future<void> _syncFiles() {
     final plan = PlanService.to.state.value;
     return files.run(
-      mayUpload: plan.mediaLimit > 0,
+      mayUpload: plan.mediaLimit > 0 && withFiles.value,
       maxFileBytes: plan.maxFile,
       mayUseNetwork: _wifi || !filesOnWifiOnly.value,
     );
+  }
+
+  /// Off keeps what is in the cloud there and sends nothing new.
+  Future<void> setWithFiles(bool v) async {
+    withFiles.value = v;
+    await _db.setKv(_kFiles, '$v');
+    await _refreshPending();
+    if (!v) return;
+    await engine.retryRefused();
+    if (automatic.value) unawaited(syncNow());
   }
 
   Future<void> setFilesOnWifiOnly(bool v) async {
