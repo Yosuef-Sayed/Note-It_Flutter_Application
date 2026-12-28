@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:get/get.dart' hide Value;
-import 'package:timezone/data/latest_10y.dart' as tzdata;
+import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/di/injector.dart';
@@ -86,7 +86,9 @@ class NotificationService extends GetxService {
 
   static bool _tzReady = false;
 
-  /// Loads the time-zone database once, on first use (it's large).
+  /// Loads the time-zone database once, on first use (it's large). The full
+  /// one: smaller editions leave out places that share a neighbour's rules,
+  /// such as Kuwait, and a phone set to those would have been read as UTC.
   static void ensureTimeZones() {
     if (_tzReady) return;
     tzdata.initializeTimeZones();

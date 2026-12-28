@@ -117,6 +117,8 @@ flutter:
     enable-swift-package-manager: true
   assets:
     - assets/sounds/
+    # Cities of the world clock (tool/make_cities.py).
+    - assets/data/cities.tsv
     # Note card edges (tool/textures/make_textures.py).
     - assets/textures/
     # Joined Arabic letter shapes for PDF export (tool/make_pdf_fonts.py).

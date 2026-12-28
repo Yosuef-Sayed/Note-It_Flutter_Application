@@ -16,6 +16,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/drag_reorder.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../core/widgets/pickers.dart';
@@ -27,6 +28,7 @@ import '../notifications/permission_card.dart';
 import 'alarm_service.dart';
 import 'analog_clock.dart';
 import 'time_services.dart';
+import 'world_cities.dart';
 
 /// Clock · Alarms · Timer · Stopwatch. `Get.arguments` may be the tab index.
 class ClockView extends StatelessWidget {
@@ -111,12 +113,18 @@ class _ClockTab extends StatefulWidget {
 class _ClockTabState extends State<_ClockTab> {
   static const _kZones = 'clock.zones';
   final _db = sl<AppDatabase>();
+
+  /// City numbers; time zones in clocks added by earlier versions.
   List<String> _zones = const [];
+  WorldCities? _cities;
 
   @override
   void initState() {
     super.initState();
     NotificationService.ensureTimeZones();
+    WorldCities.load().then((c) {
+      if (mounted) setState(() => _cities = c);
+    });
     _db.getKv(_kZones).then((v) {
       if (v == null || !mounted) return;
       try {
@@ -130,19 +138,24 @@ class _ClockTabState extends State<_ClockTab> {
     await _db.setKv(_kZones, jsonEncode(z));
   }
 
-  Duration _offsetOf(String zone) {
-    try {
-      final loc = tz.getLocation(zone);
-      final there = tz.TZDateTime.now(loc).timeZoneOffset;
-      return there - DateTime.now().timeZoneOffset;
-    } catch (_) {
-      return Duration.zero;
-    }
+  Future<void> _addZone() async {
+    final picked = await Dialogs.sheet<City>(const CityPicker(), scroll: false);
+    if (picked == null) return;
+    // A clock from an earlier version may already show this city.
+    if (_zones.any((z) => _cities?.saved(z)?.id == picked.id)) return Toast.show('city_added_before'.tr);
+    await _saveZones([..._zones, picked.id]);
   }
 
-  Future<void> _addZone() async {
-    final picked = await Dialogs.sheet<String>(const _ZonePicker(), scroll: false);
-    if (picked != null && !_zones.contains(picked)) await _saveZones([..._zones, picked]);
+  Future<void> _remove(String zone) async {
+    final before = _zones;
+    await _saveZones([...before]..remove(zone));
+    Toast.show('removed'.tr, actionLabel: 'undo'.tr, onAction: () => _saveZones(before));
+  }
+
+  void _move(String zone, String? above, String? below) {
+    final z = [..._zones]..remove(zone);
+    final at = above != null ? z.indexOf(above) + 1 : (below != null ? z.indexOf(below) : z.length);
+    _saveZones(z..insert(at, zone));
   }
 
   @override
@@ -194,50 +207,16 @@ class _ClockTabState extends State<_ClockTab> {
             padding: const EdgeInsets.symmetric(vertical: Gap.md),
             child: Text('world_clocks_empty'.tr, style: context.text.bodyMedium?.copyWith(color: t.inkSoft)),
           ),
-        for (final z in _zones)
-          Dismissible(
-            key: ValueKey(z),
-            direction: DismissDirection.horizontal,
-            onDismissed: (_) => _saveZones([..._zones]..remove(z)),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: Gap.sm),
-              child: _Seconds(
-                builder: (context, now) {
-                  final off = _offsetOf(z);
-                  final there = now.add(off);
-                  final dayDiff = DateTime(
-                    there.year,
-                    there.month,
-                    there.day,
-                  ).difference(DateTime(now.year, now.month, now.day)).inDays;
-                  final h = off.inMinutes / 60;
-                  final rel = off == Duration.zero
-                      ? 'same_time'.tr
-                      : '${h > 0 ? '+' : '−'}${h.abs() % 1 == 0 ? h.abs().toInt() : h.abs().toStringAsFixed(1)} ${'unit_hour'.tr}';
-                  return MarginCard(
-                    railColor: t.accent,
-                    child: Row(
-                      children: [
-                        AnalogClock(size: 44, offset: off, showNumbers: false),
-                        const SizedBox(width: Gap.lg),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(z.split('/').last.replaceAll('_', ' '), style: context.text.titleMedium),
-                              Text(
-                                [rel, if (dayDiff == 1) 'tomorrow'.tr, if (dayDiff == -1) 'yesterday'.tr].join(' · '),
-                                style: context.text.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(Fmt.time(there), style: context.text.titleLarge),
-                      ],
-                    ),
-                  );
-                },
-              ),
+        if (_cities case final cities?)
+          DragReorderList<String>(
+            items: _zones,
+            idOf: (z) => z,
+            spacing: Gap.sm,
+            onMove: _move,
+            itemBuilder: (_, z) => Dismissible(
+              key: ValueKey(z),
+              onDismissed: (_) => _remove(z),
+              child: _WorldClock(city: cities.saved(z), zone: z),
             ),
           ),
       ],
@@ -245,24 +224,95 @@ class _ClockTabState extends State<_ClockTab> {
   }
 }
 
-class _ZonePicker extends StatefulWidget {
-  const _ZonePicker();
-  @override
-  State<_ZonePicker> createState() => _ZonePickerState();
+/// How far [zone] is ahead of the phone's own time right now.
+Duration _aheadOf(String zone, DateTime now) {
+  try {
+    return tz.TZDateTime.from(now, tz.getLocation(zone)).timeZoneOffset - now.timeZoneOffset;
+  } on tz.LocationNotFoundException {
+    return Duration.zero;
+  }
 }
 
-class _ZonePickerState extends State<_ZonePicker> {
+/// "+2 h · Tomorrow"
+String _difference(Duration ahead, DateTime now) {
+  final there = now.add(ahead);
+  final days = DateTime.utc(
+    there.year,
+    there.month,
+    there.day,
+  ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+  final h = ahead.inMinutes.abs() / 60;
+  // Kept left to right, or Arabic text would put the sign behind the number.
+  final hours = '\u2066${ahead.isNegative ? '\u2212' : '+'}${h % 1 == 0 ? h.toInt() : h}\u2069 ${'unit_hour'.tr}';
+  return [
+    ahead == Duration.zero ? 'same_time'.tr : hours,
+    if (days == 1) 'tomorrow'.tr,
+    if (days == -1) 'yesterday'.tr,
+  ].join(' · ');
+}
+
+class _WorldClock extends StatelessWidget {
+  const _WorldClock({required this.city, required this.zone});
+  final City? city;
+
+  /// Shown by itself when no city is known for it.
+  final String zone;
+
+  @override
+  Widget build(BuildContext context) => _Seconds(
+    builder: (context, now) {
+      final ahead = _aheadOf(city?.zone ?? zone, now);
+      return MarginCard(
+        railColor: context.tokens.accent,
+        child: Row(
+          children: [
+            AnalogClock(size: 44, offset: ahead, showNumbers: false),
+            const SizedBox(width: Gap.lg),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(city?.name ?? zone.split('/').last.replaceAll('_', ' '), style: context.text.titleMedium),
+                  Text(
+                    [if (city != null) city!.country, _difference(ahead, now)].join(' · '),
+                    style: context.text.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: Gap.sm),
+            Text(Fmt.time(now.add(ahead)), style: context.text.titleLarge),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// Finds a city by its own name or its country's, in Arabic or English.
+class CityPicker extends StatefulWidget {
+  const CityPicker({super.key});
+  @override
+  State<CityPicker> createState() => _CityPickerState();
+}
+
+class _CityPickerState extends State<CityPicker> {
   String _q = '';
-  late final List<String> _all =
-      tz.timeZoneDatabase.locations.keys
-          .where((k) => k.contains('/') && !k.startsWith('Etc/') && !k.startsWith('SystemV'))
-          .toList()
-        ..sort();
+  WorldCities? _cities;
+
+  @override
+  void initState() {
+    super.initState();
+    WorldCities.load().then((c) {
+      if (mounted) setState(() => _cities = c);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final q = _q.toLowerCase().replaceAll(' ', '_');
-    final list = q.isEmpty ? _all : _all.where((z) => z.toLowerCase().contains(q)).toList();
+    final t = context.tokens;
+    final found = _cities?.search(_q);
+    final now = DateTime.now();
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.7,
       child: Column(
@@ -272,21 +322,36 @@ class _ZonePickerState extends State<_ZonePicker> {
             child: TextField(
               autofocus: true,
               onChanged: (v) => setState(() => _q = v),
+              textInputAction: TextInputAction.search,
               decoration: InputDecoration(hintText: 'search_city'.tr, prefixIcon: const Icon(Icons.search_rounded)),
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              itemCount: list.length,
-              itemBuilder: (_, i) {
-                final z = list[i];
-                return ListTile(
-                  title: Text(z.split('/').last.replaceAll('_', ' ')),
-                  subtitle: Text(z.replaceAll('_', ' ')),
-                  onTap: () => Get.back(result: z),
-                );
-              },
-            ),
+            child: found == null
+                ? const Center(child: CircularProgressIndicator())
+                : found.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(Gap.xxl),
+                    child: Text(
+                      'city_not_found'.tr,
+                      textAlign: TextAlign.center,
+                      style: context.text.bodyMedium?.copyWith(color: t.inkSoft),
+                    ),
+                  )
+                : ListView.builder(
+                    itemCount: found.length,
+                    itemBuilder: (_, i) {
+                      final c = found[i];
+                      final ahead = _aheadOf(c.zone, now);
+                      return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+                        title: Text(c.name),
+                        subtitle: Text('${c.country} · ${_difference(ahead, now)}'),
+                        trailing: Text(Fmt.time(now.add(ahead)), style: context.text.titleSmall),
+                        onTap: () => Get.back(result: c),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

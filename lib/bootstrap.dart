@@ -42,6 +42,18 @@ Future<void> bootstrap() async {
   // counts and times used Western ones on the same screen.
   DateFormat.useNativeDigitsByDefaultFor('ar', false);
 
+  LicenseRegistry.addLicense(
+    () => Stream.value(
+      const LicenseEntryWithLineBreaks(
+        ['GeoNames'],
+        'City names, countries and time zones of the world clock come from GeoNames '
+        '(https://www.geonames.org), licensed under the Creative Commons Attribution 4.0 '
+        'License (https://creativecommons.org/licenses/by/4.0/). Shortened, sorted and '
+        'with some Arabic names added.',
+      ),
+    ),
+  );
+
   final kv = await configureDependencies();
   // Readable copies of locked files, if the app was killed while open.
   unawaited(VaultService.to.clearOpened());
