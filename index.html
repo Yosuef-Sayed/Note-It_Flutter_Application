@@ -1,59 +1,88 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Note It - Organize Your Ideas</title>
-    <link rel="stylesheet" href="CSS/style.css">
-    <link rel="icon" href="Media/note.png" type="image/png">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نوتة (Nauta): notes, tasks and voice that work offline</title>
+<meta name="description" content="Notes, tasks and voice capture that work offline, in Arabic and English.">
+<meta name="theme-color" content="#5B4CF0">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://yosuef-sayed.github.io/Note-It_Flutter_Application/">
+<link rel="alternate" hreflang="en" href="https://yosuef-sayed.github.io/Note-It_Flutter_Application/">
+<link rel="alternate" hreflang="ar" href="https://yosuef-sayed.github.io/Note-It_Flutter_Application/ar.html">
+<meta property="og:title" content="نوتة (Nauta): notes, tasks and voice that work offline">
+<meta property="og:description" content="Notes, tasks and voice capture that work offline, in Arabic and English.">
+<meta property="og:url" content="https://yosuef-sayed.github.io/Note-It_Flutter_Application/">
+<meta property="og:image" content="https://yosuef-sayed.github.io/Note-It_Flutter_Application/assets/share-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+@font-face{font-family:Kufam;src:url(assets/kufam.woff) format("woff");font-weight:400 900;font-display:swap}
+@font-face{font-family:Readex;src:url(assets/readex.woff) format("woff");font-weight:160 700;font-display:swap}
+:root{--paper:#F5F4FB;--raised:#fff;--ink:#1A1630;--soft:#58536F;--line:#DEDBEC;--iris:#5B4CF0;--link:#5B4CF0;--sun:#FFC83D;--mark:#FFDF8A}
+@media(prefers-color-scheme:dark){:root{--paper:#120F20;--raised:#1C1831;--ink:#F1EEFA;--soft:#B9B3D0;--line:#363052;--link:#A79CFF;--mark:#7A5A10}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.7 Readex,system-ui,sans-serif;overflow-x:hidden}
+.w{max-width:70rem;margin:0 auto;padding-inline:20px}
+h1,h2,h3{font-family:Kufam,system-ui,sans-serif;line-height:1.3;margin:0;text-wrap:balance}
+p{margin:0;text-wrap:pretty}a{color:var(--link)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:3px;border-radius:6px}
+.hero{background:var(--iris);background:#5B4CF0;color:#fff;position:relative;overflow:hidden}
+.hero a{color:#fff}.ghost{position:absolute;inset-inline-start:-6rem;top:3rem;width:46rem;opacity:.09;pointer-events:none}
+.top{display:flex;align-items:center;justify-content:space-between;padding-block:20px;position:relative}
+.logo{display:flex;align-items:center;gap:10px;font:700 1.7rem/1 Kufam,sans-serif}.logo svg{width:44px}
+.top a{padding:10px 4px;font-weight:500}
+.hg{display:grid;grid-template-columns:1.05fr 1fr;gap:3rem;align-items:start;position:relative}
+.ht{padding-block:5rem 6rem}
+h1{font-size:clamp(2.4rem,5vw,3.7rem);font-weight:700}
+h1 b{font-weight:inherit;white-space:nowrap;display:inline-block;background:linear-gradient(transparent 70%,#E0A100 70%,#E0A100 92%,transparent 92%)}
+.ht p{font-size:1.15rem;margin-top:1.5rem;max-width:32rem}
+.cta{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-top:2.2rem}
+.soon{background:#fff;color:#1A1630;border-radius:16px;padding:14px 22px;font-weight:600}
+.shots{display:flex;gap:20px;padding-top:2.5rem;height:39rem}
+.ph{display:block;border-radius:28px;width:100%;height:auto;box-shadow:0 0 0 1px var(--line),0 24px 50px -24px #1a163066}
+.shots .ph{width:17rem;align-self:flex-start;flex:none;box-shadow:0 24px 60px -12px #1a163080;transform:rotate(-4deg)}
+.shots .ph+.ph{margin-top:5rem;transform:rotate(4deg)}
+section{padding-block:5.5rem}
+h2{font-size:clamp(1.8rem,4vw,2.6rem);font-weight:700}
+.lead{color:var(--soft);font-size:1.1rem;margin-top:1rem;max-width:40rem}
+.say{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;margin-top:3rem;align-items:center}
+blockquote{margin:0;font:500 clamp(1.3rem,2.6vw,1.75rem)/1.75 Kufam,sans-serif}
+mark{color:inherit;background:none;border-bottom:4px solid var(--c);padding-bottom:1px}
+.got{display:grid;gap:12px;list-style:none;margin:0;padding:0}
+.got li{background:var(--raised);border-radius:18px;border:1px solid var(--line);border-inline-start:5px solid var(--c);padding:14px 20px}
+.got small{color:var(--soft);display:block;font-size:.9rem}.got strong{font-weight:600;font-size:1.1rem}
+.row{display:grid;grid-template-columns:1fr 19rem;gap:2rem 6rem;align-items:center;padding-block:3rem}
+.row:nth-child(even){grid-template-columns:19rem 1fr}.row:nth-child(even) .ph{order:-1}
+.row h3{font-size:1.75rem}.row p{color:var(--soft);margin-top:1rem;max-width:34rem}
+.clip{height:32rem;overflow:hidden;border-radius:28px;box-shadow:0 0 0 1px var(--line)}.clip .ph{box-shadow:none;border-radius:0}
+.row:nth-child(even) .clip{order:-1}
+.more{border-top:1px solid var(--line)}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:1.6rem 4rem;margin:2.5rem 0 0}
+dt{font-weight:600;font-size:1.1rem}dd{margin:.2rem 0 0;color:var(--soft)}
+.night{background:#1A1630;color:#F1EEFA}.night .lead,.night dd{color:#B9B3D0}.night a{color:#B9AFFF}
+dl+.lead{margin-top:2.5rem;font-size:1rem}
+footer{padding-block:3rem;color:var(--soft)}footer nav{display:flex;flex-wrap:wrap;gap:6px 28px;margin-bottom:1rem}footer nav a{padding-block:8px}
+@media(max-width:860px){section{padding-block:4rem}.hg,.say,.row,.row:nth-child(even){grid-template-columns:minmax(0,1fr)}.hg{gap:0}.ht{padding-block:2.5rem 0}
+.shots{height:27rem;justify-content:center}.shots .ph{width:13.5rem}.row .clip{order:0!important;height:27rem;max-width:19rem;width:100%;margin-inline:auto}dl{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
 </head>
 <body>
-    <!-- Header Section -->
-    <header>
-        <h1>Note It!</h1>
-        <p>Your simple, organized note-taking companion.</p>
-        <a href="Media/Note-it_v1.2.0-Made_By_Yousef_Sayed.apk" download="" class="cta-button">Get Note It! for Android</a>
-    </header>
-
-    <!-- Features Section -->
-    <section id="features">
-        <h2>Features</h2>
-        <div class="feature">
-            <h3>Easy to Use</h3>
-            <p>Intuitive design that makes note-taking a breeze.</p>
-        </div>
-        <div class="feature">
-            <h3>Organized Structure</h3>
-            <p>Keep your thoughts, ideas, and notes in one place.</p>
-        </div>
-        <div class="feature">
-            <h3>Account Data Store</h3>
-            <p>Write your personal notes anytime, anywhere, using your Note It! account.</p>
-        </div>
-    </section>
-
-    <!-- Screenshots Section -->
-    <section id="screenshots">
-        <h2>App Screenshots</h2>
-        <div class="screenshot-gallery">
-            <img src="Media/screenshot1.jpg" alt="Screenshot of Note It - feature 1">
-            <img src="Media/screenshot2.jpg" alt="Screenshot of Note It - feature 2">
-            <img src="Media/screenshot3.jpg" alt="Screenshot of Note It - feature 3">
-        </div>
-    </section>    
-
-    <!-- Download Section -->
-    <section id="download">
-        <h2>Get Started with Note It!</h2>
-        <p>Available exclusively for Android devices. Start organizing your thoughts today!</p>
-        <div class="download-buttons">
-            <a href="Media/Note-it_v1.2.0-Made_By_Yousef_Sayed.apk" download="" class="download-button">Download for Android</a>
-        </div>
-    </section>
-
-    <!-- Footer Section -->
-    <footer>
-        <p>&copy; 2024 Note It. All Rights Reserved. Developed by Yousef Sayed.</p>
-    </footer>    
+<header class="hero">
+<svg class="ghost" viewBox="0 0 100 100" aria-hidden="true"><path d="M12 47.5C16 41.5 24 37.5 33 37C30.5 56.5 37 66 51.5 66C66 66 72 56.5 71.3 40C71 34 69.8 28.5 67.8 23L78.5 20L87 28.8C89.2 37 89.2 46 87.6 53.5C83.3 75.5 69.5 88 49.5 88C26.5 88 12 73.5 12 47.5Z" fill="#fff"/></svg>
+<div class="w">
+<div class="top"><span class="logo" lang="ar"><svg viewBox="8 8 84 84" aria-hidden="true"><path d="M12 47.5C16 41.5 24 37.5 33 37C30.5 56.5 37 66 51.5 66C66 66 72 56.5 71.3 40C71 34 69.8 28.5 67.8 23L78.5 20L87 28.8C89.2 37 89.2 46 87.6 53.5C83.3 75.5 69.5 88 49.5 88C26.5 88 12 73.5 12 47.5Z" fill="#fff"/><rect x="37.5" y="17" width="25" height="25" rx="3.2" fill="#FFC83D" transform="rotate(45 50 29.5)"/></svg>نوتة</span><a href="ar.html" lang="ar" hreflang="ar">العربية</a></div>
+<div class="hg"><div class="ht"><h1>Say it once. <b>It gets sorted.</b></h1><p>نوتة (Nauta) turns what you say into tasks, events and notes. It works without an account and without internet, and what you write stays on your phone.</p><div class="cta"><span class="soon">Coming to Google Play</span><a href="#say">See what it does</a></div></div>
+<div class="shots"><img class="ph" src="assets/en-today.webp" width="540" height="1050" alt="The Today page: 3 of 8 done and three tasks"><img class="ph" src="assets/en-result.webp" width="540" height="1050" alt="A recording sorted into a task, a shopping list and an idea"></div></div>
+</div>
+</header>
+<main>
+<section class="w" id="say"><h2>You talk. It finds the tasks, the dates and the ideas.</h2><p class="lead">You check the text before it is sorted, and every item shows the words it came from. If the app isn’t sure, it asks instead of guessing.</p>
+<div class="say"><blockquote>“I need to <mark style="--c:#5B4CF0">finish my Flutter project tomorrow</mark>, <mark style="--c:#1F9D6B">buy groceries on Friday</mark>, and I also want to remember <mark style="--c:#E0930F">this idea for a new application that suggests recipes</mark>.”</blockquote><ul class="got"><li style="--c:#5B4CF0"><small>Task · Tomorrow</small><strong>Finish Flutter project</strong></li><li style="--c:#1F9D6B"><small>Shopping list · Friday</small><strong>Groceries</strong></li><li style="--c:#E0930F"><small>Idea</small><strong>A new application that suggests recipes</strong></li></ul></div></section>
+<div class="w"><article class="row"><div><h3>Notes that hold everything</h3><p>Put headings, checklists, pictures and files inside the text. Keep code in its own notes, with highlighting for 20 languages. Lock a note and it is encrypted.</p></div><div class="clip"><img class="ph" src="assets/en-notes.webp" width="540" height="1050" alt="The Notes page with colored cards" loading="lazy"></div></article><article class="row"><div><h3>The whole month at a glance</h3><p>See tasks and routines by month, week, day or agenda. Add deadlines, reminders and subtasks, and keep a streak going.</p></div><div class="clip"><img class="ph" src="assets/en-calendar_dark.webp" width="540" height="1050" alt="The calendar in dark mode" loading="lazy"></div></article><article class="row"><div><h3>A photographed page becomes a note</h3><p>Scan a page or choose a picture. The scanner reads the text with its lists and tables, and you correct it before it is saved.</p></div><div class="clip"><img class="ph" src="assets/en-scan.webp" width="540" height="1050" alt="Text read from a scanned page" loading="lazy"></div></article><article class="row"><div><h3>Focus with a small friend</h3><p>A Pomodoro timer with a drop that keeps you company, and your focus time for the week.</p></div><div class="clip"><img class="ph" src="assets/en-pomodoro_dark.webp" width="540" height="1050" alt="The Pomodoro timer with its smiling drop" loading="lazy"></div></article></div>
+<section class="w"><h2>Also in the app</h2><dl><div><dt>Flashcards</dt><dd>They come back when you are about to forget them.</dd></div><div><dt>Clock</dt><dd>Alarms, timer, stopwatch and world clocks.</dd></div><div><dt>Counters</dt><dd>For habits, tasbih or push-ups.</dd></div><div><dt>Widgets</dt><dd>Your day on the home screen.</dd></div><div><dt>Export</dt><dd>To PDF, Word, Markdown or plain text.</dd></div><div><dt>Arabic and English</dt><dd>The whole app in both, in light and dark.</dd></div></dl></section>
+<section class="night"><div class="w"><h2>Your data stays yours</h2><p class="lead">Speech recognition, sorting and scanning run on your phone. You download the option that fits it once, and after that it needs no connection.</p><dl><div><dt>No account needed</dt><dd>Everything on the phone works without one. There are no ads and no tracking.</dd></div><div><dt>Sync if you want it</dt><dd>Sign in with your email to have your notes on more than one device.</dd></div><div><dt>Easy to leave</dt><dd>Back up everything to one file, and delete your account at any time.</dd></div><div><dt>Free, with optional plans</dt><dd>Smart and Genius add cloud space, card styles, colors and widget designs. When a plan ends, nothing is deleted.</dd></div></dl><p class="lead">Speech recognition and scanning make mistakes, so check important details.</p></div></section>
+</main>
+<footer class="w"><nav><a href="privacy.html">Privacy policy</a><a href="delete-account.html">Delete your account</a><a href="mailto:note.it.manager@gmail.com">Contact</a><a href="https://github.com/Yosuef-Sayed/Note-It_Flutter_Application/tree/note-it-2">Source code</a></nav><p>نوتة (Nauta), earlier called Note It!, is made by Yousef Sayed.</p></footer>
 </body>
 </html>

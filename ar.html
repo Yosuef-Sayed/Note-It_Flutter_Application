@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نوتة: ملاحظات ومهام وصوت دون إنترنت</title>
+<meta name="description" content="ملاحظات ومهام وتسجيل صوتي يعمل دون إنترنت، بالعربية والإنجليزية.">
+<meta name="theme-color" content="#5B4CF0">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://yosuef-sayed.github.io/Note-It_Flutter_Application/ar.html">
+<link rel="alternate" hreflang="en" href="https://yosuef-sayed.github.io/Note-It_Flutter_Application/">
+<link rel="alternate" hreflang="ar" href="https://yosuef-sayed.github.io/Note-It_Flutter_Application/ar.html">
+<meta property="og:title" content="نوتة: ملاحظات ومهام وصوت دون إنترنت">
+<meta property="og:description" content="ملاحظات ومهام وتسجيل صوتي يعمل دون إنترنت، بالعربية والإنجليزية.">
+<meta property="og:url" content="https://yosuef-sayed.github.io/Note-It_Flutter_Application/ar.html">
+<meta property="og:image" content="https://yosuef-sayed.github.io/Note-It_Flutter_Application/assets/share-ar.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+@font-face{font-family:Kufam;src:url(assets/kufam.woff) format("woff");font-weight:400 900;font-display:swap}
+@font-face{font-family:Readex;src:url(assets/readex.woff) format("woff");font-weight:160 700;font-display:swap}
+:root{--paper:#F5F4FB;--raised:#fff;--ink:#1A1630;--soft:#58536F;--line:#DEDBEC;--iris:#5B4CF0;--link:#5B4CF0;--sun:#FFC83D;--mark:#FFDF8A}
+@media(prefers-color-scheme:dark){:root{--paper:#120F20;--raised:#1C1831;--ink:#F1EEFA;--soft:#B9B3D0;--line:#363052;--link:#A79CFF;--mark:#7A5A10}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.7 Readex,system-ui,sans-serif;overflow-x:hidden}
+.w{max-width:70rem;margin:0 auto;padding-inline:20px}
+h1,h2,h3{font-family:Kufam,system-ui,sans-serif;line-height:1.3;margin:0;text-wrap:balance}
+p{margin:0;text-wrap:pretty}a{color:var(--link)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:3px;border-radius:6px}
+.hero{background:var(--iris);background:#5B4CF0;color:#fff;position:relative;overflow:hidden}
+.hero a{color:#fff}.ghost{position:absolute;inset-inline-start:-6rem;top:3rem;width:46rem;opacity:.09;pointer-events:none}
+.top{display:flex;align-items:center;justify-content:space-between;padding-block:20px;position:relative}
+.logo{display:flex;align-items:center;gap:10px;font:700 1.7rem/1 Kufam,sans-serif}.logo svg{width:44px}
+.top a{padding:10px 4px;font-weight:500}
+.hg{display:grid;grid-template-columns:1.05fr 1fr;gap:3rem;align-items:start;position:relative}
+.ht{padding-block:5rem 6rem}
+h1{font-size:clamp(2.4rem,5vw,3.7rem);font-weight:700}
+h1 b{font-weight:inherit;white-space:nowrap;display:inline-block;background:linear-gradient(transparent 70%,#E0A100 70%,#E0A100 92%,transparent 92%)}
+.ht p{font-size:1.15rem;margin-top:1.5rem;max-width:32rem}
+.cta{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-top:2.2rem}
+.soon{background:#fff;color:#1A1630;border-radius:16px;padding:14px 22px;font-weight:600}
+.shots{display:flex;gap:20px;padding-top:2.5rem;height:39rem}
+.ph{display:block;border-radius:28px;width:100%;height:auto;box-shadow:0 0 0 1px var(--line),0 24px 50px -24px #1a163066}
+.shots .ph{width:17rem;align-self:flex-start;flex:none;box-shadow:0 24px 60px -12px #1a163080;transform:rotate(-4deg)}
+.shots .ph+.ph{margin-top:5rem;transform:rotate(4deg)}
+section{padding-block:5.5rem}
+h2{font-size:clamp(1.8rem,4vw,2.6rem);font-weight:700}
+.lead{color:var(--soft);font-size:1.1rem;margin-top:1rem;max-width:40rem}
+.say{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem;margin-top:3rem;align-items:center}
+blockquote{margin:0;font:500 clamp(1.3rem,2.6vw,1.75rem)/1.75 Kufam,sans-serif}
+mark{color:inherit;background:none;border-bottom:4px solid var(--c);padding-bottom:1px}
+.got{display:grid;gap:12px;list-style:none;margin:0;padding:0}
+.got li{background:var(--raised);border-radius:18px;border:1px solid var(--line);border-inline-start:5px solid var(--c);padding:14px 20px}
+.got small{color:var(--soft);display:block;font-size:.9rem}.got strong{font-weight:600;font-size:1.1rem}
+.row{display:grid;grid-template-columns:1fr 19rem;gap:2rem 6rem;align-items:center;padding-block:3rem}
+.row:nth-child(even){grid-template-columns:19rem 1fr}.row:nth-child(even) .ph{order:-1}
+.row h3{font-size:1.75rem}.row p{color:var(--soft);margin-top:1rem;max-width:34rem}
+.clip{height:32rem;overflow:hidden;border-radius:28px;box-shadow:0 0 0 1px var(--line)}.clip .ph{box-shadow:none;border-radius:0}
+.row:nth-child(even) .clip{order:-1}
+.more{border-top:1px solid var(--line)}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:1.6rem 4rem;margin:2.5rem 0 0}
+dt{font-weight:600;font-size:1.1rem}dd{margin:.2rem 0 0;color:var(--soft)}
+.night{background:#1A1630;color:#F1EEFA}.night .lead,.night dd{color:#B9B3D0}.night a{color:#B9AFFF}
+dl+.lead{margin-top:2.5rem;font-size:1rem}
+footer{padding-block:3rem;color:var(--soft)}footer nav{display:flex;flex-wrap:wrap;gap:6px 28px;margin-bottom:1rem}footer nav a{padding-block:8px}
+@media(max-width:860px){section{padding-block:4rem}.hg,.say,.row,.row:nth-child(even){grid-template-columns:minmax(0,1fr)}.hg{gap:0}.ht{padding-block:2.5rem 0}
+.shots{height:27rem;justify-content:center}.shots .ph{width:13.5rem}.row .clip{order:0!important;height:27rem;max-width:19rem;width:100%;margin-inline:auto}dl{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="hero">
+<svg class="ghost" viewBox="0 0 100 100" aria-hidden="true"><path d="M12 47.5C16 41.5 24 37.5 33 37C30.5 56.5 37 66 51.5 66C66 66 72 56.5 71.3 40C71 34 69.8 28.5 67.8 23L78.5 20L87 28.8C89.2 37 89.2 46 87.6 53.5C83.3 75.5 69.5 88 49.5 88C26.5 88 12 73.5 12 47.5Z" fill="#fff"/></svg>
+<div class="w">
+<div class="top"><span class="logo" lang="ar"><svg viewBox="8 8 84 84" aria-hidden="true"><path d="M12 47.5C16 41.5 24 37.5 33 37C30.5 56.5 37 66 51.5 66C66 66 72 56.5 71.3 40C71 34 69.8 28.5 67.8 23L78.5 20L87 28.8C89.2 37 89.2 46 87.6 53.5C83.3 75.5 69.5 88 49.5 88C26.5 88 12 73.5 12 47.5Z" fill="#fff"/><rect x="37.5" y="17" width="25" height="25" rx="3.2" fill="#FFC83D" transform="rotate(45 50 29.5)"/></svg>نوتة</span><a href="./" lang="en" hreflang="en">English</a></div>
+<div class="hg"><div class="ht"><h1>قُلها مرة، <b>وتترتّب وحدها.</b></h1><p>تحوّل نوتة ما تقوله إلى مهام ومواعيد وملاحظات. تعمل دون حساب ودون إنترنت، ويبقى ما تكتبه على هاتفك.</p><div class="cta"><span class="soon">قريبًا على Google Play</span><a href="#say">شاهد ما تفعله</a></div></div>
+<div class="shots"><img class="ph" src="assets/ar-today.webp" width="540" height="1050" alt="شاشة اليوم: أُنجز 3 من 8 وثلاث مهام"><img class="ph" src="assets/ar-result.webp" width="540" height="1050" alt="تسجيل تحوّل إلى قائمة تسوق وفكرة"></div></div>
+</div>
+</header>
+<main>
+<section class="w" id="say"><h2>أنت تتكلم، ونوتة تجد المهام والمواعيد والأفكار.</h2><p class="lead">تراجع النص قبل ترتيبه، ويعرض كل عنصر الكلمات التي جاء منها. وإذا لم يكن التطبيق متأكدًا فإنه يسألك ولا يخمّن.</p>
+<div class="say"><blockquote>«<mark style="--c:#5B4CF0">بكرة الساعة ٥ عندي اجتماع مع أحمد</mark>، <mark style="--c:#1F9D6B">وعايز أشتري لبن وعيش يوم الخميس</mark>»</blockquote><ul class="got"><li style="--c:#5B4CF0"><small>موعد · غدًا، ٥:٠٠ م</small><strong>اجتماع مع أحمد</strong></li><li style="--c:#1F9D6B"><small>قائمة تسوق · الخميس</small><strong>لبن وعيش</strong></li></ul></div></section>
+<div class="w"><article class="row"><div><h3>ملاحظات تتسع لكل شيء</h3><p>ضع العناوين والقوائم والصور والملفات داخل النص. واحفظ الأكواد في ملاحظات خاصة بها بتلوين لـ 20 لغة. وإذا قفلت ملاحظة فإنها تُشفّر.</p></div><div class="clip"><img class="ph" src="assets/ar-notes.webp" width="540" height="1050" alt="صفحة الملاحظات ببطاقات ملوّنة" loading="lazy"></div></article><article class="row"><div><h3>الشهر كله أمامك</h3><p>شاهد مهامك وعاداتك بالشهر أو الأسبوع أو اليوم أو الجدول. وأضف مواعيد نهائية وتذكيرات ومهام فرعية.</p></div><div class="clip"><img class="ph" src="assets/ar-calendar_dark.webp" width="540" height="1050" alt="التقويم في الوضع الداكن" loading="lazy"></div></article><article class="row"><div><h3>الصفحة المصوّرة تصبح ملاحظة</h3><p>صوّر صفحة أو اختر صورة. يقرأ الماسح النص بقوائمه وجداوله، وتصححه قبل حفظه.</p></div><div class="clip"><img class="ph" src="assets/ar-scan.webp" width="540" height="1050" alt="نص قرأه الماسح من صفحة مصوّرة" loading="lazy"></div></article><article class="row"><div><h3>ركّز مع رفيق صغير</h3><p>مؤقّت بومودورو مع قطرة مبتسمة تؤنسك، ووقت تركيزك خلال الأسبوع.</p></div><div class="clip"><img class="ph" src="assets/ar-pomodoro_dark.webp" width="540" height="1050" alt="مؤقّت بومودورو بقطرته المبتسمة" loading="lazy"></div></article></div>
+<section class="w"><h2>وفي التطبيق أيضًا</h2><dl><div><dt>بطاقات تعليمية</dt><dd>تعود إليك قبل أن تنساها.</dd></div><div><dt>الساعة</dt><dd>منبهات ومؤقّت وساعة إيقاف وساعات عالمية.</dd></div><div><dt>عدّادات</dt><dd>للعادات أو التسبيح أو التمارين.</dd></div><div><dt>أدوات الشاشة الرئيسية</dt><dd>يومك أمامك دون فتح التطبيق.</dd></div><div><dt>التصدير</dt><dd>إلى PDF أو Word أو Markdown أو نص عادي.</dd></div><div><dt>العربية والإنجليزية</dt><dd>التطبيق كله باللغتين، بوضع فاتح وداكن.</dd></div></dl></section>
+<section class="night"><div class="w"><h2>بياناتك ملكك</h2><p class="lead">التعرّف على الكلام والترتيب وقراءة الصفحات تتم كلها على هاتفك. تنزّل الخيار المناسب له مرة واحدة، ثم لا يحتاج إلى اتصال.</p><dl><div><dt>دون حساب</dt><dd>كل ما على الهاتف يعمل دون حساب، ودون إعلانات أو تتبّع.</dd></div><div><dt>المزامنة باختيارك</dt><dd>سجّل الدخول ببريدك لتجد ملاحظاتك على أكثر من جهاز.</dd></div><div><dt>المغادرة سهلة</dt><dd>احفظ نسخة احتياطية من كل شيء في ملف واحد، واحذف حسابك في أي وقت.</dd></div><div><dt>مجاني مع باقات اختيارية</dt><dd>تضيف باقتا «ذكي» و«عبقري» مساحة سحابية وأشكالًا للبطاقات وألوانًا وتصاميم للأدوات. وإذا انتهت الباقة فلا يُحذف شيء.</dd></div></dl><p class="lead">قد يخطئ التعرّف على الكلام وقراءة الصفحات، فراجع التفاصيل المهمة.</p></div></section>
+</main>
+<footer class="w"><nav><a href="privacy.html#ar">سياسة الخصوصية</a><a href="delete-account.html#ar">حذف الحساب</a><a href="mailto:note.it.manager@gmail.com">تواصل معنا</a><a href="https://github.com/Yosuef-Sayed/Note-It_Flutter_Application/tree/note-it-2">الكود المصدري</a></nav><p>نوتة (Nauta)، وكان اسمها Note It!، من تطوير يوسف سيد.</p></footer>
+</body>
+</html>
