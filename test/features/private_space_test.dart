@@ -44,6 +44,8 @@ void main() {
       await Harness.settle(tester);
       expect(find.text('archive'.tr), findsWidgets);
       expect(find.text('private_space'.tr), findsNothing);
+      Get.back<void>();
+      await Harness.settle(tester);
       await Harness.pump(tester, const SettingsView(), locale: locale);
       expect(find.text('private_space'.tr, skipOffstage: false), findsNothing);
 
