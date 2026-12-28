@@ -9,17 +9,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:get/get.dart' hide Value;
+import 'package:path_provider/path_provider.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/di/injector.dart';
 import '../../core/localization/app_translations.dart';
+import '../../core/services/notify_kind.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/common.dart' show firstLine;
 import '../../data/database/app_database.dart';
-import '../../data/repositories/change_tracker.dart';
 import '../../data/repositories/flashcard_repository.dart';
-import '../../data/repositories/task_repository_impl.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/services/task_planner.dart';
@@ -41,22 +42,17 @@ class NotificationService extends GetxService {
   final exactAlarms = true.obs;
   String _tzName = 'UTC';
   Timer? _rescheduleDebounce;
-  StreamSubscription<Object?>? _changes;
+  StreamSubscription<Object?>? _changes, _noteReminders;
   Future<void> _rebuilds = Future.value();
 
-  static const chReminders = 'reminders';
-  static const chSummary = 'summary';
-  static const chAi = 'ai';
   static const chDownloads = 'downloads';
-  static const chTimers = 'timers';
   static const chOngoing = 'ongoing';
-  static const _summaryId = 1;
   static const _captureBase = 2000000;
 
   /// Rolling window: iOS allows 64 pending notifications per app, so we only
   /// keep the next ~14 days scheduled and refresh on every app start.
   static const _horizonDays = 14;
-  static const _maxPending = 60;
+  static const _maxPending = 48; // leaves room for summaries, cards and alarms
 
   /// Payload of the notification that launched the app (handled after the
   /// first frame).
@@ -118,23 +114,48 @@ class NotificationService extends GetxService {
   IOSFlutterLocalNotificationsPlugin? get _ios =>
       _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
 
+  SettingsService get _settings => Get.find<SettingsService>();
+
+  String channelOf(NotifyKind k) => '${k.channel}.${_settings.soundOf(k)}';
+
+  static Importance _importance(NotifyKind k) => switch (k) {
+    NotifyKind.summary || NotifyKind.captures => Importance.defaultImportance,
+    _ => Importance.high,
+  };
+
+  /// Kinds the person turned off in the phone's own settings. Only they can
+  /// turn those back on, there.
+  final blocked = <NotifyKind>{}.obs;
+
+  /// Gives every kind a channel with its chosen sound. Android fixes a
+  /// channel's sound when it is made, so a new sound means a new channel; what
+  /// was set for the old one in the phone's settings moves along.
   Future<void> _createChannels() async {
     final a = _android;
     if (a == null) return;
-    await a.createNotificationChannel(
-      AndroidNotificationChannel(chReminders, 'channel_reminders'.tr, importance: Importance.high),
-    );
-    await a.createNotificationChannel(
-      AndroidNotificationChannel(chSummary, 'channel_summary'.tr, importance: Importance.defaultImportance),
-    );
-    await a.createNotificationChannel(
-      AndroidNotificationChannel(chAi, 'channel_ai'.tr, importance: Importance.defaultImportance),
-    );
+    final have = {for (final c in await a.getNotificationChannels() ?? const <AndroidNotificationChannel>[]) c.id: c};
+    for (final k in NotifyKind.values) {
+      final id = channelOf(k), sound = _settings.soundOf(k);
+      final before = [
+        for (final c in have.values)
+          if (c.id != id && (c.id == k.channel || c.id.startsWith('${k.channel}.'))) c,
+      ];
+      final lowered = before.where((c) => c.importance.value < Importance.defaultImportance.value).firstOrNull;
+      await a.createNotificationChannel(
+        AndroidNotificationChannel(
+          id,
+          'notify_${k.name}'.tr,
+          importance: have.containsKey(id) ? _importance(k) : lowered?.importance ?? _importance(k),
+          playSound: sound != NotifySound.silent,
+          sound: _androidSound(sound),
+        ),
+      );
+      for (final c in before) {
+        await a.deleteNotificationChannel(channelId: c.id);
+      }
+    }
     await a.createNotificationChannel(
       AndroidNotificationChannel(chDownloads, 'channel_downloads'.tr, importance: Importance.low),
-    );
-    await a.createNotificationChannel(
-      AndroidNotificationChannel(chTimers, 'channel_timers'.tr, importance: Importance.high),
     );
     // Silent: running timers and stopwatches update in place.
     await a.createNotificationChannel(
@@ -149,8 +170,43 @@ class NotificationService extends GetxService {
     );
   }
 
+  static AndroidNotificationSound? _androidSound(String sound) =>
+      NotifySound.own.contains(sound) ? RawResourceAndroidNotificationSound('notify_$sound') : null;
+
+  /// iOS plays an app's own sounds from its Library/Sounds folder.
+  Future<void> installSounds() async {
+    if (!Platform.isIOS) return;
+    final dir = Directory('${(await getLibraryDirectory()).path}/Sounds');
+    await dir.create(recursive: true);
+    for (final s in NotifySound.own) {
+      final data = await rootBundle.load(NotifySound.asset(s));
+      final file = File('${dir.path}/notify_$s.wav');
+      if (await file.exists() && await file.length() == data.lengthInBytes) continue;
+      await file.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+    }
+  }
+
+  /// A kind's sound or switch changed: what is already scheduled follows.
+  Future<void> applySettings() async {
+    await _createChannels();
+    await rescheduleAll();
+  }
+
+  /// Shows one now, exactly as the real ones will be.
+  Future<void> showSample(NotifyKind k) =>
+      _plugin.show(id: 2, title: 'notify_${k.name}'.tr, body: 'notif_sample_body'.tr, notificationDetails: _details(k));
+
   Future<void> refreshPermissionState() async {
     if (Platform.isAndroid) {
+      final channels = await _android?.getNotificationChannels() ?? const <AndroidNotificationChannel>[];
+      final off = {
+        for (final c in channels)
+          if (c.importance == Importance.none) c.id,
+      };
+      blocked.assignAll({
+        for (final k in NotifyKind.values)
+          if (off.contains(channelOf(k))) k,
+      });
       permissionGranted.value = await _android?.areNotificationsEnabled();
       exactAlarms.value = await _android?.canScheduleExactNotifications() ?? false;
       fullScreenAlarms.value = await SystemAccess.canShowFullScreen();
@@ -211,22 +267,36 @@ class NotificationService extends GetxService {
   }
 
   NotificationDetails _details(
-    String channel, {
+    NotifyKind kind, {
     List<AndroidNotificationAction> actions = const [],
-    String? channelName,
-  }) => NotificationDetails(
-    android: AndroidNotificationDetails(
-      channel,
-      channelName ?? 'channel_$channel'.tr,
-      importance: channel == chReminders ? Importance.high : Importance.defaultImportance,
-      priority: channel == chReminders ? Priority.high : Priority.defaultPriority,
-      category: channel == chReminders ? AndroidNotificationCategory.reminder : null,
-      actions: actions,
-      // Hide note/task text on the lock screen.
-      visibility: NotificationVisibility.private,
-    ),
-    iOS: const DarwinNotificationDetails(threadIdentifier: 'noteit'),
-  );
+    AndroidNotificationCategory? category,
+    int? timeoutAfter,
+    InterruptionLevel? level,
+  }) {
+    final sound = _settings.soundOf(kind);
+    final own = NotifySound.own.contains(sound);
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        channelOf(kind),
+        'notify_${kind.name}'.tr,
+        importance: _importance(kind),
+        priority: _importance(kind) == Importance.high ? Priority.high : Priority.defaultPriority,
+        playSound: sound != NotifySound.silent,
+        sound: _androidSound(sound),
+        category: category,
+        actions: actions,
+        timeoutAfter: timeoutAfter,
+        // Hide note/task text on the lock screen.
+        visibility: NotificationVisibility.private,
+      ),
+      iOS: DarwinNotificationDetails(
+        threadIdentifier: kind.name,
+        presentSound: sound != NotifySound.silent,
+        sound: own ? 'notify_$sound.wav' : null,
+        interruptionLevel: level,
+      ),
+    );
+  }
 
   static const settle = Duration(seconds: 1);
 
@@ -242,6 +312,13 @@ class NotificationService extends GetxService {
     _changes ??= _db
         .tableUpdates(TableUpdateQuery.onAllTables([_db.tasks, _db.taskCompletions, _db.cards]))
         .listen((_) => scheduleRefresh());
+    // Notes are saved with every pause in typing; only this part matters here.
+    _noteReminders ??= sl<NoteRepository>()
+        .watchReminders()
+        .map((notes) => [for (final n in notes) '${n.id} ${n.remindAt} ${n.lock.index} ${n.title}'].join('\n'))
+        .distinct()
+        .skip(1)
+        .listen((_) => scheduleRefresh());
   }
 
   /// Finishes a waiting rebuild now: the app may be closed any moment.
@@ -255,6 +332,7 @@ class NotificationService extends GetxService {
   void onClose() {
     _rescheduleDebounce?.cancel();
     _changes?.cancel();
+    _noteReminders?.cancel();
     super.onClose();
   }
 
@@ -269,7 +347,8 @@ class NotificationService extends GetxService {
   Future<void> _rescheduleAll() async {
     if (permissionGranted.value == false) return;
     final tasks = await sl<TaskRepository>().allActive();
-    final auto = Get.find<SettingsService>().autoReminders.value;
+    final notes = await sl<NoteRepository>().watchReminders().first;
+    final auto = _settings.autoReminders.value;
     final keys = (await sl<TaskRepository>().watchCompletions().first)
         .map((c) => TaskPlanner.key(c.taskId, c.date))
         .toSet();
@@ -277,77 +356,115 @@ class NotificationService extends GetxService {
     final today = LocalDate.fromDateTime(now);
     final planned = <_Planned>[];
 
-    for (final t in tasks) {
-      if (t.isSubtask) continue;
-      if (t.remindAt case final at? when !t.isDone) {
-        if (at.isAfter(now)) planned.add(_Planned(t, at, t.dueDate ?? LocalDate.fromDateTime(at)));
-        continue;
-      }
-      final before = reminderFor(t, auto: auto);
-      if (before == null) continue;
-      final minute = t.dueMinute ?? 9 * 60;
-      if (t.isRecurring) {
-        for (final d in t.recurrence!.occurrences(today, today.addDays(_horizonDays))) {
-          if (keys.contains(TaskPlanner.key(t.id, d))) continue;
-          final at = d.atMinute(minute).subtract(Duration(minutes: before));
-          if (at.isAfter(now)) planned.add(_Planned(t, at, d));
+    if (_settings.notifies(NotifyKind.tasks)) {
+      for (final t in tasks) {
+        if (t.isSubtask) continue;
+        if (t.remindAt case final at? when !t.isDone) {
+          if (at.isAfter(now)) planned.add(_Planned.task(t, at, t.dueDate ?? LocalDate.fromDateTime(at)));
+          continue;
         }
-      } else if (!t.isDone && t.dueDate != null) {
-        final at = t.dueDate!.atMinute(minute).subtract(Duration(minutes: before));
-        if (at.isAfter(now)) planned.add(_Planned(t, at, t.dueDate!));
+        final before = reminderFor(t, auto: auto);
+        if (before == null) continue;
+        final minute = t.dueMinute ?? 9 * 60;
+        if (t.isRecurring) {
+          for (final d in t.recurrence!.occurrences(today, today.addDays(_horizonDays))) {
+            if (keys.contains(TaskPlanner.key(t.id, d))) continue;
+            final at = d.atMinute(minute).subtract(Duration(minutes: before));
+            if (at.isAfter(now)) planned.add(_Planned.task(t, at, d));
+          }
+        } else if (!t.isDone && t.dueDate != null) {
+          final at = t.dueDate!.atMinute(minute).subtract(Duration(minutes: before));
+          if (at.isAfter(now)) planned.add(_Planned.task(t, at, t.dueDate!));
+        }
+      }
+    }
+    if (_settings.notifies(NotifyKind.notes)) {
+      for (final n in notes) {
+        if (n.remindAt!.isAfter(now)) planned.add(_Planned.note(n, n.remindAt!));
       }
     }
     planned.sort((a, b) => a.at.compareTo(b.at));
 
     // Cancel what we scheduled before, then schedule the new window. One that
-    // already fired may still be on screen: it stays until its task is done.
+    // already fired may still be on screen, and one put off comes back: they
+    // stay until their task is done.
     final open = {for (final t in tasks) t.id: t};
+    final noteIds = {for (final n in notes) n.id};
     for (final row in await _db.select(_db.scheduledNotifications).get()) {
-      if (row.fireAt.isBefore(now) && now.difference(row.fireAt).inDays < 2) {
-        final task = open[row.entityId];
-        final date = task == null || !task.isRecurring ? null : _dateOf(row.payload);
-        final done = task == null || task.isDone || (date != null && keys.contains(TaskPlanner.key(task.id, date)));
+      final fired = row.fireAt.isBefore(now) && now.difference(row.fireAt).inDays < 2;
+      if (fired || (row.kind == _snoozed && row.fireAt.isAfter(now))) {
+        final bool done;
+        if (_field(row.payload, 'type') == 'note') {
+          done = !noteIds.contains(row.entityId);
+        } else {
+          final task = open[row.entityId];
+          final date = task == null || !task.isRecurring ? null : _dateOf(row.payload);
+          done = task == null || task.isDone || (date != null && keys.contains(TaskPlanner.key(task.id, date)));
+        }
         if (!done) continue;
       }
       await _plugin.cancel(id: row.id + 100);
       await (_db.delete(_db.scheduledNotifications)..where((r) => r.id.equals(row.id))).go();
     }
 
-    for (final p in planned.take(_maxPending - 2)) {
-      final id = await _db
-          .into(_db.scheduledNotifications)
-          .insert(
-            ScheduledNotificationsCompanion.insert(
-              kind: 'task',
-              entityId: Value(p.task.id),
-              fireAt: p.at.toUtc(),
-              title: p.task.title,
-              body: p.task.dueMinute == null
-                  ? Fmt.relativeDate(p.date)
-                  : 'notif_task_due'.trWith({'time': Fmt.minuteOfDay(p.task.dueMinute!)}),
-              payload: Value(jsonEncode({'type': 'task', 'id': p.task.id, 'date': p.date.key})),
-            ),
-          );
-      final row = await (_db.select(_db.scheduledNotifications)..where((r) => r.id.equals(id))).getSingle();
-      await _schedule(
-        row,
-        actions: [
-          AndroidNotificationAction('done', 'notif_mark_done'.tr, showsUserInterface: false, cancelNotification: true),
-          AndroidNotificationAction('snooze', 'notif_snooze'.tr, showsUserInterface: false, cancelNotification: true),
-        ],
-      );
+    for (final p in planned.take(_maxPending)) {
+      await _add(p);
     }
     await _scheduleDailySummary(tasks, keys);
     await _scheduleFlashcards();
   }
 
-  static LocalDate? _dateOf(String? payload) {
+  static const _snoozed = 'snooze';
+
+  Future<void> _add(_Planned p, {bool snoozed = false}) async {
+    final row = await _db
+        .into(_db.scheduledNotifications)
+        .insertReturning(
+          ScheduledNotificationsCompanion.insert(
+            kind: snoozed ? _snoozed : p.kind.name,
+            entityId: Value(p.id),
+            fireAt: p.at.toUtc(),
+            title: p.title,
+            body: p.body,
+            payload: Value(p.payload),
+          ),
+        );
+    final details = _details(
+      p.kind,
+      category: AndroidNotificationCategory.reminder,
+      actions: [
+        if (p.kind == NotifyKind.tasks)
+          AndroidNotificationAction('done', 'notif_mark_done'.tr, showsUserInterface: false, cancelNotification: true),
+        AndroidNotificationAction('snooze', 'notif_snooze'.tr, showsUserInterface: false, cancelNotification: true),
+      ],
+    );
+    Future<void> set(AndroidScheduleMode mode) => _plugin.zonedSchedule(
+      id: row.id + 100, // ids < 100 are reserved for fixed notifications
+      title: row.title,
+      body: row.body,
+      scheduledDate: tz.TZDateTime.from(row.fireAt, tz.local),
+      notificationDetails: details,
+      androidScheduleMode: mode,
+      payload: row.payload,
+    );
     try {
-      return LocalDate.tryParse((jsonDecode(payload ?? '{}') as Map)['date'] as String?);
+      await set(await _mode());
+    } on PlatformException {
+      // Exact alarm revoked between check and call: fall back to inexact.
+      exactAlarms.value = false;
+      await set(AndroidScheduleMode.inexactAllowWhileIdle);
+    }
+  }
+
+  static String? _field(String? payload, String name) {
+    try {
+      return (jsonDecode(payload ?? '{}') as Map)[name] as String?;
     } catch (_) {
       return null;
     }
   }
+
+  static LocalDate? _dateOf(String? payload) => LocalDate.tryParse(_field(payload, 'date'));
 
   /// Minutes before the due time to remind, or null for none. An explicit
   /// choice always wins. With automatic reminders on, things due at a set
@@ -367,7 +484,7 @@ class NotificationService extends GetxService {
     for (var i = 0; i < 7; i++) {
       await _plugin.cancel(id: _flashBase + i);
     }
-    final s = Get.find<SettingsService>();
+    final s = _settings;
     if (!s.flashcardReminder.value) return;
     final repo = sl<FlashcardRepository>();
     if (await repo.countCards() == 0) return;
@@ -385,58 +502,40 @@ class NotificationService extends GetxService {
         title: 'notif_flash_title'.tr,
         body: 'cards_to_review'.trCount(waiting),
         scheduledDate: tz.TZDateTime.from(at, tz.local),
-        notificationDetails: _details(chReminders),
+        notificationDetails: _details(NotifyKind.cards),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         payload: jsonEncode({'type': 'route', 'route': Routes.flashcards}),
       );
     }
   }
 
-  Future<void> _schedule(ScheduledNotificationRow row, {List<AndroidNotificationAction> actions = const []}) async {
-    try {
+  static const _summaryBase = 50; // 50-56: one per day of the coming week
+
+  /// One for each day of the coming week, so mornings keep coming when the
+  /// app isn't opened in between. Rebuilt with fresh counts on every change.
+  Future<void> _scheduleDailySummary(List<TaskItem> tasks, Set<String> keys) async {
+    await _plugin.cancel(id: 1); // earlier versions
+    for (var i = 0; i < 7; i++) {
+      await _plugin.cancel(id: _summaryBase + i);
+    }
+    if (!_settings.dailySummary.value) return;
+    final now = DateTime.now();
+    final today = LocalDate.fromDateTime(now);
+    for (var i = 0; i < 7; i++) {
+      final day = today.addDays(i), at = day.atMinute(_settings.dailySummaryMinute.value);
+      if (!at.isAfter(now)) continue;
+      final b = TaskPlanner.bucket(tasks, keys, today: day);
+      final count = b.today.length + b.overdue.length + b.routinesToday.length;
       await _plugin.zonedSchedule(
-        id: row.id + 100, // ids < 100 are reserved for fixed notifications
-        title: row.title,
-        body: row.body,
-        scheduledDate: tz.TZDateTime.from(row.fireAt, tz.local),
-        notificationDetails: _details(chReminders, actions: actions),
-        androidScheduleMode: await _mode(),
-        payload: row.payload,
-      );
-    } on PlatformException {
-      // Exact alarm revoked between check and call: fall back to inexact.
-      exactAlarms.value = false;
-      await _plugin.zonedSchedule(
-        id: row.id + 100,
-        title: row.title,
-        body: row.body,
-        scheduledDate: tz.TZDateTime.from(row.fireAt, tz.local),
-        notificationDetails: _details(chReminders, actions: actions),
+        id: _summaryBase + i,
+        title: 'notif_daily_title'.tr,
+        body: count == 0 ? 'notif_daily_empty'.tr : 'notif_daily_body'.trWith({'count': count}),
+        scheduledDate: tz.TZDateTime.from(at, tz.local),
+        notificationDetails: _details(NotifyKind.summary),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        payload: row.payload,
+        payload: jsonEncode({'type': 'today'}),
       );
     }
-  }
-
-  Future<void> _scheduleDailySummary(List<TaskItem> tasks, Set<String> keys) async {
-    await _plugin.cancel(id: _summaryId);
-    final settings = Get.find<SettingsService>();
-    if (!settings.dailySummary.value) return;
-    final now = DateTime.now();
-    final minute = settings.dailySummaryMinute.value;
-    var day = LocalDate.fromDateTime(now);
-    if (day.atMinute(minute).isBefore(now)) day = day.addDays(1);
-    final b = TaskPlanner.bucket(tasks, keys, today: day);
-    final count = b.today.length + b.overdue.length + b.routinesToday.length;
-    await _plugin.zonedSchedule(
-      id: _summaryId,
-      title: 'notif_daily_title'.tr,
-      body: count == 0 ? 'notif_daily_empty'.tr : 'notif_daily_body'.trWith({'count': count}),
-      scheduledDate: tz.TZDateTime.from(day.atMinute(minute), tz.local),
-      notificationDetails: _details(chSummary),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      payload: jsonEncode({'type': 'today'}),
-    );
   }
 
   static const _processingId = 4;
@@ -450,8 +549,8 @@ class NotificationService extends GetxService {
       body: 'processing_background_hint'.tr,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          chAi,
-          'channel_ai'.tr,
+          chOngoing,
+          'channel_ongoing'.tr,
           importance: Importance.low,
           priority: Priority.low,
           ongoing: true,
@@ -470,11 +569,12 @@ class NotificationService extends GetxService {
   Future<void> clearProcessing() => _plugin.cancel(id: _processingId);
 
   Future<void> showCaptureResult(String captureId, {required String title, required String body}) async {
+    if (!_settings.notifies(NotifyKind.captures)) return;
     await _plugin.show(
       id: _captureBase + captureId.hashCode.abs() % 100000,
       title: title,
       body: body,
-      notificationDetails: _details(chAi),
+      notificationDetails: _details(NotifyKind.captures),
       payload: jsonEncode({'type': 'capture', 'id': captureId}),
     );
   }
@@ -488,15 +588,10 @@ class NotificationService extends GetxService {
     required String body,
     String? route,
   }) async {
-    final details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        chTimers,
-        'channel_timers'.tr,
-        importance: Importance.high,
-        priority: Priority.high,
-        category: AndroidNotificationCategory.alarm,
-      ),
-      iOS: const DarwinNotificationDetails(interruptionLevel: InterruptionLevel.timeSensitive),
+    final details = _details(
+      NotifyKind.focus,
+      category: AndroidNotificationCategory.alarm,
+      level: InterruptionLevel.timeSensitive,
     );
     final payload = route == null ? null : jsonEncode({'type': 'route', 'route': route});
     final when = tz.TZDateTime.from(at, tz.local);
@@ -596,25 +691,19 @@ class NotificationService extends GetxService {
       title: 'prealarm_title'.trWith({'time': Fmt.time(ringsAt)}),
       body: label.isEmpty ? 'prealarm_body'.tr : label,
       scheduledDate: tz.TZDateTime.from(at, tz.local),
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          chReminders,
-          'channel_reminders'.tr,
-          importance: Importance.high,
-          priority: Priority.high,
-          category: AndroidNotificationCategory.reminder,
-          // Pointless once the alarm itself rings.
-          timeoutAfter: ringsAt.difference(at).inMilliseconds,
-          actions: [
-            AndroidNotificationAction(
-              'alarm_skip',
-              'prealarm_cancel'.tr,
-              showsUserInterface: false,
-              cancelNotification: true,
-            ),
-          ],
-        ),
-        iOS: const DarwinNotificationDetails(),
+      notificationDetails: _details(
+        NotifyKind.alarms,
+        category: AndroidNotificationCategory.reminder,
+        // Pointless once the alarm itself rings.
+        timeoutAfter: ringsAt.difference(at).inMilliseconds,
+        actions: [
+          AndroidNotificationAction(
+            'alarm_skip',
+            'prealarm_cancel'.tr,
+            showsUserInterface: false,
+            cancelNotification: true,
+          ),
+        ],
       ),
       androidScheduleMode: await _mode(),
       payload: jsonEncode({'type': 'clock', 'route': Routes.clock, 'alarm': nativeId}),
@@ -627,6 +716,15 @@ class NotificationService extends GetxService {
             ..where((r) => r.fireAt.isBiggerThanValue(DateTime.now()))
             ..orderBy([(r) => OrderingTerm.asc(r.fireAt)]))
           .get();
+
+  static DateTime _later() => DateTime.now().add(const Duration(minutes: 10));
+
+  /// Kept with the other reminders, so a rebuild neither loses it nor lets
+  /// it ring for something done in the meantime.
+  Future<void> _snooze(_Planned p) async {
+    if (Platform.isAndroid) exactAlarms.value = await _android?.canScheduleExactNotifications() ?? false;
+    await _add(p, snoozed: true);
+  }
 
   /// Routes a notification tap or action. Payloads are app-generated JSON
   /// and are still parsed defensively.
@@ -653,20 +751,13 @@ class NotificationService extends GetxService {
               : await repo.setDone(id, true);
           return;
         }
-        if (actionId == 'snooze') {
-          if (Platform.isAndroid) exactAlarms.value = await _android?.canScheduleExactNotifications() ?? false;
-          await _plugin.zonedSchedule(
-            id: 3000000 + id.hashCode.abs() % 100000,
-            title: task.title,
-            body: 'notif_snooze'.tr,
-            scheduledDate: tz.TZDateTime.now(tz.local).add(const Duration(minutes: 10)),
-            notificationDetails: _details(chReminders),
-            androidScheduleMode: await _mode(),
-            payload: payload,
-          );
-          return;
-        }
+        if (actionId == 'snooze') return _snooze(_Planned.task(task, _later(), _dateOf(payload) ?? LocalDate.today()));
         await Get.toNamed(Routes.task, arguments: id);
+      case 'note' when id is String:
+        final note = await sl<NoteRepository>().getNote(id);
+        if (note == null) return;
+        if (actionId == 'snooze') return _snooze(_Planned.note(note, _later()));
+        await Get.toNamed(Routes.note, arguments: id);
       case 'capture' when id is String:
         await Get.toNamed(Routes.captureResult, arguments: id);
       case 'clock':
@@ -686,39 +777,35 @@ class NotificationService extends GetxService {
 }
 
 class _Planned {
-  const _Planned(this.task, this.at, this.date);
-  final TaskItem task;
+  _Planned.task(TaskItem t, this.at, LocalDate date)
+    : kind = NotifyKind.tasks,
+      id = t.id,
+      title = t.title,
+      body = t.dueMinute == null
+          ? Fmt.relativeDate(date)
+          : 'notif_task_due'.trWith({'time': Fmt.minuteOfDay(t.dueMinute!)}),
+      payload = jsonEncode({'type': 'task', 'id': t.id, 'date': date.key});
+
+  /// What a private note is called stays private.
+  _Planned.note(Note n, this.at)
+    : kind = NotifyKind.notes,
+      id = n.id,
+      title = n.isLocked || n.isEmpty
+          ? 'notif_note_title'.tr
+          : (n.title.trim().isEmpty ? firstLine(n.plainText) : n.title.trim()),
+      body = 'notif_note_body'.tr,
+      payload = jsonEncode({'type': 'note', 'id': n.id});
+
+  final NotifyKind kind;
+  final String id, title, body, payload;
   final DateTime at;
-  final LocalDate date;
 }
 
-/// Handles "Mark done" from a notification while the app is not running.
-/// Runs in a background isolate: opens its own database connection (Drift
-/// shares the file safely across isolates in WAL mode).
+/// A button on a notification, pressed while the app may not be running.
+/// Runs in a background isolate and passes it on to whoever can act on it.
 @pragma('vm:entry-point')
 Future<void> notificationActionInBackground(NotificationResponse r) async {
   if (r.actionId == null || r.payload == null) return;
   WidgetsFlutterBinding.ensureInitialized();
-  Map<String, dynamic> p;
-  try {
-    p = jsonDecode(r.payload!) as Map<String, dynamic>;
-  } catch (_) {
-    return;
-  }
-  if (p['type'] == 'clock') return ClockActions.fromBackground(r.actionId!, alarm: p['alarm'] as int?);
-  if (r.actionId != 'done') return;
-  final id = p['id'];
-  if (p['type'] != 'task' || id is! String) return;
-  final db = AppDatabase.open();
-  try {
-    final tracker = ChangeTracker(db);
-    await tracker.load();
-    final repo = TaskRepositoryImpl(db, tracker);
-    final task = await repo.getTask(id);
-    if (task == null) return;
-    final date = LocalDate.tryParse(p['date'] as String?);
-    task.isRecurring && date != null ? await repo.setOccurrenceDone(id, date, true) : await repo.setDone(id, true);
-  } finally {
-    await db.close();
-  }
+  await ClockActions.fromBackground(r.actionId!, r.payload!);
 }

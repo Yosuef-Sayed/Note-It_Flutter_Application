@@ -12,7 +12,8 @@ import '../notifications/notification_service.dart';
 import 'alarm_service.dart';
 import 'time_services.dart';
 
-/// Buttons on clock notifications (pause, resume, lap, cancel alarm…).
+/// Buttons on notifications: pause, resume, lap, cancel alarm, and mark a
+/// task done or put its reminder off.
 ///
 /// Android delivers them to a background isolate. If the app is running, the
 /// tap is handed to it so what's on screen changes too; otherwise the same
@@ -28,18 +29,18 @@ abstract final class ClockActions {
     IsolateNameServer.removePortNameMapping(_port);
     IsolateNameServer.registerPortWithName(r.sendPort, _port);
     r.listen((m) {
-      if (m case [final String action, final int? alarm, final SendPort reply]) {
+      if (m case [final String action, final String payload, final SendPort reply]) {
         reply.send(true);
-        run(action, alarm: alarm);
+        Get.find<NotificationService>().handlePayload(payload, actionId: action);
       }
     });
   }
 
-  static Future<void> fromBackground(String action, {int? alarm}) async {
+  static Future<void> fromBackground(String action, String payload) async {
     final app = IsolateNameServer.lookupPortByName(_port);
     if (app != null) {
       final reply = ReceivePort();
-      app.send([action, alarm, reply.sendPort]);
+      app.send([action, payload, reply.sendPort]);
       // The name can outlive a killed app; only trust an answer.
       final alive = await reply.first
           .timeout(const Duration(milliseconds: 1500), onTimeout: () => false)
@@ -47,8 +48,8 @@ abstract final class ClockActions {
       reply.close();
       if (alive) return;
     }
-    // No app process: restore just the clock tools, act, and clean up, so the
-    // next tap starts from what is stored rather than from a stale copy.
+    // No app process: restore just what these buttons need, act, and clean
+    // up, so the next tap starts from what is stored, not from a stale copy.
     clockHeadless = true;
     try {
       final kv = await configureDependencies();
@@ -58,12 +59,14 @@ abstract final class ClockActions {
         ..locale = settings.effectiveLocale;
       DateFormat.useNativeDigitsByDefaultFor('ar', false);
       await initializeDateFormatting(settings.effectiveLocale.languageCode);
-      await Get.put(NotificationService(), permanent: true).init(background: true);
+      final ns = await Get.put(NotificationService(), permanent: true).init(background: true);
       await Get.put(AlarmService(), permanent: true).init();
       await Get.put(StopwatchService(), permanent: true).restore(kv);
       await Get.put(TimerService(), permanent: true).restore(kv);
       await Get.put(PomodoroService(), permanent: true).restore(kv);
-      await run(action, alarm: alarm);
+      await ns.handlePayload(payload, actionId: action);
+      // Done or put off: the rest of the schedule follows.
+      await ns.rescheduleAll();
     } finally {
       await Get.deleteAll(force: true);
       await sl.reset();

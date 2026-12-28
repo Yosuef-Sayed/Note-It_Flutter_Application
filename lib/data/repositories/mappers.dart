@@ -52,6 +52,7 @@ extension NoteRowX on NoteRow {
     cardColor: cardColor,
     lock: LockLevel.fromIndex(lock),
     isSealed: cipher != null,
+    remindAt: decodeLocalTime(remindAt),
   );
 }
 

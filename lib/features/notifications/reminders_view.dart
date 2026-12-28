@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../core/services/notify_kind.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
@@ -10,7 +11,6 @@ import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/entities/entities.dart';
-import '../../routes/app_routes.dart';
 import 'notification_service.dart';
 
 /// Upcoming scheduled reminders (the next 14-day window).
@@ -52,13 +52,16 @@ class RemindersView extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     leading: CircleAvatar(
                       backgroundColor: t.accentSoft,
-                      child: Icon(Icons.alarm_rounded, color: t.accent),
+                      child: Icon(
+                        r.kind == NotifyKind.notes.name ? Icons.sticky_note_2_outlined : Icons.alarm_rounded,
+                        color: t.accent,
+                      ),
                     ),
                     title: AutoDirText(r.title, maxLines: 1),
                     subtitle: Text(
                       '${Fmt.relativeDate(LocalDate.fromDateTime(r.fireAt.toLocal()))} · ${Fmt.time(r.fireAt.toLocal())}',
                     ),
-                    onTap: r.entityId == null ? null : () => Get.toNamed(Routes.task, arguments: r.entityId),
+                    onTap: r.entityId == null ? null : () => ns.handlePayload(r.payload),
                   ),
             ],
           );

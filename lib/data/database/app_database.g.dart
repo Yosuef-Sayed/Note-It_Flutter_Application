@@ -1219,6 +1219,15 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _remindAtMeta = const VerificationMeta('remindAt');
+  @override
+  late final GeneratedColumn<String> remindAt = GeneratedColumn<String>(
+    'remind_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1246,6 +1255,7 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
     cardColor,
     lock,
     cipher,
+    remindAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1340,6 +1350,9 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
     if (data.containsKey('cipher')) {
       context.handle(_cipherMeta, cipher.isAcceptableOrUnknown(data['cipher']!, _cipherMeta));
     }
+    if (data.containsKey('remind_at')) {
+      context.handle(_remindAtMeta, remindAt.isAcceptableOrUnknown(data['remind_at']!, _remindAtMeta));
+    }
     return context;
   }
 
@@ -1377,6 +1390,7 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
       cardColor: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}card_color']),
       lock: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}lock'])!,
       cipher: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}cipher']),
+      remindAt: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}remind_at']),
     );
   }
 
@@ -1427,6 +1441,9 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
   /// Encrypted title, body and text of a locked note. While this is set,
   /// those three columns are empty.
   final String? cipher;
+
+  /// Floating yyyy-MM-ddTHH:mm at which to be reminded of the note.
+  final String? remindAt;
   const NoteRow({
     required this.id,
     required this.createdAt,
@@ -1453,6 +1470,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     this.cardColor,
     required this.lock,
     this.cipher,
+    this.remindAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1500,6 +1518,9 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     if (!nullToAbsent || cipher != null) {
       map['cipher'] = Variable<String>(cipher);
     }
+    if (!nullToAbsent || remindAt != null) {
+      map['remind_at'] = Variable<String>(remindAt);
+    }
     return map;
   }
 
@@ -1530,6 +1551,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       cardColor: cardColor == null && nullToAbsent ? const Value.absent() : Value(cardColor),
       lock: Value(lock),
       cipher: cipher == null && nullToAbsent ? const Value.absent() : Value(cipher),
+      remindAt: remindAt == null && nullToAbsent ? const Value.absent() : Value(remindAt),
     );
   }
 
@@ -1561,6 +1583,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       cardColor: serializer.fromJson<int?>(json['cardColor']),
       lock: serializer.fromJson<int>(json['lock']),
       cipher: serializer.fromJson<String?>(json['cipher']),
+      remindAt: serializer.fromJson<String?>(json['remindAt']),
     );
   }
   @override
@@ -1592,6 +1615,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       'cardColor': serializer.toJson<int?>(cardColor),
       'lock': serializer.toJson<int>(lock),
       'cipher': serializer.toJson<String?>(cipher),
+      'remindAt': serializer.toJson<String?>(remindAt),
     };
   }
 
@@ -1621,6 +1645,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     Value<int?> cardColor = const Value.absent(),
     int? lock,
     Value<String?> cipher = const Value.absent(),
+    Value<String?> remindAt = const Value.absent(),
   }) => NoteRow(
     id: id ?? this.id,
     createdAt: createdAt ?? this.createdAt,
@@ -1647,6 +1672,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     cardColor: cardColor.present ? cardColor.value : this.cardColor,
     lock: lock ?? this.lock,
     cipher: cipher.present ? cipher.value : this.cipher,
+    remindAt: remindAt.present ? remindAt.value : this.remindAt,
   );
   NoteRow copyWithCompanion(NotesCompanion data) {
     return NoteRow(
@@ -1675,6 +1701,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
       cardColor: data.cardColor.present ? data.cardColor.value : this.cardColor,
       lock: data.lock.present ? data.lock.value : this.lock,
       cipher: data.cipher.present ? data.cipher.value : this.cipher,
+      remindAt: data.remindAt.present ? data.remindAt.value : this.remindAt,
     );
   }
 
@@ -1705,7 +1732,8 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
           ..write('cardStyle: $cardStyle, ')
           ..write('cardColor: $cardColor, ')
           ..write('lock: $lock, ')
-          ..write('cipher: $cipher')
+          ..write('cipher: $cipher, ')
+          ..write('remindAt: $remindAt')
           ..write(')'))
         .toString();
   }
@@ -1737,6 +1765,7 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     cardColor,
     lock,
     cipher,
+    remindAt,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1766,7 +1795,8 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
           other.cardStyle == this.cardStyle &&
           other.cardColor == this.cardColor &&
           other.lock == this.lock &&
-          other.cipher == this.cipher);
+          other.cipher == this.cipher &&
+          other.remindAt == this.remindAt);
 }
 
 class NotesCompanion extends UpdateCompanion<NoteRow> {
@@ -1795,6 +1825,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
   final Value<int?> cardColor;
   final Value<int> lock;
   final Value<String?> cipher;
+  final Value<String?> remindAt;
   final Value<int> rowid;
   const NotesCompanion({
     this.id = const Value.absent(),
@@ -1822,6 +1853,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     this.cardColor = const Value.absent(),
     this.lock = const Value.absent(),
     this.cipher = const Value.absent(),
+    this.remindAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   NotesCompanion.insert({
@@ -1850,6 +1882,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     this.cardColor = const Value.absent(),
     this.lock = const Value.absent(),
     this.cipher = const Value.absent(),
+    this.remindAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt),
@@ -1880,6 +1913,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     Expression<int>? cardColor,
     Expression<int>? lock,
     Expression<String>? cipher,
+    Expression<String>? remindAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1908,6 +1942,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
       if (cardColor != null) 'card_color': cardColor,
       if (lock != null) 'lock': lock,
       if (cipher != null) 'cipher': cipher,
+      if (remindAt != null) 'remind_at': remindAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1938,6 +1973,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     Value<int?>? cardColor,
     Value<int>? lock,
     Value<String?>? cipher,
+    Value<String?>? remindAt,
     Value<int>? rowid,
   }) {
     return NotesCompanion(
@@ -1966,6 +2002,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
       cardColor: cardColor ?? this.cardColor,
       lock: lock ?? this.lock,
       cipher: cipher ?? this.cipher,
+      remindAt: remindAt ?? this.remindAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2048,6 +2085,9 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     if (cipher.present) {
       map['cipher'] = Variable<String>(cipher.value);
     }
+    if (remindAt.present) {
+      map['remind_at'] = Variable<String>(remindAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2082,6 +2122,7 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
           ..write('cardColor: $cardColor, ')
           ..write('lock: $lock, ')
           ..write('cipher: $cipher, ')
+          ..write('remindAt: $remindAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -11253,6 +11294,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'CREATE INDEX idx_notes_list ON notes (deleted_at, is_archived, is_pinned, updated_at)',
   );
   late final Index idxNotesFolder = Index('idx_notes_folder', 'CREATE INDEX idx_notes_folder ON notes (folder_id)');
+  late final Index idxNotesRemind = Index('idx_notes_remind', 'CREATE INDEX idx_notes_remind ON notes (remind_at)');
   late final Index idxRevNote = Index(
     'idx_rev_note',
     'CREATE INDEX idx_rev_note ON note_revisions (note_id, created_at)',
@@ -11325,6 +11367,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     glossaryEntries,
     idxNotesList,
     idxNotesFolder,
+    idxNotesRemind,
     idxRevNote,
     idxTasksDue,
     idxTasksParent,
@@ -11810,6 +11853,7 @@ typedef $$NotesTableCreateCompanionBuilder = NotesCompanion Function({
   Value<int?> cardColor,
   Value<int> lock,
   Value<String?> cipher,
+  Value<String?> remindAt,
   Value<int> rowid,
 });
 typedef $$NotesTableUpdateCompanionBuilder = NotesCompanion Function({
@@ -11838,6 +11882,7 @@ typedef $$NotesTableUpdateCompanionBuilder = NotesCompanion Function({
   Value<int?> cardColor,
   Value<int> lock,
   Value<String?> cipher,
+  Value<String?> remindAt,
   Value<int> rowid,
 });
 
@@ -11917,6 +11962,9 @@ class $$NotesTableFilterComposer extends Composer<_$AppDatabase, $NotesTable> {
 
   ColumnFilters<String> get cipher =>
       $composableBuilder(column: $table.cipher, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get remindAt =>
+      $composableBuilder(column: $table.remindAt, builder: (column) => ColumnFilters(column));
 }
 
 class $$NotesTableOrderingComposer extends Composer<_$AppDatabase, $NotesTable> {
@@ -11999,6 +12047,9 @@ class $$NotesTableOrderingComposer extends Composer<_$AppDatabase, $NotesTable> 
 
   ColumnOrderings<String> get cipher =>
       $composableBuilder(column: $table.cipher, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get remindAt =>
+      $composableBuilder(column: $table.remindAt, builder: (column) => ColumnOrderings(column));
 }
 
 class $$NotesTableAnnotationComposer extends Composer<_$AppDatabase, $NotesTable> {
@@ -12060,6 +12111,8 @@ class $$NotesTableAnnotationComposer extends Composer<_$AppDatabase, $NotesTable
   GeneratedColumn<int> get lock => $composableBuilder(column: $table.lock, builder: (column) => column);
 
   GeneratedColumn<String> get cipher => $composableBuilder(column: $table.cipher, builder: (column) => column);
+
+  GeneratedColumn<String> get remindAt => $composableBuilder(column: $table.remindAt, builder: (column) => column);
 }
 
 class $$NotesTableTableManager
@@ -12112,6 +12165,7 @@ class $$NotesTableTableManager
                 Value<int?> cardColor = const Value.absent(),
                 Value<int> lock = const Value.absent(),
                 Value<String?> cipher = const Value.absent(),
+                Value<String?> remindAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => NotesCompanion(
                 id: id,
@@ -12139,6 +12193,7 @@ class $$NotesTableTableManager
                 cardColor: cardColor,
                 lock: lock,
                 cipher: cipher,
+                remindAt: remindAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -12168,6 +12223,7 @@ class $$NotesTableTableManager
                 Value<int?> cardColor = const Value.absent(),
                 Value<int> lock = const Value.absent(),
                 Value<String?> cipher = const Value.absent(),
+                Value<String?> remindAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => NotesCompanion.insert(
                 id: id,
@@ -12195,6 +12251,7 @@ class $$NotesTableTableManager
                 cardColor: cardColor,
                 lock: lock,
                 cipher: cipher,
+                remindAt: remindAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

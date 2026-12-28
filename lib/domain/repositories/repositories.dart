@@ -79,6 +79,10 @@ abstract interface class NoteRepository {
   Future<void> setPinned(String id, bool value);
   Future<void> setFavorite(String id, bool value);
   Future<void> setArchived(String id, bool value);
+
+  /// When to be reminded of it; null = not at all.
+  Future<void> setReminder(String id, DateTime? at);
+  Stream<List<Note>> watchReminders();
   Future<void> trash(String id);
   Future<void> restore(String id);
   Future<void> deleteForever(String id);

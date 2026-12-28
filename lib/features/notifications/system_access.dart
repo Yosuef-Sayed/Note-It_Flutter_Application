@@ -8,10 +8,10 @@ import 'package:flutter/services.dart';
 abstract final class SystemAccess {
   static const _channel = MethodChannel('noteit/system');
 
-  static Future<bool> _ask(String method) async {
+  static Future<bool> _ask(String method, [Object? arguments]) async {
     if (!Platform.isAndroid) return true;
     try {
-      return await _channel.invokeMethod<bool>(method) ?? true;
+      return await _channel.invokeMethod<bool>(method, arguments) ?? true;
     } on MissingPluginException {
       return true;
     } on PlatformException {
@@ -23,4 +23,7 @@ abstract final class SystemAccess {
   static Future<bool> isBatteryUnrestricted() => _ask('isBatteryUnrestricted');
   static Future<void> openFullScreenSettings() => _ask('openFullScreenSettings');
   static Future<void> openBatterySettings() => _ask('openBatterySettings');
+
+  /// The phone's page for the app's notifications, or for one kind of them.
+  static Future<void> openNotificationSettings({String? channel}) => _ask('openNotificationSettings', channel);
 }

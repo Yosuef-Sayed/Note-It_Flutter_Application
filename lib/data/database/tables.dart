@@ -41,6 +41,7 @@ class Tags extends Table with SyncColumns {
 @DataClassName('NoteRow')
 @TableIndex(name: 'idx_notes_list', columns: {#deletedAt, #isArchived, #isPinned, #updatedAt})
 @TableIndex(name: 'idx_notes_folder', columns: {#folderId})
+@TableIndex(name: 'idx_notes_remind', columns: {#remindAt})
 class Notes extends Table with SyncColumns {
   TextColumn get title => text().withDefault(const Constant(''))();
   TextColumn get body => text().withDefault(const Constant(''))();
@@ -79,6 +80,10 @@ class Notes extends Table with SyncColumns {
   /// Encrypted title, body and text of a locked note. While this is set,
   /// those three columns are empty.
   TextColumn get cipher => text().nullable()();
+
+  // v4
+  /// Floating yyyy-MM-ddTHH:mm at which to be reminded of the note.
+  TextColumn get remindAt => text().nullable()();
 }
 
 /// Local-only edit history (not synced): snapshots taken when a note is

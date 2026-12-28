@@ -11,7 +11,6 @@ import '../../core/services/settings_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/card_styles.dart';
-import '../../core/utils/formatters.dart';
 import '../../core/widgets/ink_slider.dart';
 import '../../core/widgets/paper.dart';
 import '../../core/widgets/pickers.dart';
@@ -25,7 +24,6 @@ import '../notifications/notification_service.dart';
 import '../notifications/permission_card.dart';
 import '../onboarding/product_tour.dart';
 import '../synchronization/sync_service.dart';
-import '../tasks/widgets/task_pickers.dart';
 import 'accent_row.dart';
 
 const kSupportEmail = 'yousef.sayed.hafeez@gmail.com';
@@ -176,68 +174,13 @@ class SettingsView extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(Gap.md, Gap.md, Gap.md, 0),
                   child: PermissionCard(needsExact: true),
                 ),
-                SwitchListTile(
-                  title: Text('daily_summary'.tr),
-                  subtitle: Text('${'daily_summary_desc'.tr} · ${Fmt.minuteOfDay(s.dailySummaryMinute.value)}'),
-                  value: s.dailySummary.value,
-                  onChanged: (v) async {
-                    if (v && ns.permissionGranted.value != true) await ns.requestPermission();
-                    await s.setDailySummary(v);
-                    await ns.rescheduleAll();
-                  },
+                ListTile(
+                  leading: const Icon(Icons.notifications_none_rounded),
+                  title: Text('notify_settings'.tr),
+                  subtitle: Text('notify_settings_desc'.tr),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Get.toNamed(Routes.notifications),
                 ),
-                if (s.dailySummary.value)
-                  ListTile(
-                    leading: const Icon(Icons.schedule_rounded),
-                    title: Text('summary_time'.tr),
-                    subtitle: Text(Fmt.minuteOfDay(s.dailySummaryMinute.value)),
-                    onTap: () async {
-                      final m = await TaskPickers.time(context, initial: s.dailySummaryMinute.value);
-                      if (m == null) return;
-                      await s.setDailySummary(true, minute: m);
-                      await ns.rescheduleAll();
-                    },
-                  ),
-                ChoiceTile<int?>(
-                  icon: Icons.notifications_none_rounded,
-                  title: 'default_reminder'.tr,
-                  help: 'default_reminder_help'.tr,
-                  value: s.defaultReminder.value,
-                  onChanged: s.setDefaultReminder,
-                  options: [for (final o in TaskPickers.reminderOptions) Option(o, TaskPickers.reminderLabel(o))],
-                ),
-                SwitchListTile(
-                  title: Text('auto_reminders'.tr),
-                  subtitle: Text('auto_reminders_desc'.tr),
-                  value: s.autoReminders.value,
-                  onChanged: (v) async {
-                    if (v && ns.permissionGranted.value != true) await ns.requestPermission();
-                    await s.setAutoReminders(v);
-                    await ns.rescheduleAll();
-                  },
-                ),
-                SwitchListTile(
-                  title: Text('flash_reminder'.tr),
-                  subtitle: Text('${'flash_reminder_desc'.tr} · ${Fmt.minuteOfDay(s.flashcardReminderMinute.value)}'),
-                  value: s.flashcardReminder.value,
-                  onChanged: (v) async {
-                    if (v && ns.permissionGranted.value != true) await ns.requestPermission();
-                    await s.setFlashcardReminder(enabled: v);
-                    await ns.rescheduleAll();
-                  },
-                ),
-                if (s.flashcardReminder.value)
-                  ListTile(
-                    leading: const Icon(Icons.schedule_rounded),
-                    title: Text('reminder_time'.tr),
-                    subtitle: Text(Fmt.minuteOfDay(s.flashcardReminderMinute.value)),
-                    onTap: () async {
-                      final m = await TaskPickers.time(context, initial: s.flashcardReminderMinute.value);
-                      if (m == null) return;
-                      await s.setFlashcardReminder(minute: m);
-                      await ns.rescheduleAll();
-                    },
-                  ),
                 _nav(Icons.alarm_rounded, 'reminders'.tr, Routes.reminders),
               ],
             ),

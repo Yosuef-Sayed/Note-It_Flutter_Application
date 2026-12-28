@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 
 import '../../data/database/app_database.dart';
 import '../theme/app_colors.dart';
+import 'notify_kind.dart';
 
 /// User preferences, persisted in the local key/value table and exposed as
 /// reactive values. Loaded once at startup so the first frame is themed.
@@ -64,6 +65,14 @@ class SettingsService extends GetxService {
   /// Heads-up for timed or important tasks that have no reminder set.
   final autoReminders = true.obs;
   final flashcardReminder = true.obs;
+
+  /// Kinds of notification switched off, and sounds that aren't the default,
+  /// by [NotifyKind] name.
+  final notifyOff = <String>{}.obs;
+  final notifySounds = <String, String>{}.obs;
+
+  /// Alarm tone the timer rings with.
+  final timerSound = 'chime'.obs;
   final flashcardReminderMinute = (19 * 60).obs;
   final pomoFocus = 25.obs;
   final pomoShort = 5.obs;
@@ -100,6 +109,9 @@ class SettingsService extends GetxService {
     pomo: 'pref.pomodoro',
     autoReminders: 'pref.autoReminders',
     flash: 'pref.flashcardReminder',
+    notifyOff: 'pref.notifyOff',
+    notifySounds: 'pref.notifySounds',
+    timerSound: 'pref.timerSound',
     flashMinute: 'pref.flashcardReminderMinute',
   );
 
@@ -141,6 +153,12 @@ class SettingsService extends GetxService {
     tourDone.value = m[_k.tour] == 'true';
     autoReminders.value = m[_k.autoReminders] != 'false';
     flashcardReminder.value = m[_k.flash] != 'false';
+    notifyOff.assignAll((m[_k.notifyOff] ?? '').split(',').where((k) => k.isNotEmpty));
+    notifySounds.value = {
+      for (final pair in (m[_k.notifySounds] ?? '').split(',').map((p) => p.split(':')))
+        if (pair.length == 2 && NotifySound.all.contains(pair[1])) pair[0]: pair[1],
+    };
+    timerSound.value = m[_k.timerSound] ?? 'chime';
     flashcardReminderMinute.value = (int.tryParse(m[_k.flashMinute] ?? '') ?? 19 * 60).clamp(0, 1439);
     final pomo = (m[_k.pomo] ?? '').split(',').map(int.tryParse).toList();
     if (pomo.length == 4 && pomo.every((x) => x != null && x > 0 && x <= 180)) {
@@ -284,6 +302,38 @@ class SettingsService extends GetxService {
   Future<void> setTourDone(bool v) async {
     tourDone.value = v;
     await _set(_k.tour, '$v');
+  }
+
+  bool notifies(NotifyKind k) => switch (k) {
+    NotifyKind.summary => dailySummary.value,
+    NotifyKind.cards => flashcardReminder.value,
+    // A timer that ends without a word would be no timer.
+    NotifyKind.focus => true,
+    _ => !notifyOff.contains(k.name),
+  };
+
+  Future<void> setNotifies(NotifyKind k, bool on) async {
+    switch (k) {
+      case NotifyKind.summary:
+        await setDailySummary(on);
+      case NotifyKind.cards:
+        await setFlashcardReminder(enabled: on);
+      default:
+        on ? notifyOff.remove(k.name) : notifyOff.add(k.name);
+        await _set(_k.notifyOff, notifyOff.join(','));
+    }
+  }
+
+  String soundOf(NotifyKind k) => notifySounds[k.name] ?? k.defaultSound;
+
+  Future<void> setSound(NotifyKind k, String sound) async {
+    notifySounds[k.name] = sound;
+    await _set(_k.notifySounds, notifySounds.entries.map((e) => '${e.key}:${e.value}').join(','));
+  }
+
+  Future<void> setTimerSound(String v) async {
+    timerSound.value = v;
+    await _set(_k.timerSound, v);
   }
 
   Future<void> setAutoReminders(bool v) async {

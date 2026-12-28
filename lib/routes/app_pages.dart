@@ -13,6 +13,7 @@ import '../features/home_widgets/widgets_view.dart';
 import '../features/model_management/models_view.dart';
 import '../features/notes/note_router.dart';
 import '../features/notes/trash_archive_view.dart';
+import '../features/notifications/notification_settings_view.dart';
 import '../features/notifications/reminders_view.dart';
 import '../features/onboarding/onboarding_view.dart';
 import '../features/organization/organize_view.dart';
@@ -58,6 +59,7 @@ abstract final class AppPages {
     GetPage(name: Routes.privateSpace, page: () => const PrivateSpaceView()),
     GetPage(name: Routes.archive, page: () => const ArchiveView()),
     GetPage(name: Routes.reminders, page: () => const RemindersView()),
+    GetPage(name: Routes.notifications, page: () => const NotificationSettingsView()),
     GetPage(name: Routes.flashcards, page: () => const FlashcardsView()),
     GetPage(name: Routes.clock, page: () => const ClockView()),
     GetPage(

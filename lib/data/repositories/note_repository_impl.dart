@@ -197,6 +197,7 @@ class NoteRepositoryImpl implements NoteRepository {
     sourceCaptureId: r.read(_t.sourceCaptureId),
     cardStyle: r.read(_t.cardStyle),
     cardColor: r.read(_t.cardColor),
+    remindAt: decodeLocalTime(r.read(_t.remindAt)),
   );
 
   @override
@@ -428,6 +429,16 @@ class NoteRepositoryImpl implements NoteRepository {
 
   @override
   Future<void> setArchived(String id, bool v) => _patch(id, NotesCompanion(isArchived: Value(v)));
+
+  @override
+  Future<void> setReminder(String id, DateTime? at) => _patch(id, NotesCompanion(remindAt: Value(encodeLocalTime(at))));
+
+  /// Rows only: a locked note keeps its title to itself.
+  @override
+  Stream<List<Note>> watchReminders() =>
+      (_db.select(_t)..where((n) => n.remindAt.isNotNull() & n.deletedAt.isNull() & n.trashedAt.isNull())).watch().map(
+        (rows) => [for (final r in rows) r.toEntity()],
+      );
 
   @override
   Future<void> trash(String id) =>

@@ -64,6 +64,7 @@ class Note {
     this.cardColor,
     this.lock = LockLevel.open,
     this.isSealed = false,
+    this.remindAt,
   });
 
   final String id;
@@ -91,6 +92,9 @@ class Note {
   /// The contents are encrypted: [title], [body] and [plainText] are empty
   /// until the note is unlocked.
   final bool isSealed;
+
+  /// Local wall-clock time to be reminded of it.
+  final DateTime? remindAt;
 
   bool get isLocked => lock != LockLevel.open;
   bool get isCode => kind == NoteKind.code;
@@ -155,6 +159,7 @@ class Note {
     cardColor: clearCardColor ? null : (cardColor ?? this.cardColor),
     lock: lock ?? this.lock,
     isSealed: isSealed ?? this.isSealed,
+    remindAt: remindAt,
     title: title ?? this.title,
     body: body ?? this.body,
     plainText: plainText ?? this.plainText,

@@ -64,7 +64,7 @@ class MainActivity : FlutterActivity() {
     }
 
     /** Special access for alarms: what is granted, and where to change it. */
-    private fun system(method: String): Boolean? = when (method) {
+    private fun system(method: String, argument: Any?): Boolean? = when (method) {
         "canShowFullScreen" ->
             Build.VERSION.SDK_INT < 34 ||
                 getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
@@ -78,6 +78,13 @@ class MainActivity : FlutterActivity() {
             } else {
                 true
             }
+        "openNotificationSettings" -> open(
+            Intent(
+                if (argument is String) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+            )
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, argument as? String),
+        )
         "openBatterySettings" ->
             open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         else -> null
@@ -111,7 +118,7 @@ class MainActivity : FlutterActivity() {
                     shieldScreen(call.arguments == true)
                     result.success(null)
                 } else {
-                    system(call.method)?.let(result::success) ?: result.notImplemented()
+                    system(call.method, call.arguments)?.let(result::success) ?: result.notImplemented()
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/widgets").setMethodCallHandler(::widgets)

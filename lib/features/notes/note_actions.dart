@@ -17,6 +17,7 @@ import '../privacy/unlock_panel.dart';
 import '../shared/stores.dart';
 import 'appearance_sheet.dart';
 import 'export/export_files.dart';
+import 'note_reminder.dart';
 import 'note_export.dart';
 
 /// Long-press / overflow actions shared by the notes list and editor.
@@ -110,6 +111,16 @@ abstract final class NoteActions {
               if (picked == null) return;
               final fresh = await _repo.getNote(note.id);
               if (fresh != null) await _repo.save(fresh.copyWith(tagIds: picked));
+            },
+          ),
+          SheetAction(
+            icon: NoteReminder.isSet(note) ? Icons.notifications_active_rounded : Icons.notification_add_outlined,
+            label: 'remind_me'.tr,
+            trailing: NoteReminder.isSet(note) ? Text(NoteReminder.describe(note.remindAt!)) : null,
+            onTap: () async {
+              Get.back();
+              final fresh = await _repo.getNote(note.id);
+              if (fresh != null) await NoteReminder.choose(fresh);
             },
           ),
           for (final (level, icon, label) in [

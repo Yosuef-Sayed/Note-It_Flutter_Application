@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart' hide Value;
 
 import '../../core/di/injector.dart';
+import '../../core/services/notify_kind.dart';
+import '../../core/services/settings_service.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/services/clock_math.dart';
 import '../../routes/app_routes.dart';
@@ -105,7 +107,7 @@ class AlarmEntry {
 }
 
 /// Original tones shipped in assets/sounds (see tool/make_sounds.py).
-const alarmSounds = ['dawn', 'chime', 'bloom', 'pulse'];
+const alarmSounds = ['dawn', 'chime', 'bloom', 'oasis', 'lighthouse', 'pulse'];
 
 /// Alarm ids reserved for the timer (user alarms are small autoincrement ids).
 const kTimerAlarmId = 900001;
@@ -255,9 +257,10 @@ class AlarmService extends GetxService {
     for (final id in previous.difference(want.keys.toSet())) {
       await ns.cancelAlert(NotificationService.preAlarmId(id));
     }
+    final wanted = Get.find<SettingsService>().notifies(NotifyKind.alarms);
     for (final MapEntry(key: id, value: (a, at)) in want.entries) {
       final when = at.subtract(preAlarm);
-      if (when.isAfter(now)) {
+      if (wanted && when.isAfter(now)) {
         await ns.schedulePreAlarm(nativeId: id, at: when, ringsAt: at, label: a.label);
       } else {
         await ns.cancelAlert(NotificationService.preAlarmId(id));
@@ -399,7 +402,7 @@ class AlarmService extends GetxService {
     alarmSettings: AlarmSettings(
       id: kTimerAlarmId,
       dateTime: at,
-      assetAudioPath: 'assets/sounds/chime.wav',
+      assetAudioPath: _asset(Get.find<SettingsService>().timerSound.value),
       loopAudio: true,
       androidStopAlarmOnTermination: false,
       vibrate: true,

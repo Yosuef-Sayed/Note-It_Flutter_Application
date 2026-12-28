@@ -5,7 +5,7 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-const kSchemaVersion = 3;
+const kSchemaVersion = 4;
 
 @DriftDatabase(
   tables: [
@@ -91,6 +91,10 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(tasks, tasks.whenPhrase);
         await m.addColumn(attachments, attachments.isEncrypted);
         await m.addColumn(captures, captures.quality);
+      }
+      if (from < 4) {
+        await m.addColumn(notes, notes.remindAt);
+        await m.createIndex(idxNotesRemind);
       }
     },
     beforeOpen: (details) async {

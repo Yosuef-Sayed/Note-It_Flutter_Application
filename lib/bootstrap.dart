@@ -123,6 +123,7 @@ Future<void> _bootstrapIdle() async {
   await _guard(models.init);
   await _guard(Get.find<RecorderService>().init);
   await _guard(() => EmptyItems(sl(), sl(), sl(), sl()).sweep());
+  await _guard(Get.find<NotificationService>().installSounds);
   await _guard(Get.find<NotificationService>().rescheduleAll);
   Get.find<NotificationService>().follow();
   await _guard(HomeWidgetService.to.init);
