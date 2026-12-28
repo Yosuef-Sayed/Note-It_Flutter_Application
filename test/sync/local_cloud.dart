@@ -49,7 +49,7 @@ class LocalCloud {
 
   Future<void> givePlan(String user, String plan) => sql(
     "select public.srv_apply_purchase('google_play', 'token-$user-$plan', '$user', 'nauta_$plan', 'active', true, "
-    "now(), now() + interval '30 days', null, null, null, false)",
+    "now(), now() + interval '30 days', null, null, null, false, 'monthly')",
   );
 
   Directory get _objects => Directory(p.join(dir, 'objects'));
@@ -169,9 +169,6 @@ class LocalApi implements CloudApi {
   Future<Map<String, dynamic>> accountState() => _map('select public.account_state()');
   @override
   Future<Map<String, dynamic>> accountContents() => _map('select public.account_contents()');
-  @override
-  Future<Map<String, dynamic>> redeem(String code, {String? plan}) =>
-      _map('select public.redeem_code(${_q(code)}, ${plan == null ? 'null' : _q(plan)})');
   @override
   Future<Map<String, dynamic>> beginUpload(String id, String sha256, int bytes) =>
       _map('select public.begin_upload(${_q(id)}, ${_q(sha256)}, $bytes)');

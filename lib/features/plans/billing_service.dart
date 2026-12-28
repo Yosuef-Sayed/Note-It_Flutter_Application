@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
@@ -12,8 +11,19 @@ import '../../core/localization/app_translations.dart';
 import '../../core/widgets/common.dart';
 import '../synchronization/cloud_api.dart';
 import '../synchronization/sync_service.dart';
+import 'account_state.dart';
 import 'plan.dart';
 import 'plan_service.dart';
+
+/// What the store asks for a plan, paid by the month or by the year.
+class StoreOffer {
+  const StoreOffer({required this.price, required this.amount, this.product});
+
+  /// As the store writes it, in the currency the person pays in.
+  final String price;
+  final double amount;
+  final ProductDetails? product;
+}
 
 /// Sells the paid plans through Google Play.
 ///
@@ -26,14 +36,13 @@ class BillingService extends GetxService {
   /// developer account and products in App Store Connect.
   static const _appleReady = bool.fromEnvironment('APPLE_PURCHASES');
 
-  static String productOf(Plan p) => 'nauta_${p.name}';
+  /// On Google Play a plan is one subscription that can be paid in two ways;
+  /// the App Store has a product for each way.
   static Plan? planOf(String product) =>
-      Plan.values.firstWhereOrNull((p) => p != Plan.basic && productOf(p) == product);
+      Plan.values.firstWhereOrNull((p) => p != Plan.basic && product.split('_').skip(1).firstOrNull == p.name);
 
-  final available = false.obs;
-
-  /// The normal monthly offer of each paid plan, with the store's price.
-  final offers = <Plan, ProductDetails>{}.obs;
+  /// The normal price of each paid plan, by the month and by the year.
+  final offers = <(Plan, Period), StoreOffer>{}.obs;
 
   /// The plan a purchase is under way for.
   final buying = Rxn<Plan>();
@@ -41,16 +50,15 @@ class BillingService extends GetxService {
   /// Waiting for a payment that is made outside the app, e.g. cash at a shop.
   final awaitingPayment = false.obs;
 
-  List<ProductDetails> _all = const [];
   StreamSubscription<List<PurchaseDetails>>? _sub;
   StreamSubscription<String?>? _userSub;
   Timer? _settle;
 
   SyncService get _sync => Get.find<SyncService>();
-  static bool get _android => !kIsWeb && Platform.isAndroid;
+  static bool get onGooglePlay => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   Future<BillingService> init() async {
-    if (!_sync.configured || !(_android || _appleReady)) return this;
+    if (!_sync.configured || !(onGooglePlay || _appleReady)) return this;
     // Listening from the start: purchases finished while the app was closed
     // arrive here.
     _sub = InAppPurchase.instance.purchaseStream.listen(_onPurchases, onError: (_) => buying.value = null);
@@ -63,13 +71,21 @@ class BillingService extends GetxService {
   Future<void> load() async {
     if (_sub == null || offers.isNotEmpty) return;
     if (!await InAppPurchase.instance.isAvailable()) return;
-    final r = await InAppPurchase.instance.queryProductDetails({productOf(Plan.smart), productOf(Plan.genius)});
-    _all = r.productDetails;
-    offers.assignAll({
-      for (final d in _all)
-        if (planOf(d.id) case final p? when _offerOf(d)?.offerId == null) p: d,
+    final r = await InAppPurchase.instance.queryProductDetails({
+      for (final p in Plan.values.skip(1)) ...['nauta_${p.name}', if (!onGooglePlay) 'nauta_${p.name}_yearly'],
     });
-    available.value = offers.isNotEmpty;
+    offers.assignAll({
+      for (final d in r.productDetails)
+        if ((planOf(d.id), _periodOf(d)) case (final p?, final period?))
+          (p, period): StoreOffer(price: d.price, amount: d.rawPrice, product: d),
+    });
+  }
+
+  /// Null for something that isn't a normal price, such as a special offer.
+  static Period? _periodOf(ProductDetails d) {
+    if (d is! GooglePlayProductDetails) return d.id.endsWith('_yearly') ? Period.year : Period.month;
+    final o = _offerOf(d);
+    return o == null || o.offerId != null ? null : Period.values.firstWhereOrNull((p) => p.basePlan == o.basePlanId);
   }
 
   static SubscriptionOfferDetailsWrapper? _offerOf(ProductDetails d) =>
@@ -77,25 +93,44 @@ class BillingService extends GetxService {
       ? d.productDetails.subscriptionOfferDetails![d.subscriptionIndex!]
       : null;
 
-  /// Google calls each price of a plan an offer; a code unlocks the one with
-  /// its tag.
-  ProductDetails? discounted(Plan p, String tag) =>
-      _all.firstWhereOrNull((d) => planOf(d.id) == p && (_offerOf(d)?.offerTags.contains(tag) ?? false));
+  /// How much of 12 monthly payments one yearly payment saves, in percent.
+  /// Worked out from the two prices the store asks, or null when it can't be.
+  int? savingOf(Plan p) {
+    final month = offers[(p, Period.month)]?.amount, year = offers[(p, Period.year)]?.amount;
+    if (month == null || year == null || month <= 0 || year <= 0) return null;
+    final saved = ((1 - year / (12 * month)) * 100).floor();
+    return saved > 0 ? saved : null;
+  }
 
-  Future<void> buy(Plan plan, {String? offerTag}) async {
-    final product = offerTag == null ? offers[plan] : discounted(plan, offerTag);
-    final user = _sync.api.user;
+  /// What happens to the time already paid for when a plan is changed.
+  static ReplacementMode changeFrom(AccountState now, Plan plan, Period period) {
+    if (plan == now.plan) {
+      // To yearly: paid now, and what is left of the month comes on top.
+      // To monthly: the paid year is used up first.
+      return period == Period.year ? ReplacementMode.chargeFullPrice : ReplacementMode.withoutProration;
+    }
+    // Smaller: the bigger plan stays until the time paid for is over.
+    if (plan.index < now.plan.index) return ReplacementMode.deferred;
+    // Bigger: only the difference, which Google can work out when both are
+    // paid equally often. Otherwise the full price, and the rest comes on top.
+    return period == now.period ? ReplacementMode.chargeProratedPrice : ReplacementMode.chargeFullPrice;
+  }
+
+  Future<void> buy(Plan plan, Period period) async {
+    final product = offers[(plan, period)]?.product, user = _sync.api.user;
     if (product == null || user == null) return Toast.show('plans_not_on_sale'.tr);
     buying.value = plan;
+    var asked = false;
     try {
       final PurchaseParam param;
-      if (_android) {
+      if (onGooglePlay) {
         final now = await _current();
-        final before = now == null ? null : planOf(now.productID);
-        if (before == plan) {
-          // Paid already, e.g. on a phone that was reset: only needs checking.
-          await _onPurchases([now!]);
-          return;
+        if (now != null) {
+          // Google knows what was bought but not how it is paid; the server
+          // does. This also finds what was paid for on a phone that was reset.
+          if (await _check(now) case final problem?) return _explain(problem);
+          final s = PlanService.to.state.value;
+          if (s.plan == plan && s.period == period) return;
         }
         param = GooglePlayPurchaseParam(
           productDetails: product,
@@ -106,20 +141,18 @@ class BillingService extends GetxService {
               ? null
               : ChangeSubscriptionParam(
                   oldPurchaseDetails: now,
-                  // Up: pay the difference now. Down: what was paid for
-                  // turns into a longer time on the smaller plan.
-                  replacementMode: plan.index > before!.index
-                      ? ReplacementMode.chargeProratedPrice
-                      : ReplacementMode.withTimeProration,
+                  replacementMode: changeFrom(PlanService.to.state.value, plan, period),
                 ),
         );
       } else {
         param = PurchaseParam(productDetails: product, applicationUserName: user.id);
       }
-      if (!await InAppPurchase.instance.buyNonConsumable(purchaseParam: param)) buying.value = null;
+      asked = await InAppPurchase.instance.buyNonConsumable(purchaseParam: param);
     } catch (_) {
-      buying.value = null;
       Toast.show('plans_buy_failed'.tr);
+    } finally {
+      // Otherwise the answer comes through [_onPurchases].
+      if (!asked) buying.value = null;
     }
   }
 
@@ -132,7 +165,7 @@ class BillingService extends GetxService {
 
   /// Looks for a subscription bought earlier, here or on another phone.
   Future<void> restore() async {
-    buying.value = Plan.smart;
+    buying.value = Plan.basic; // None in particular.
     try {
       final before = PlanService.to.plan.value;
       await InAppPurchase.instance.restorePurchases(applicationUserName: _sync.api.user?.id);
@@ -155,15 +188,21 @@ class BillingService extends GetxService {
 
   Future<void> _onPurchases(List<PurchaseDetails> list) async {
     for (final p in list) {
-      final plan = planOf(p.productID);
-      if (plan == null) continue;
+      // Google's answer to a closed payment sheet, and to a change that waits
+      // for the next payment, names no product.
+      final known = planOf(p.productID) != null;
+      if (!known && p.status == PurchaseStatus.purchased) {
+        buying.value = null;
+        await settle(always: true);
+        continue;
+      }
       switch (p.status) {
         case PurchaseStatus.pending:
           awaitingPayment.value = true;
           buying.value = null;
         case PurchaseStatus.purchased || PurchaseStatus.restored:
           awaitingPayment.value = false;
-          await _confirm(p, plan);
+          await _confirm(p);
           buying.value = null;
         case PurchaseStatus.error:
           buying.value = null;
@@ -174,52 +213,75 @@ class BillingService extends GetxService {
     }
   }
 
-  Future<void> _confirm(PurchaseDetails p, Plan plan, {bool quiet = false}) async {
-    if (_sync.api.user == null) return; // Looked at again after signing in.
+  /// Has the server look at a purchase. Null when it is this account's and
+  /// its plan is on, otherwise what is in the way.
+  Future<String?> _check(PurchaseDetails p) async {
     try {
       final r = await _sync.api.checkPurchase({
-        'platform': _android ? 'android' : 'ios',
+        'platform': onGooglePlay ? 'android' : 'ios',
         'token': p.verificationData.serverVerificationData,
       });
-      if (r['error'] case final String error) {
-        // Restoring quietly finds purchases of other accounts too.
-        if (!quiet && (p.status == PurchaseStatus.purchased || buying.value != null)) {
-          Toast.show(
-            (error == 'other_account' ? 'plans_other_account' : 'plans_check_failed').tr,
-            kind: ToastKind.error,
-          );
-        }
-        return;
-      }
+      if (r['error'] case final String error) return error;
       if (p.pendingCompletePurchase) await InAppPurchase.instance.completePurchase(p);
       final before = PlanService.to.plan.value;
       await _sync.refreshPlan();
-      if (PlanService.to.plan.value != before) {
+      final plan = PlanService.to.plan.value;
+      if (plan != before) {
         Toast.show('plans_welcome'.trWith({'plan': 'plan_${plan.name}'.tr}));
         unawaited(_sync.syncNow());
       }
+      return null;
     } catch (_) {
-      // Paid, but the server can't be reached. Tried again until it can.
-      if (!quiet) Toast.show('plans_check_later'.tr, kind: ToastKind.error);
-      _settle?.cancel();
-      _settle = Timer(const Duration(minutes: 1), () => _confirm(p, plan, quiet: true));
+      return _unreachable;
     }
   }
 
-  /// After signing in: a subscription on this phone the server hasn't heard
-  /// of, e.g. because the app was closed right after paying. Says nothing
-  /// unless it finds one.
-  Future<void> settle() async {
-    if (!_android || _sub == null || _sync.api.user == null) return;
+  static const _unreachable = 'unreachable';
+
+  static void _explain(String problem) => Toast.show(
+    switch (problem) {
+      'other_account' => 'plans_other_account',
+      _unreachable => 'sync_offline_now',
+      _ => 'plans_check_failed',
+    }.tr,
+    kind: ToastKind.error,
+  );
+
+  Future<void> _confirm(PurchaseDetails p, {bool quiet = false}) async {
+    if (_sync.api.user == null) return; // Looked at again after signing in.
+    final problem = await _check(p);
+    if (problem == null) return;
+    if (problem != _unreachable) {
+      // Restoring quietly finds purchases of other accounts too.
+      if (!quiet && (p.status == PurchaseStatus.purchased || buying.value != null)) _explain(problem);
+      return;
+    }
+    // Paid, but the server can't be reached. Tried again until it can.
+    if (!quiet) Toast.show('plans_check_later'.tr, kind: ToastKind.error);
+    _settle?.cancel();
+    _settle = Timer(const Duration(minutes: 1), () => _confirm(p, quiet: true));
+  }
+
+  /// After signing in and on coming back to the app: a subscription on this
+  /// phone the server hasn't heard of, e.g. because the app was closed right
+  /// after paying, or a code was used in the Play Store. Says nothing unless
+  /// it finds one.
+  Future<void> settle({bool always = false}) async {
+    if (!onGooglePlay || _sub == null || _sync.api.user == null || buying.value != null) return;
     try {
-      await _sync.refreshPlan(ifOlderThan: const Duration(minutes: 1));
-      if (PlanService.to.plan.value != Plan.basic) return;
+      if (!always && PlanService.to.plan.value != Plan.basic) return;
       final now = await _current();
-      if (now != null) await _confirm(now, planOf(now.productID)!, quiet: true);
+      if (now == null) return;
+      if (!always) await _sync.refreshPlan(ifOlderThan: const Duration(minutes: 1));
+      if (always || PlanService.to.plan.value == Plan.basic) await _confirm(now, quiet: true);
     } catch (_) {
       // The store isn't there; the plans screen offers to restore.
     }
   }
+
+  /// The Play Store's own page for a code. Only knows single-use ones.
+  static Future<void> redeemInStore(String code) =>
+      launchUrl(Uri.https('play.google.com', '/redeem', {'code': code}), mode: LaunchMode.externalApplication);
 
   /// Cancelling and paying are Google's own screens.
   static Future<void> manage() => launchUrl(

@@ -74,12 +74,20 @@ class UsageCard extends StatelessWidget {
         ? (s.status == 'on_hold' ? 'plan_on_hold' : 'plan_ended')
         : s.inGrace
         ? 'plan_grace'
-        : s.isGift
-        ? 'plan_gift_until'
-        : s.autoRenews
+        : s.trial
+        ? (s.autoRenews ? 'plan_trial_renews' : 'plan_trial_until')
+        : s.nextPlan != null && s.nextPlan != s.plan
+        ? 'plan_next'
+        : !s.autoRenews
+        ? 'plan_until'
+        : s.period == null
         ? 'plan_renews'
-        : 'plan_until';
-    return key.trWith({'date': date, 'plan': 'plan_${(s.lapsed ? s.lastPlan : s.plan)?.name ?? Plan.basic.name}'.tr});
+        : 'plan_renews_${s.period!.name}';
+    return key.trWith({
+      'date': date,
+      'plan': 'plan_${(s.lapsed ? s.lastPlan : s.plan)?.name ?? Plan.basic.name}'.tr,
+      'next': 'plan_${(s.nextPlan ?? Plan.basic).name}'.tr,
+    });
   }
 }
 

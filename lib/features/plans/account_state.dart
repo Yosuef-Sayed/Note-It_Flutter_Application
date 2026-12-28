@@ -15,6 +15,9 @@ class AccountState {
     this.autoRenews = false,
     this.expiresAt,
     this.lastPlan,
+    this.period,
+    this.trial = false,
+    this.nextPlan,
   });
 
   final Plan plan;
@@ -30,6 +33,15 @@ class AccountState {
   final DateTime? expiresAt;
   final Plan? lastPlan;
 
+  /// How it is paid; null when the store hasn't said.
+  final Period? period;
+
+  /// Free for now, because of a promo code.
+  final bool trial;
+
+  /// The smaller plan that was chosen to follow this one.
+  final Plan? nextPlan;
+
   bool get isPaid => plan != Plan.basic;
 
   /// The server has said how much room there is.
@@ -39,7 +51,6 @@ class AccountState {
   bool roomierThan(AccountState other) =>
       mediaLimit > other.mediaLimit ||
       (other.textLimit != null && (textLimit == null || textLimit! > other.textLimit!));
-  bool get isGift => source == 'promo';
 
   /// A payment didn't go through; the plan goes on for now.
   bool get inGrace => isPaid && status == 'grace';
@@ -64,6 +75,9 @@ class AccountState {
       autoRenews: e['auto_renews'] == true,
       expiresAt: DateTime.tryParse('${e['expires_at']}')?.toUtc(),
       lastPlan: e['plan'] == null ? null : Plan.parse(e['plan']),
+      period: Period.parse(e['period']),
+      trial: e['trial'] == true,
+      nextPlan: e['next_plan'] == null ? null : Plan.parse(e['next_plan']),
     );
   }
 

@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:in_app_purchase_android/billing_client_wrappers.dart' show ReplacementMode;
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../../core/localization/app_translations.dart';
@@ -10,8 +13,8 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/paper.dart';
+import '../../core/widgets/pickers.dart';
 import '../../routes/app_routes.dart';
-import '../synchronization/cloud_api.dart';
 import '../synchronization/sync_service.dart';
 import 'account_state.dart';
 import 'billing_service.dart';
@@ -19,7 +22,8 @@ import 'plan.dart';
 import 'plan_service.dart';
 import 'usage_card.dart';
 
-/// The three plans side by side, what each adds, and a place for a code.
+/// The three plans, what each adds and costs by the month or the year, and a
+/// place for a promo code.
 class PlansView extends StatefulWidget {
   const PlansView({super.key});
   @override
@@ -29,10 +33,13 @@ class PlansView extends StatefulWidget {
 class _PlansViewState extends State<PlansView> {
   final _billing = Get.find<BillingService>(), _sync = Get.find<SyncService>();
 
+  /// Chosen here. Until then it follows how the plan is paid now.
+  Period? _chosen;
+
   @override
   void initState() {
     super.initState();
-    unawaited(_billing.load());
+    unawaited(_billing.load().catchError((Object _) {}));
     if (_sync.signedIn) unawaited(_sync.refreshPlan().catchError((Object _) {}));
   }
 
@@ -42,7 +49,9 @@ class _PlansViewState extends State<PlansView> {
     return Scaffold(
       appBar: AppBar(title: Text('plans'.tr)),
       body: Obx(() {
-        final s = PlanService.to.state.value, signedIn = _sync.signedIn;
+        final s = PlanService.to.state.value, signedIn = _sync.signedIn, onSale = _billing.offers.isNotEmpty;
+        final period = _chosen ?? s.period ?? Period.month;
+        final saving = [for (final p in Plan.values) ?_billing.savingOf(p)];
         return ListView(
           padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.md, Gap.xl, Gap.xxxl),
           children: [
@@ -51,8 +60,22 @@ class _PlansViewState extends State<PlansView> {
             Text('plans_body'.tr, style: context.text.bodyMedium?.copyWith(color: t.inkSoft)),
             const SizedBox(height: Gap.xl),
             if (signedIn) ...[const UsageCard(link: false), const SizedBox(height: Gap.xl)],
+            InkSegmented<Period>(
+              value: period,
+              options: [for (final p in Period.values) Option(p, 'pay_${p.name}'.tr)],
+              onChanged: (p) => setState(() => _chosen = p),
+            ),
+            const SizedBox(height: Gap.sm),
+            Text(
+              saving.isEmpty
+                  ? 'pay_same_plan'.tr
+                  : 'pay_year_saves'.trWith({'percent': Fmt.number(saving.reduce(math.max))}),
+              style: context.text.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: Gap.lg),
             for (final p in Plan.values) ...[
-              _PlanCard(plan: p, state: s, signedIn: signedIn),
+              _PlanCard(plan: p, period: period, state: s, signedIn: signedIn),
               const SizedBox(height: Gap.md),
             ],
             if (_billing.awaitingPayment.value)
@@ -60,18 +83,19 @@ class _PlansViewState extends State<PlansView> {
                 padding: const EdgeInsets.only(bottom: Gap.md),
                 child: Text('plans_awaiting'.tr, style: context.text.bodyMedium),
               ),
-            if (_sync.configured) ...[
+            if (_sync.configured && BillingService.onGooglePlay) ...[
               const SizedBox(height: Gap.md),
-              if (signedIn) const _CodeField(),
-              if (signedIn && _billing.available.value)
-                TextButton(
-                  onPressed: _billing.buying.value != null ? null : _billing.restore,
-                  child: Text('plans_restore'.tr),
-                ),
+              const _PromoCard(),
+              const SizedBox(height: Gap.md),
             ],
-            if (_billing.available.value) ...[
+            if (signedIn && onSale)
+              TextButton(
+                onPressed: _billing.buying.value != null ? null : _billing.restore,
+                child: Text('plans_restore'.tr),
+              ),
+            if (onSale) ...[
               const SizedBox(height: Gap.sm),
-              Text('plans_terms'.tr, style: context.text.bodySmall, textAlign: TextAlign.center),
+              Text('plans_terms_${period.name}'.tr, style: context.text.bodySmall, textAlign: TextAlign.center),
             ],
           ],
         );
@@ -80,9 +104,12 @@ class _PlansViewState extends State<PlansView> {
   }
 }
 
+String _dateOf(DateTime? d) => d == null ? '' : DateFormat.yMMMMd(Get.locale?.languageCode).format(d.toLocal());
+
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.plan, required this.state, required this.signedIn});
+  const _PlanCard({required this.plan, required this.period, required this.state, required this.signedIn});
   final Plan plan;
+  final Period period;
   final AccountState state;
   final bool signedIn;
 
@@ -145,101 +172,113 @@ class _PlanCard extends StatelessWidget {
 
   Widget _action(BuildContext context, BillingService billing) {
     if (plan == Plan.basic) return Text('plan_free'.tr, style: context.text.titleMedium);
-    if (signedIn && state.plan == plan) {
-      return state.source == 'google_play'
-          ? OutlinedButton(onPressed: BillingService.manage, child: Text('plan_manage'.tr))
-          : const SizedBox.shrink();
-    }
-    final offer = billing.offers[plan];
-    final price = offer?.price ?? '\u2066\$${plan.monthlyUsd}\u2069';
-    final busy = billing.buying.value;
+    final offer = billing.offers[(plan, period)];
+    final mine = signedIn && state.plan == plan, paid = signedIn && state.isPaid && state.source == 'google_play';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('plan_monthly'.trWith({'price': price}), style: context.text.titleMedium),
-        Text('plan_intro_price'.tr, style: context.text.bodySmall),
-        const SizedBox(height: Gap.sm),
-        if (offer == null)
-          Text('plans_not_on_sale'.tr, style: context.text.bodySmall)
+        if (offer != null) _Price(offer: offer, period: period, saving: billing.savingOf(plan)),
+        if (mine && (offer == null || state.period == null || state.period == period)) ...[
+          if (paid) OutlinedButton(onPressed: BillingService.manage, child: Text('plan_manage'.tr)),
+        ] else if (offer == null)
+          Text(
+            (BillingService.onGooglePlay && billing.offers.isEmpty ? 'plans_no_price' : 'plans_not_on_sale').tr,
+            style: context.text.bodySmall,
+          )
         else if (!signedIn)
           FilledButton(
             onPressed: () => Get.toNamed(Routes.account, arguments: 'signup'),
             child: Text('plans_sign_in_first'.tr),
           )
-        else
+        else if (state.nextPlan == plan && state.nextPlan != state.plan)
+          Text('plan_starts'.trWith({'date': _dateOf(state.expiresAt)}), style: context.text.bodyMedium)
+        else ...[
+          if (paid) ...[Text(_change(), style: context.text.bodySmall), const SizedBox(height: Gap.sm)],
           FilledButton(
-            onPressed: busy != null ? null : () => billing.buy(plan),
-            child: busy == plan
+            onPressed: billing.buying.value != null ? null : () => billing.buy(plan, period),
+            child: billing.buying.value == plan
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                 : Text(
-                    (state.source == 'google_play' && state.isPaid ? 'plan_switch' : 'plan_choose').trWith({
-                      'plan': 'plan_${plan.name}'.tr,
-                    }),
+                    mine
+                        ? 'pay_switch_${period.name}'.tr
+                        : (paid ? 'plan_switch' : 'plan_choose').trWith({'plan': 'plan_${plan.name}'.tr}),
                   ),
           ),
+        ],
       ],
+    );
+  }
+
+  /// What a change means for the time already paid for, before Google asks.
+  String _change() => switch (BillingService.changeFrom(state, plan, period)) {
+    ReplacementMode.chargeProratedPrice => 'change_difference',
+    ReplacementMode.deferred => 'change_later',
+    ReplacementMode.withoutProration => 'change_after_year',
+    _ => 'change_full',
+  }.trWith({'plan': 'plan_${state.plan.name}'.tr, 'date': _dateOf(state.expiresAt)});
+}
+
+/// What is charged, how often, and that it is the price of the launch.
+class _Price extends StatelessWidget {
+  const _Price({required this.offer, required this.period, required this.saving});
+  final StoreOffer offer;
+  final Period period;
+  final int? saving;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Gap.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: Gap.sm,
+            runSpacing: Gap.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('plan_price_${period.name}'.trWith({'price': offer.price}), style: context.text.titleLarge),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 2),
+                decoration: BoxDecoration(
+                  border: Border.all(color: t.accent),
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                ),
+                child: Text('plan_launch_price'.tr, style: context.text.labelSmall?.copyWith(color: t.accent)),
+              ),
+            ],
+          ),
+          const SizedBox(height: Gap.xs),
+          Text(
+            [
+              if (period == Period.month)
+                'plan_charged_month'.tr
+              else if (saving == null)
+                'plan_charged_year'.tr
+              else
+                'plan_charged_year_saves'.trWith({'percent': Fmt.number(saving!)}),
+              'plan_launch_note'.tr,
+            ].join(' '),
+            style: context.text.bodySmall,
+          ),
+        ],
+      ),
     );
   }
 }
 
-/// Asked when a code works for more than one plan. It can only be used once.
-class _WhichPlan extends StatelessWidget {
-  const _WhichPlan({required this.plans, required this.days});
-  final List<Plan> plans;
-  final int? days;
-
+/// Google keeps the promo codes and checks them, in its own payment sheet.
+/// This leads there with the code ready to paste.
+class _PromoCard extends StatefulWidget {
+  const _PromoCard();
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.lg),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('code_promo_which'.tr, style: context.text.titleLarge),
-        const SizedBox(height: Gap.sm),
-        Text(
-          days == null ? 'code_promo_once'.tr : 'code_promo_which_body'.trCount(days!),
-          style: context.text.bodyMedium,
-        ),
-        const SizedBox(height: Gap.lg),
-        for (final p in plans)
-          Padding(
-            padding: const EdgeInsets.only(bottom: Gap.sm),
-            child: MarginCard(
-              onTap: () => Get.back(result: p),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('plan_${p.name}'.tr, style: context.text.titleMedium),
-                  Text(
-                    [
-                      p.textBytes == null
-                          ? 'plan_text_unlimited'.tr
-                          : 'plan_text_space'.trWith({'size': Fmt.bytes(p.textBytes!)}),
-                      'plan_file_space'.trWith({'size': Fmt.bytes(p.mediaBytes)}),
-                    ].join('\n'),
-                    style: context.text.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
+  State<_PromoCard> createState() => _PromoCardState();
 }
 
-/// Free time or a discount. The server decides what a code is worth.
-class _CodeField extends StatefulWidget {
-  const _CodeField();
-  @override
-  State<_CodeField> createState() => _CodeFieldState();
-}
-
-class _CodeFieldState extends State<_CodeField> {
+class _PromoCardState extends State<_PromoCard> {
   final _text = TextEditingController();
   String? _error;
-  bool _busy = false;
 
   @override
   void dispose() {
@@ -247,82 +286,148 @@ class _CodeFieldState extends State<_CodeField> {
     super.dispose();
   }
 
-  Future<void> _redeem() async {
-    final code = _text.text.trim();
+  Future<void> _use() async {
+    final code = _text.text.replaceAll(RegExp(r'\s'), '').toUpperCase();
+    final billing = Get.find<BillingService>();
     if (code.isEmpty) return setState(() => _error = 'code_promo_required'.tr);
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final sync = Get.find<SyncService>(), billing = Get.find<BillingService>();
-    try {
-      var r = await sync.api.redeem(code);
-      if (r['kind'] == 'choose') {
-        final wanted = await Dialogs.sheet<Plan>(
-          _WhichPlan(plans: [for (final p in r['plans'] as List) Plan.parse(p)], days: (r['days'] as num?)?.toInt()),
-        );
-        if (wanted == null) return;
-        r = await sync.api.redeem(code, plan: wanted.name);
-      }
-      final plan = Plan.parse(r['plan']);
-      final name = 'plan_${plan.name}'.tr;
-      if (r['error'] case final String e) {
-        _error = 'code_promo_$e'.tr;
-      } else if (r['balance_cents'] == 0) {
-        // Nothing to pay, so nothing to do with the store: the server has
-        // given the plan already.
-        await sync.refreshPlan();
-        _text.clear();
-        final until = DateTime.tryParse('${r['until']}')?.toLocal() ?? DateTime.now();
-        await Dialogs.confirm(
-          title: 'code_promo_free'.trWith({'plan': name}),
-          message: 'code_promo_free_body'.trWith({
-            'plan': name,
-            'date': DateFormat.yMMMMd(Get.locale?.languageCode).format(until),
-          }),
-          confirmLabel: 'done'.tr,
-          cancel: false,
-        );
-        unawaited(sync.syncNow());
-      } else if (billing.discounted(plan, '${r['offer_tag']}') == null) {
-        _error = 'code_promo_not_here'.tr;
-      } else if (await Dialogs.confirm(
-        title: 'code_promo_discount'.tr,
-        message: 'code_promo_discount_body'.trWith({
-          'plan': name,
-          'price': billing.discounted(plan, '${r['offer_tag']}')!.price,
-        }),
-        confirmLabel: 'continue'.tr,
-      )) {
-        await billing.buy(plan, offerTag: '${r['offer_tag']}');
-      }
-    } catch (e) {
-      _error = (sync.api.problem(e) == CloudProblem.offline ? 'sync_offline_now' : 'something_wrong').tr;
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    if (!Get.find<SyncService>().signedIn) {
+      setState(() => _error = 'code_promo_sign_in'.tr);
+      await Get.toNamed(Routes.account, arguments: 'signup');
+      return;
     }
+    if (PlanService.to.state.value.isPaid) return setState(() => _error = 'code_promo_have_plan'.tr);
+    if (billing.offers.isEmpty) return setState(() => _error = 'plans_no_price'.tr);
+    setState(() => _error = null);
+    await Clipboard.setData(ClipboardData(text: code));
+    final plan = await Dialogs.sheet<Plan>(_PromoSteps(code: code));
+    if (plan != null) await billing.buy(plan, Period.month);
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(
-        child: TextField(
-          controller: _text,
-          textCapitalization: TextCapitalization.characters,
-          textDirection: TextDirection.ltr,
-          autocorrect: false,
-          maxLength: 40,
-          decoration: InputDecoration(labelText: 'code_promo'.tr, counterText: '', errorText: _error, errorMaxLines: 3),
-          onSubmitted: (_) => _redeem(),
+  Widget build(BuildContext context) => MarginCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('code_promo'.tr, style: context.text.titleMedium),
+        const SizedBox(height: Gap.xs),
+        Text('code_promo_desc'.tr, style: context.text.bodySmall),
+        const SizedBox(height: Gap.md),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _text,
+                textCapitalization: TextCapitalization.characters,
+                textDirection: TextDirection.ltr,
+                autocorrect: false,
+                maxLength: 40,
+                decoration: InputDecoration(
+                  labelText: 'code_promo_label'.tr,
+                  counterText: '',
+                  errorText: _error,
+                  errorMaxLines: 3,
+                ),
+                onSubmitted: (_) => _use(),
+              ),
+            ),
+            const SizedBox(width: Gap.sm),
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.xs),
+              child: FilledButton.tonal(onPressed: _use, child: Text('code_promo_use'.tr)),
+            ),
+          ],
         ),
-      ),
-      const SizedBox(width: Gap.sm),
-      Padding(
-        padding: const EdgeInsets.only(top: Gap.xs),
-        child: FilledButton.tonal(onPressed: _busy ? null : _redeem, child: Text('code_promo_use'.tr)),
-      ),
-    ],
+      ],
+    ),
   );
+}
+
+/// How a code is used, before Google's sheet covers the app.
+class _PromoSteps extends StatefulWidget {
+  const _PromoSteps({required this.code});
+  final String code;
+  @override
+  State<_PromoSteps> createState() => _PromoStepsState();
+}
+
+class _PromoStepsState extends State<_PromoSteps> {
+  Plan _plan = Plan.smart;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final price = Get.find<BillingService>().offers[(_plan, Period.month)]?.price;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.lg),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('code_promo_steps'.tr, style: context.text.titleLarge),
+          const SizedBox(height: Gap.md),
+          Container(
+            padding: const EdgeInsets.all(Gap.md),
+            decoration: BoxDecoration(color: t.sunken, borderRadius: Radii.card),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(widget.code, textDirection: TextDirection.ltr, style: context.text.titleMedium),
+                ),
+                const SizedBox(width: Gap.sm),
+                Icon(Icons.check_rounded, size: 18, color: t.accent),
+                const SizedBox(width: Gap.xs),
+                Text('copied'.tr, style: context.text.labelMedium),
+              ],
+            ),
+          ),
+          const SizedBox(height: Gap.lg),
+          Text('code_promo_which'.tr, style: context.text.titleSmall),
+          const SizedBox(height: Gap.sm),
+          InkSegmented<Plan>(
+            value: _plan,
+            options: [for (final p in Plan.values.skip(1)) Option(p, 'plan_${p.name}'.tr)],
+            onChanged: (p) => setState(() => _plan = p),
+          ),
+          const SizedBox(height: Gap.lg),
+          for (final n in [1, 2, 3])
+            Padding(
+              padding: const EdgeInsets.only(bottom: Gap.sm),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    radius: 12,
+                    backgroundColor: t.accentSoft,
+                    child: Text(Fmt.number(n), style: context.text.labelMedium?.copyWith(color: t.accent)),
+                  ),
+                  const SizedBox(width: Gap.md),
+                  Expanded(child: Text('code_promo_step_$n'.tr, style: context.text.bodyMedium)),
+                ],
+              ),
+            ),
+          const SizedBox(height: Gap.sm),
+          Text(
+            [
+              if (price != null) 'code_promo_after'.trWith({'price': price}),
+              'code_promo_who'.tr,
+            ].join(' '),
+            style: context.text.bodySmall,
+          ),
+          const SizedBox(height: Gap.lg),
+          FilledButton(
+            onPressed: price == null ? null : () => Get.back(result: _plan),
+            child: Text('code_promo_open'.tr),
+          ),
+          TextButton(
+            onPressed: () {
+              Get.back<void>();
+              BillingService.redeemInStore(widget.code);
+            },
+            child: Text('code_promo_single'.tr),
+          ),
+        ],
+      ),
+    );
+  }
 }

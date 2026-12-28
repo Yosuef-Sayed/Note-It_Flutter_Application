@@ -5,8 +5,16 @@ export type Status = "pending" | "active" | "grace" | "canceled" | "on_hold" | "
 
 export interface Subscription {
   product: string;
+  /** monthly or yearly on Google Play; the App Store has a product for each. */
+  basePlan: string | null;
   status: Status;
   autoRenews: boolean;
+  /** Free for now, because of a promo code or an offer. */
+  trial: boolean;
+  /** The promo code it started with. Google keeps single-use ones to itself. */
+  promoCode: string | null;
+  /** What was chosen to follow when this time is over. */
+  nextProduct: string | null;
   startsAt: string;
   expiresAt: string;
   linkedToken: string | null;
@@ -35,7 +43,7 @@ const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // deno-lint-ignore no-explicit-any
 export function readSubscription(p: any, now = new Date()): Subscription | null {
   // During a change of plan there can be two lines; the one that runs longest
-  // is the one that counts.
+  // is the one that counts. A plan that is yet to start has no end.
   // deno-lint-ignore no-explicit-any
   const lines = [...(p?.lineItems ?? [])].filter((l: any) => typeof l?.productId === "string");
   lines.sort((a, b) => Date.parse(b.expiryTime ?? 0) - Date.parse(a.expiryTime ?? 0));
@@ -44,13 +52,18 @@ export function readSubscription(p: any, now = new Date()): Subscription | null 
   const status = states[p?.subscriptionState];
   if (!line || !status) return null;
   const started = p.startTime ?? now.toISOString();
+  const nextProduct = line.deferredItemReplacement?.productId ?? null;
   const account = p.externalAccountIdentifiers?.obfuscatedExternalAccountId ??
     // Bought again from Google Play itself, outside the app.
     p.outOfAppPurchaseContext?.expiredExternalAccountIdentifiers?.obfuscatedExternalAccountId ?? null;
   return {
     product: line.productId,
+    basePlan: line.offerDetails?.basePlanId ?? null,
     status,
-    autoRenews: line.autoRenewingPlan?.autoRenewEnabled === true,
+    autoRenews: line.autoRenewingPlan?.autoRenewEnabled === true || nextProduct !== null,
+    trial: line.offerPhase?.freeTrial !== undefined && line.offerPhase?.freeTrial !== null,
+    promoCode: line.signupPromotion?.vanityCode?.promotionCode ?? (line.signupPromotion?.oneTimeCode ? "one-time" : null),
+    nextProduct,
     startsAt: started,
     expiresAt: line.expiryTime ?? started,
     linkedToken: p.linkedPurchaseToken ?? null,

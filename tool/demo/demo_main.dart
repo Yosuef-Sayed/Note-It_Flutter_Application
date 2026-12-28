@@ -30,6 +30,8 @@ import 'package:nauta/features/flashcards/study_view.dart';
 import 'package:nauta/features/model_management/model_catalog.dart';
 import 'package:nauta/features/model_management/model_manager.dart';
 import 'package:nauta/features/notes/appearance_sheet.dart';
+import 'package:nauta/features/plans/billing_service.dart';
+import 'package:nauta/features/plans/plan.dart';
 import 'package:nauta/features/scanner/page_reader.dart';
 import 'package:nauta/features/scanner/scan_controller.dart';
 import 'package:nauta/features/scanner/scan_view.dart';
@@ -37,6 +39,7 @@ import 'package:nauta/features/shell/home_shell.dart';
 import 'package:nauta/features/shell/tools_hub.dart';
 import 'package:nauta/features/tasks/tasks_view.dart';
 import 'package:nauta/features/voice_recording/capture_pipeline.dart';
+import 'package:nauta/features/security/app_lock.dart';
 import 'package:nauta/routes/app_routes.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -550,12 +553,29 @@ Future<void> _walk(AppDatabase db) async {
   await stop('widgets', () => open(Routes.widgets));
   await stop('backup', () => open(Routes.backup));
   await stop('account', () => open(Routes.account));
+  // Google Play doesn't answer a test build. These are its prices in the US.
+  Get.find<BillingService>().offers.assignAll({
+    for (final (plan, period, amount) in const [
+      (Plan.smart, Period.month, 4),
+      (Plan.smart, Period.year, 30),
+      (Plan.genius, Period.month, 6),
+      (Plan.genius, Period.year, 50),
+    ])
+      (plan, period): StoreOffer(price: '\$$amount.00', amount: amount.toDouble()),
+  });
   await stop('plans', () => open(Routes.purchase));
   await stop('plans2', () => openAt(Routes.purchase, 700));
   await stop('settings', () => open(Routes.settings));
   await stop('settings2', () => openAt(Routes.settings, 800));
   await stop('settings3', () => openAt(Routes.settings, 1600));
   await stop('settings4', () => openAt(Routes.settings, 2400));
+  await stop('security', () => open(Routes.security));
+  // As if the app had been locked; opening it takes the device's own lock.
+  await stop('locked', () {
+    AppLock.to
+      ..apply({'lock.app': 'true', 'lock.after': '0'})
+      ..device.shieldPreview(true);
+  });
   await stop('onboarding', () => open(Routes.onboarding));
   say('TOUR-DONE');
 }

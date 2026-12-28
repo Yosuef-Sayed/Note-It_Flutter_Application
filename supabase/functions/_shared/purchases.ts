@@ -46,6 +46,7 @@ const apply = (source: string, token: string, user: string | null, s: Subscripti
     p_source: source, p_token: token, p_user: user, p_product: s.product, p_status: s.status,
     p_auto_renews: s.autoRenews, p_starts_at: s.startsAt, p_expires_at: s.expiresAt,
     p_linked_token: s.linkedToken, p_offer_id: s.offerId, p_order_id: s.orderId, p_is_test: s.isTest,
+    p_base_plan: s.basePlan, p_trial: s.trial, p_promo_code: s.promoCode, p_next_product: s.nextProduct,
   });
 
 /**
@@ -123,6 +124,10 @@ export async function checkApple(proof: string, user: string | null): Promise<Ou
   const at = (ms: unknown) => new Date(Number(ms)).toISOString();
   return await apply("app_store", id, user ?? account, {
     product: String(t.productId),
+    basePlan: null,
+    trial: t.offerDiscountType === "FREE_TRIAL",
+    promoCode: null,
+    nextProduct: null,
     status: status === "active" && renewal.autoRenewStatus !== 1 ? "canceled" : status,
     autoRenews: renewal.autoRenewStatus === 1,
     startsAt: at(t.originalPurchaseDate),

@@ -7,8 +7,6 @@ import 'package:get/get.dart';
 import 'package:nauta/core/di/injector.dart';
 import 'package:nauta/domain/repositories/repositories.dart';
 import 'package:nauta/features/authentication/account_view.dart';
-import 'package:nauta/features/plans/plan.dart';
-import 'package:nauta/features/plans/plan_service.dart';
 import 'package:nauta/features/plans/plans_view.dart';
 import 'package:nauta/features/synchronization/sync_service.dart';
 
@@ -95,60 +93,6 @@ void main() {
     expect(cloud.saved.single, containsPair('email_overdue', true));
     expect(cloud.saved.single['timezone'], 'Africa/Cairo');
     expect(cloud.saved.single['locale'], 'en');
-  }, cloud: signedIn);
-
-  appTest('a code for free time turns the plan on', (t) async {
-    await start(t, const PlansView());
-    await press(t, 'Use');
-    expect(find.text('Enter a code first.'), findsOneWidget);
-    await t.enterText(find.byType(TextField), 'nope');
-    await press(t, 'Use');
-    expect(find.textContaining("don't know this code"), findsOneWidget);
-    // Works for either plan, so it asks. Closing the question uses nothing up.
-    cloud
-      ..answer = {
-        'ok': true,
-        'kind': 'choose',
-        'days': 30,
-        'plans': ['smart', 'genius'],
-      }
-      ..answerFor = {
-        'ok': true,
-        'kind': 'free',
-        'plan': 'genius',
-        'days': 30,
-        'balance_cents': 0,
-        'until': DateTime.now().toUtc().add(const Duration(days: 30)).toIso8601String(),
-      }
-      ..state = {
-        'plan': 'genius',
-        'text_limit': null,
-        'media_limit': 1 << 30,
-        'entitlement': {
-          'plan': 'genius',
-          'source': 'promo',
-          'status': 'active',
-          'expires_at': DateTime.now().toUtc().add(const Duration(days: 30)).toIso8601String(),
-        },
-      };
-    await t.enterText(find.byType(TextField), 'WELCOME2027NOTEIT');
-    await press(t, 'Use');
-    expect(find.text('Which plan would you like?'), findsOneWidget);
-    expect(find.textContaining('30 days'), findsOneWidget);
-    Get.back<void>();
-    await Harness.settle(t);
-    expect(cloud.redeemed, ['nope', 'WELCOME2027NOTEIT']);
-    expect(PlanService.to.plan.value, Plan.basic);
-
-    await press(t, 'Use');
-    await t.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Genius')));
-    await Harness.settle(t);
-    expect(cloud.redeemed.last, 'WELCOME2027NOTEIT for genius');
-    expect(find.text('Genius is yours. Enjoy!'), findsOneWidget);
-    expect(find.textContaining('Nothing to pay'), findsOneWidget);
-    await t.tap(find.text('Done'));
-    await Harness.settle(t);
-    expect(PlanService.to.plan.value, Plan.genius);
   }, cloud: signedIn);
 
   appTest('the first connection explains both choices and does nothing by itself', (t) async {

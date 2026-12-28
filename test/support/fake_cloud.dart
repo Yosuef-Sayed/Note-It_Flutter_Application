@@ -25,11 +25,6 @@ class FakeCloud implements CloudApi {
   static const code = '12345678';
   final sent = <String>[];
   final saved = <Map<String, Object?>>[];
-  final redeemed = <String>[];
-  Map<String, dynamic> answer = const {'error': 'invalid'};
-
-  /// Once a plan has been named.
-  Map<String, dynamic>? answerFor;
   Map<String, dynamic> contents = const {'notes': 0, 'tasks': 0, 'cards': 0, 'others': 0};
   Object? fail;
   final _users = StreamController<CloudUser?>.broadcast();
@@ -84,13 +79,6 @@ class FakeCloud implements CloudApi {
   Future<Map<String, dynamic>> accountContents() async {
     await _check();
     return contents;
-  }
-
-  @override
-  Future<Map<String, dynamic>> redeem(String code, {String? plan}) async {
-    await _check();
-    redeemed.add(plan == null ? code : '$code for $plan');
-    return plan == null ? answer : answerFor ?? answer;
   }
 
   @override

@@ -417,7 +417,7 @@ void main() {
     expect(PlanService.to.can(Perk.animatedStyles), isTrue);
     await cloud.sql(
       "select public.srv_apply_purchase('google_play', 'token-$user-genius', '$user', 'nauta_genius', 'expired', "
-      "false, now() - interval '31 days', now() - interval '1 minute', null, null, null, false)",
+      "false, now() - interval '31 days', now() - interval '1 minute', null, null, null, false, 'monthly')",
     );
     await sync.refreshPlan();
     expect(PlanService.to.plan.value, Plan.basic);

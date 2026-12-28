@@ -139,7 +139,8 @@ const subscription = (user: string | null, more: Record<string, unknown> = {}, l
   startTime: days(-1),
   acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING",
   ...(user ? { externalAccountIdentifiers: { obfuscatedExternalAccountId: user } } : {}),
-  lineItems: [{ productId: "nauta_smart", expiryTime: days(29), autoRenewingPlan: { autoRenewEnabled: true }, latestSuccessfulOrderId: "GPA.1", ...line }],
+  lineItems: [{ productId: "nauta_smart", expiryTime: days(29), autoRenewingPlan: { autoRenewEnabled: true }, latestSuccessfulOrderId: "GPA.1",
+    offerDetails: { basePlanId: "monthly" }, ...line }],
   ...more,
 });
 const signed = async (over: { key?: CryptoKey; aud?: string; email?: string } = {}) => ({
@@ -224,6 +225,73 @@ Deno.test({ name: "functions", sanitizeOps: false, sanitizeResources: false }, a
       await call("verify-purchase", { platform: "android", token: "big" }, as(u));
       assert.equal(await plan(u), "genius");
       assert.equal(await sql(`select string_agg(status, ',' order by status) from public.entitlements where user_id = '${u}'`), "active,replaced");
+    });
+
+    const kept = (u: string, what: string) =>
+      sql(`select ${what} from public.entitlements e join private.store_purchases s on s.entitlement_id = e.id where e.user_id = '${u}' and e.status = 'active'`);
+
+    await t.step("each of the four things on sale gives its plan", async () => {
+      for (const [product, base, name, period] of [
+        ["nauta_smart", "monthly", "smart", "month"], ["nauta_smart", "yearly", "smart", "year"],
+        ["nauta_genius", "monthly", "genius", "month"], ["nauta_genius", "yearly", "genius", "year"],
+      ]) {
+        const u = await person(), token = `sale-${name}-${period}`;
+        google.set(token, subscription(u, {}, { productId: product, offerDetails: { basePlanId: base }, expiryTime: days(period === "year" ? 364 : 29) }));
+        const [status, answer] = await call("verify-purchase", { platform: "android", token }, as(u));
+        assert.deepEqual([status, answer.plan, answer.period], [200, name, period]);
+        assert.equal(await plan(u), name);
+        // The same room, however it is paid.
+        assert.equal(await sql(`select (private.plan_of('${u}')).media_bytes = (select media_bytes from public.plans where id = '${name}')`), "t");
+      }
+      const u = await person();
+      google.set("weekly", subscription(u, {}, { offerDetails: { basePlanId: "weekly" } }));
+      assert.equal((await call("verify-purchase", { platform: "android", token: "weekly" }, as(u)))[0], 402);
+      assert.equal(await plan(u), "basic");
+      assert.ok(!acknowledged.includes("weekly"), "Google gives the money back for what we don't sell");
+    });
+
+    await t.step("a promo code is a purchase like any other, free for now", async () => {
+      const u = await person();
+      const trial = { offerPhase: { freeTrial: {} }, signupPromotion: { vanityCode: { promotionCode: "WELCOME2027" } } };
+      google.set("coded", subscription(u, {}, trial));
+      assert.equal((await call("verify-purchase", { platform: "android", token: "coded" }, as(u)))[0], 200);
+      assert.equal(await kept(u, "concat_ws(' ', e.plan, e.source, e.trial, e.auto_renews, s.promo_code)"), "smart google_play t t WELCOME2027");
+      assert.ok(acknowledged.includes("coded"));
+      // The free time is over and it was paid for: the code stays on record.
+      google.set("coded", subscription(u, {}, { offerPhase: { basePrice: {} }, expiryTime: days(59) }));
+      await call("play-notifications", message("coded"), await signed());
+      assert.equal(await kept(u, "concat_ws(' ', e.trial, s.promo_code)"), "f WELCOME2027");
+      // Or it was cancelled during the free time.
+      google.set("coded", subscription(u, { subscriptionState: "SUBSCRIPTION_STATE_EXPIRED" }, { expiryTime: days(-1) }));
+      await call("play-notifications", message("coded"), await signed());
+      assert.equal(await plan(u), "basic");
+
+      // Redeemed in the Play Store, outside the app: nobody's name is on it.
+      const v = await person();
+      google.set("gift", subscription(null, {}, { offerPhase: { freeTrial: {} }, signupPromotion: { oneTimeCode: {} } }));
+      assert.equal((await call("verify-purchase", { platform: "android", token: "gift" }, as(v)))[0], 200);
+      assert.equal(await kept(v, "s.promo_code"), "one-time");
+    });
+
+    await t.step("a smaller plan waits until the bigger one is used up", async () => {
+      const u = await person();
+      google.set("year", subscription(u, {}, { productId: "nauta_genius", offerDetails: { basePlanId: "yearly" }, expiryTime: days(200) }));
+      await call("verify-purchase", { platform: "android", token: "year" }, as(u));
+      const waiting = { productId: "nauta_smart", offerDetails: { basePlanId: "monthly" }, autoRenewingPlan: { autoRenewEnabled: true } };
+      const before = subscription(u, { linkedPurchaseToken: "year" });
+      before.lineItems = [waiting, { ...before.lineItems[0], productId: "nauta_genius", offerDetails: { basePlanId: "yearly" }, expiryTime: days(200),
+        autoRenewingPlan: { autoRenewEnabled: false }, deferredItemReplacement: { productId: "nauta_smart" } }] as never;
+      google.set("later", before);
+      await call("verify-purchase", { platform: "android", token: "later" }, as(u));
+      // Google says the first purchase is over; that must not end the plan.
+      google.set("year", subscription(u, { subscriptionState: "SUBSCRIPTION_STATE_EXPIRED" }, { productId: "nauta_genius", offerDetails: { basePlanId: "yearly" }, expiryTime: days(-1) }));
+      await call("play-notifications", message("year"), await signed());
+      assert.equal(await plan(u), "genius");
+      assert.equal(await kept(u, "concat_ws(' ', e.period, e.auto_renews, e.next_plan)"), "year t smart");
+      google.set("later", subscription(u, { linkedPurchaseToken: "year" }));
+      await call("play-notifications", message("later"), await signed());
+      assert.equal(await plan(u), "smart");
+      assert.equal(await kept(u, "concat_ws(' ', e.period, coalesce(e.next_plan, '-'))"), "month -");
     });
 
     await t.step("only Google can report changes", async () => {

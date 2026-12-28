@@ -37,9 +37,8 @@ set role anon;
 select t.refused('select * from public.notes', '42501', 'a stranger cannot read notes');
 select t.refused('select * from public.plans', '42501', 'a stranger cannot read plans');
 select t.refused($$select public.push_changes('notes', '[]')$$, '42501', 'a stranger cannot push');
-select t.refused($$select public.redeem_code('X')$$, '42501', 'a stranger cannot redeem');
 select t.refused($$select public.srv_is_scheduler('x')$$, '42501', 'a stranger cannot call server functions');
-select t.refused('select * from private.promo_codes', '42501', 'a stranger cannot reach private');
+select t.refused('select * from private.store_products', '42501', 'a stranger cannot reach private');
 reset role;
 
 \echo -- signed in without an identity
@@ -100,9 +99,8 @@ select t.is(public.push_changes('tasks', jsonb_build_array(jsonb_build_object('i
 \echo -- nobody takes a plan
 select t.refused($$insert into public.entitlements (user_id, plan, source, status, expires_at) values ('bbbbbbbb-0000-4000-8000-000000000002', 'genius', 'promo', 'active', 'infinity')$$, '42501', 'no self-made entitlement');
 select t.refused($$update public.plans set media_bytes = 1e12$$, '42501', 'no raising of limits');
-select t.refused($$select public.srv_apply_purchase('google_play', 't', 'bbbbbbbb-0000-4000-8000-000000000002', 'nauta_genius', 'active', true, now(), 'infinity')$$, '42501', 'no pretended purchase');
-select t.refused('select * from private.promo_codes', '42501', 'codes cannot be listed');
-select t.refused($$select private.create_codes()$$, '42501', 'nor made');
+select t.refused($$select public.srv_apply_purchase('google_play', 't', 'bbbbbbbb-0000-4000-8000-000000000002', 'nauta_genius', 'active', true, now(), 'infinity', p_base_plan => 'monthly')$$, '42501', 'no pretended purchase');
+select t.refused('select * from private.store_purchases', '42501', 'purchases cannot be listed');
 select t.refused($$select private.plan_of('aaaaaaaa-0000-4000-8000-000000000001')$$, '42501', 'nor another''s plan asked for');
 select t.is(public.account_state() ->> 'plan', 'basic', 'everyone starts on basic');
 
@@ -117,36 +115,36 @@ select t.as_user(:B);
 select t.is(public.push_changes('notes', t.note('11111111-0000-4000-8000-000000000010', repeat('x', 5000))) #>> '{rejected,0,code}', 'full', 'a full plan refuses more');
 select t.is((select count(*) from public.notes where id = '11111111-0000-4000-8000-000000000010'), 0::bigint, 'and keeps nothing of it');
 reset role; set role service_role;
-select t.is(public.srv_apply_purchase('google_play', 'tok-1', :B, 'nauta_smart', 'active', true, now(), now() + interval '30 days') ->> 'plan', 'smart', 'the store confirms a purchase');
-select t.is(public.srv_apply_purchase('google_play', 'tok-1', :A, 'nauta_smart', 'active', true, now(), now() + interval '30 days') ->> 'error', 'other_account', 'the same purchase cannot serve a second account');
-select t.is(public.srv_apply_purchase('google_play', 'tok-9', null, 'nauta_smart', 'active', true, now(), now() + interval '30 days') ->> 'error', 'unclaimed', 'a purchase of nobody is left alone');
-select t.is(public.srv_apply_purchase('google_play', 'tok-8', :A, 'something', 'active', true, now(), now()) ->> 'error', 'unknown_product', 'an unknown product gives nothing');
+select t.is(public.srv_apply_purchase('google_play', 'tok-1', :B, 'nauta_smart', 'active', true, now(), now() + interval '30 days', p_base_plan => 'monthly') ->> 'plan', 'smart', 'the store confirms a purchase');
+select t.is(public.srv_apply_purchase('google_play', 'tok-1', :A, 'nauta_smart', 'active', true, now(), now() + interval '30 days', p_base_plan => 'monthly') ->> 'error', 'other_account', 'the same purchase cannot serve a second account');
+select t.is(public.srv_apply_purchase('google_play', 'tok-9', null, 'nauta_smart', 'active', true, now(), now() + interval '30 days', p_base_plan => 'monthly') ->> 'error', 'unclaimed', 'a purchase of nobody is left alone');
+select t.is(public.srv_apply_purchase('google_play', 'tok-8', :A, 'something', 'active', true, now(), now(), p_base_plan => 'monthly') ->> 'error', 'unknown_product', 'an unknown product gives nothing');
 select t.as_user(:B);
 select t.is(public.account_state() ->> 'plan', 'smart', 'B is on smart');
 select t.is(public.push_changes('notes', t.note('11111111-0000-4000-8000-000000000010', repeat('x', 5000))) #>> '{rejected}', '[]', 'and has room');
 
 \echo -- upgrade, end, refund
 reset role; set role service_role;
-select public.srv_apply_purchase('google_play', 'tok-2', :B, 'nauta_genius', 'active', true, now(), now() + interval '30 days', 'tok-1');
+select public.srv_apply_purchase('google_play', 'tok-2', :B, 'nauta_genius', 'active', true, now(), now() + interval '30 days', 'tok-1', p_base_plan => 'monthly');
 select t.as_user(:B);
 select t.is(public.account_state() ->> 'plan', 'genius', 'an upgrade counts');
 select t.is((select string_agg(status, ',' order by created_at, status desc) from public.entitlements), 'replaced,active', 'the first purchase is over');
 reset role; set role service_role;
-select public.srv_apply_purchase('google_play', 'tok-1', :B, 'nauta_smart', 'active', true, now(), now() + interval '30 days');
+select public.srv_apply_purchase('google_play', 'tok-1', :B, 'nauta_smart', 'active', true, now(), now() + interval '30 days', p_base_plan => 'monthly');
 reset role;
 select t.is((select status from public.entitlements where plan = 'smart'), 'replaced', 'a late message about it does not bring it back');
 set role service_role;
-select public.srv_apply_purchase('google_play', 'tok-2', :B, 'nauta_genius', 'canceled', false, now() - interval '29 days', now() + interval '1 day');
+select public.srv_apply_purchase('google_play', 'tok-2', :B, 'nauta_genius', 'canceled', false, now() - interval '29 days', now() + interval '1 day', p_base_plan => 'monthly');
 select t.as_user(:B);
 select t.is(public.account_state() ->> 'plan', 'genius', 'cancelled: paid until the end');
 reset role; set role service_role;
-select public.srv_apply_purchase('google_play', 'tok-2', :B, 'nauta_genius', 'canceled', false, now() - interval '31 days', now() - interval '1 second');
+select public.srv_apply_purchase('google_play', 'tok-2', :B, 'nauta_genius', 'canceled', false, now() - interval '31 days', now() - interval '1 second', p_base_plan => 'monthly');
 select t.as_user(:B);
 select t.is(public.account_state() ->> 'plan', 'basic', 'then it is basic again, by itself');
 select t.is((select length(body) from public.notes where id = '11111111-0000-4000-8000-000000000010'), 5000, 'with every note still there');
 select t.is(public.push_changes('notes', t.note('11111111-0000-4000-8000-000000000010', 'short', (select server_rev::int from public.notes where id = '11111111-0000-4000-8000-000000000010'))) #>> '{rejected}', '[]', 'which can be made smaller over the limit');
 reset role; set role service_role;
-select public.srv_apply_purchase('google_play', 'tok-2', :B, 'nauta_genius', 'active', true, now(), now() - interval '1 hour');
+select public.srv_apply_purchase('google_play', 'tok-2', :B, 'nauta_genius', 'active', true, now(), now() - interval '1 hour', p_base_plan => 'monthly');
 select t.as_user(:B);
 select t.is(public.account_state() ->> 'plan', 'genius', 'a renewal may arrive a little late');
 reset role; set role service_role;
@@ -157,74 +155,27 @@ select public.srv_void_purchase('tok-2');
 select t.as_user(:B);
 select t.is(public.account_state() ->> 'plan', 'basic', 'a refund ends it at once');
 reset role; set role service_role;
-select public.srv_apply_purchase('google_play', 'tok-2', :B, 'nauta_genius', 'on_hold', true, now(), now() - interval '1 hour');
+select public.srv_apply_purchase('google_play', 'tok-2', :B, 'nauta_genius', 'on_hold', true, now(), now() - interval '1 hour', p_base_plan => 'monthly');
 select t.as_user(:B);
 select t.is(public.account_state() ->> 'plan', 'basic', 'on hold gives nothing');
 
-\echo -- promo codes
-reset role;
-select private.create_codes(p_plans => '{smart}', p_days => 30, p_code => 'gift-30', p_max_uses => 1);
-select private.create_codes(p_plans => '{smart}', p_days => 10, p_code => 'GIFT10', p_max_uses => 5);
-select private.create_codes(p_plans => '{genius}', p_days => 5, p_code => 'ONLYB', p_emails => array['B@Example.com ']);
-select private.create_codes(p_plans => '{smart}', p_days => 5, p_code => 'NEWONES', p_new_accounts_only => true, p_max_uses => null);
-select private.create_codes(p_plans => '{smart}', p_days => 5, p_code => 'LATE', p_expires_at => now() - interval '1 day');
-select private.create_codes(p_plans => '{smart}', p_kind => 'percent', p_percent => 50, p_offer_tag => 'half-price', p_code => 'HALF');
-select t.refused($$select private.create_codes(p_kind => 'percent', p_percent => 50)$$, '23514', 'a discount needs a store offer');
-select t.refused($$select private.create_codes(p_plans => '{basic}', p_days => 5)$$, '23514', 'basic is free already');
-select t.is((select count(distinct c) from private.create_codes(50, '{smart}', p_days => 1) c where c ~ '^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$'), 50::bigint, 'fifty different codes');
-select t.as_user(:A);
-select t.is(public.redeem_code(' Gift-30 ') ->> 'plan', 'smart', 'typed any way');
-select t.is(public.account_state() #>> '{entitlement,source}', 'promo', 'shown as a gift, not a purchase');
-select t.is(public.account_state() ->> 'plan', 'smart', 'and the plan is on');
-select t.is(public.redeem_code('GIFT30') ->> 'error', 'used', 'once per person');
-select t.is((public.redeem_code('GIFT10') ->> 'until')::timestamptz > now() + interval '39 days', true, 'a second gift adds to the first');
-select t.is(public.redeem_code('ONLYB') ->> 'error', 'not_for_you', 'codes can be personal');
-select t.is(public.redeem_code('NEWONES') ->> 'error', 'not_for_you', 'or for new accounts');
-select t.is(public.redeem_code('LATE') ->> 'error', 'expired', 'or over');
-select t.is(public.redeem_code('HALF') ->> 'offer_tag', 'half-price', 'a discount names the store offer');
-select t.is((select count(*) from public.entitlements where source = 'promo'), 2::bigint, 'and gives no plan by itself');
-select t.as_user(:B);
-select t.is(public.redeem_code('GIFT30') ->> 'error', 'used_up', 'a single-use code works for one person');
-select t.is(public.redeem_code('ONLYB') ->> 'plan', 'genius', 'the right person');
-select t.is(public.redeem_code('NEWONES') ->> 'ok', 'true', 'a new account');
-do $$ begin for i in 1 .. 10 loop perform public.redeem_code('GUESS' || i); end loop; end $$;
-select t.is(public.redeem_code('GIFT10') ->> 'error', 'too_many', 'guessing is stopped');
-
-\echo -- the welcome code
+\echo -- what is on sale
 reset role;
 update public.plans set text_bytes = 26214400 where id = 'basic';
-\set C '''cccccccc-0000-4000-8000-000000000003'''
-\set D '''dddddddd-0000-4000-8000-000000000004'''
-\set E '''eeeeeeee-0000-4000-8000-000000000005'''
-insert into auth.users (id, email, email_confirmed_at) values (:C, 'some.one+x@gmail.com', now()), (:D, 'paying@example.com', now());
-select t.as_user(:C);
-select t.is(public.redeem_code('WELCOME2027NOTEIT') - 'ok', '{"kind": "choose", "days": 30, "plans": ["smart", "genius"]}'::jsonb, 'asks which plan');
-select t.is((select count(*) from public.entitlements), 0::bigint, 'and gives nothing yet');
-select t.is(public.redeem_code('welcome2027noteit', 'basic') ->> 'error', 'invalid', 'only the plans it is for');
-select t.is(public.redeem_code('welcome2027noteit', 'genius') - 'until' - 'ok', '{"kind": "free", "plan": "genius", "days": 30, "balance_cents": 0}'::jsonb, 'nothing left to pay: the plan is on');
-select t.is(public.account_state() #>> '{entitlement,source}', 'promo', 'as a gift');
-select t.is(public.account_state() -> 'text_limit', 'null'::jsonb, 'genius has no limit on text');
-select t.is(public.redeem_code('WELCOME2027NOTEIT', 'smart') ->> 'error', 'used', 'once, whichever plan');
-reset role;
-select t.is((select format('%s %s %s', price_cents, balance_cents, days) from private.promo_redemptions where user_id = :C), '600 0 30', 'the sum is on record');
-select t.is((select count(*) from private.store_purchases where user_id = :C), 0::bigint, 'and no purchase is made up');
-select t.is((select string_agg(result, ',' order by id) from private.promo_log where user_id = :C), 'invalid,given,used', 'and every try');
-delete from auth.users where id = :C;
-insert into auth.users (id, email, email_confirmed_at) values (:E, 'someone@googlemail.com', now());
-select t.as_user(:E);
-select t.is(public.redeem_code('WELCOME2027NOTEIT', 'smart') ->> 'error', 'used', 'a new account for the same mailbox is no way around it');
-reset role; set role service_role;
-select public.srv_apply_purchase('google_play', 'tok-d', :D, 'nauta_smart', 'active', true, now(), now() + interval '30 days');
-select t.as_user(:D);
-select t.is(public.redeem_code('WELCOME2027NOTEIT', 'smart') ->> 'error', 'has_plan', 'not lost on someone who pays for it already');
-select t.is(public.redeem_code('WELCOME2027NOTEIT', 'genius') ->> 'plan', 'genius', 'who may still try the bigger one');
-select t.is(public.redeem_code('HALF') ->> 'error', 'used_up', 'the discount had one use');
-reset role; update private.promo_codes set max_uses = 2 where code = 'HALF'; select t.as_user(:D);
-select t.is((public.redeem_code('HALF') ->> 'balance_cents')::int, 200, 'half of four dollars is left, which only the store can take');
+select t.is((select string_agg(concat_ws(' ', product_id, base_plan, plan, period), ', ' order by product_id, base_plan) from private.store_products where source = 'google_play'), 'nauta_genius monthly genius month, nauta_genius yearly genius year, nauta_smart monthly smart month, nauta_smart yearly smart year', 'four things on Google Play, two plans');
+set role service_role;
+select t.is(public.srv_apply_purchase('google_play', 'tok-y', :A, 'nauta_smart', 'active', true, now(), now() + interval '365 days', p_base_plan => 'yearly') ->> 'period', 'year', 'paid by the year');
+select t.is(public.srv_apply_purchase('google_play', 'tok-w', :A, 'nauta_genius', 'active', true, now(), now() + interval '7 days', p_base_plan => 'weekly') ->> 'error', 'unknown_product', 'a period we do not sell gives nothing');
+select t.as_user(:A);
+select t.is(public.account_state() ->> 'plan', 'smart', 'a yearly plan is the same plan');
+select t.is(public.account_state() ->> 'media_limit', '262144000', 'with the same room');
+select t.is(public.account_state() #>> '{entitlement,period}', 'year', 'and says how it is paid');
+select t.refused('select * from private.store_products', '42501', 'the list is not for people');
+select t.is(to_regprocedure('public.redeem_code(text, text)')::text, null, 'no code gives a plan here');
 
 \echo -- files
 reset role; delete from public.entitlements; set role service_role;
-select public.srv_apply_purchase('google_play', 'tok-a', :A, 'nauta_smart', 'active', true, now(), now() + interval '30 days');
+select public.srv_apply_purchase('google_play', 'tok-a', :A, 'nauta_smart', 'active', true, now(), now() + interval '30 days', p_base_plan => 'monthly');
 reset role; update public.plans set media_bytes = 1000, max_file_bytes = 600 where id = 'smart';
 select t.as_user(:A);
 select public.push_changes('attachments', jsonb_build_array(
@@ -291,12 +242,12 @@ select t.is((select count(*) from public.srv_orphan_media()), 1::bigint, 'the re
 
 \echo -- leaving
 delete from auth.users where id = :A;
-select t.is((select count(*) from public.notes where user_id = :A) + (select count(*) from public.vaults) + (select count(*) from private.accounts where user_id = :A) + (select count(*) from private.promo_redemptions where user_id = :A) + (select count(*) from private.promo_log where user_id = :A), 0::bigint, 'deleting an account takes everything with it');
+select t.is((select count(*) from public.notes where user_id = :A) + (select count(*) from public.vaults) + (select count(*) from private.accounts where user_id = :A) + (select count(*) from private.store_purchases where user_id = :A), 0::bigint, 'deleting an account takes everything with it');
 
 \echo -- nothing left open
 select t.is((select string_agg(c.relname, ', ') from pg_class c where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind = 'r' and not c.relrowsecurity), null, 'row level security is on everywhere');
 select t.is((select string_agg(p.oid::regprocedure::text, ', ') from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and has_function_privilege('anon', p.oid, 'execute')), null, 'strangers can run nothing');
-select t.is((select string_agg(p.proname, ', ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')), 'account_contents, account_state, begin_upload, finish_upload, push_changes, redeem_code', 'people can run exactly these');
+select t.is((select string_agg(p.proname, ', ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')), 'account_contents, account_state, begin_upload, finish_upload, push_changes', 'people can run exactly these');
 select t.is((select string_agg(p.proname, ', ') from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and not exists (select 1 from unnest(p.proconfig) s where s like 'search_path=%')), null, 'every function has a fixed search path');
 update public.plans set text_bytes = 26214400 where id = 'basic';
 \o

@@ -16,6 +16,7 @@ import '../../data/repositories/change_tracker.dart';
 import '../../domain/repositories/repositories.dart';
 import '../data_portability/backup_service.dart';
 import '../notifications/notification_service.dart';
+import '../plans/billing_service.dart';
 import '../plans/plan_service.dart';
 import '../privacy/vault_service.dart';
 import 'cloud_api.dart';
@@ -510,6 +511,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       PlanService.to.recheck();
+      if (Get.isRegistered<BillingService>()) unawaited(Get.find<BillingService>().settle());
       unawaited(_byItself());
     } else if (state == AppLifecycleState.paused && pending.value > 0) {
       // While the system still lets us.

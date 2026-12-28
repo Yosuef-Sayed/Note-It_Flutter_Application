@@ -29,11 +29,12 @@ wait
 [ "$seen" = 2 ] || { echo "FAILED: a change could be skipped ($seen)"; exit 1; }
 echo "ok  a device can't skip a change that is still being written"
 
-echo "select private.create_codes(p_plans => '{smart}', p_days => 1, p_code => 'ONEONLY');" | q "$d" >/dev/null
-echo "insert into auth.users (id, email, email_confirmed_at) select ('cccccccc-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, n || '@x', now() from generate_series(1, 8) n;" | q "$d"
+# The app and Google's message about one purchase arrive together, often.
+echo "insert into auth.users (id, email, email_confirmed_at) values ('cccccccc-0000-4000-8000-000000000001', 'c@x', now());" | q "$d"
 for n in 1 2 3 4 5 6 7 8; do
-  echo "set role authenticated; set request.jwt.claims = '{\"sub\":\"cccccccc-0000-4000-8000-00000000000$n\"}'; select public.redeem_code('ONEONLY') ->> 'ok';" | q "$d" >"$d/r$n" &
+  echo "set role service_role; select public.srv_apply_purchase('google_play', 'same', 'cccccccc-0000-4000-8000-000000000001', 'nauta_smart', 'active', true, now(), now() + interval '1 year', p_base_plan => 'yearly') ->> 'ok';" | q "$d" >"$d/r$n" &
 done
 wait
-[ "$(cat "$d"/r? | grep -c true)" = 1 ] || { echo "FAILED: a single-use code was used more than once"; exit 1; }
-echo "ok  eight people, one single-use code: one gets it"
+[ "$(cat "$d"/r? | grep -c true)" = 8 ] || { echo "FAILED: a report of a purchase got lost"; exit 1; }
+[ "$(echo "select count(*) from public.entitlements where user_id = 'cccccccc-0000-4000-8000-000000000001';" | q "$d")" = 1 ] || { echo "FAILED: one purchase counted twice"; exit 1; }
+echo "ok  eight reports of one purchase: it counts once"
