@@ -78,6 +78,38 @@ void main() {
       expect(r.items.single.steps, ['milk', 'eggs']);
     });
 
+    test('a step that only repeats the title is no step', () {
+      const said = 'The dentist appointment is on Friday at 5 pm';
+      expect(
+        _run(said, [
+          _item(said, 'event', 'Dentist appointment', ['dentist appointment']),
+        ]).items.single.steps,
+        isEmpty,
+      );
+      const call = 'I need to call Ali about the contract';
+      expect(
+        _run(call, [
+          _item(call, 'task', 'Call Ali about the contract', ['the contract']),
+        ]).items.single.steps,
+        isEmpty,
+      );
+      const trip = 'Prepare the trip, book the tickets and pack the bags';
+      expect(
+        _run(trip, [
+          _item(trip, 'task', 'Prepare the trip', ['prepare the trip', 'book the tickets', 'pack the bags']),
+        ]).items.single.steps,
+        ['book the tickets', 'pack the bags'],
+      );
+      const buy = 'buy milk';
+      expect(
+        _run(buy, [
+          _item(buy, 'shopping', 'Buy milk', ['milk']),
+        ]).items.single.steps,
+        ['milk'],
+        reason: 'a shopping list of one is still a list',
+      );
+    });
+
     test('no reminder unless asked for', () {
       final r = _run('pay rent tomorrow', [_item('pay rent tomorrow', 'reminder', 'Pay rent')]);
       expect(r.items.single.kind, OrganizedKind.task);

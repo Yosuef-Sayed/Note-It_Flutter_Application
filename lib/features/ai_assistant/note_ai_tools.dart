@@ -56,9 +56,15 @@ class _EditorAiPanelState extends State<EditorAiPanel> {
     return s.isValid && !s.isCollapsed ? _quill.document.getPlainText(s.start, s.end - s.start).trim() : '';
   }
 
-  /// The selected part of the note, or all of it.
+  /// The selected part of the note, or all of it. A note that is only a title
+  /// is read by its title.
   List<Object?> get _ops {
     final s = _quill.selection;
+    if (widget.controller.plainText.trim().isEmpty) {
+      return [
+        {'insert': '${widget.controller.title.text}\n'},
+      ];
+    }
     final all = _quill.document.toDelta();
     return (_selected.isEmpty ? all : all.slice(s.start, s.end)).toJson();
   }

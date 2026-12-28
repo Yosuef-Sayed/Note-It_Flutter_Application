@@ -524,6 +524,16 @@ class OrganizerValidator {
       confidence -= 0.15;
     }
     if (title.isEmpty) return null;
+    if (kind != OrganizedKind.shopping) {
+      final words = {for (final w in Evidence.tokenize(title)) w.norm};
+      // One step made of the title's own words adds nothing.
+      steps = steps.length == 1 && Evidence.tokenize(steps.single).every((w) => words.contains(w.norm))
+          ? const []
+          : [
+              for (final s in steps)
+                if (TextNormalizer.normalize(s) != TextNormalizer.normalize(title)) s,
+            ];
+    }
 
     final when = _when(kind, whens, clause);
     if (when.clarify.isNotEmpty) confidence -= 0.1;
