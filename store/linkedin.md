@@ -24,7 +24,7 @@ Note It! stays where it is, as the place I started from.
 
 نوتة isn't in the store yet; I'm preparing it for testing on Google Play. If you'd like to try it early, write me a message.
 
-Portfolio: https://yousef-sayed-hafeez.vercel.app
+Portfolio: https://yousef-sayed-hafeez.vercel.app/en/work/nauta
 Code: https://github.com/Yosuef-Sayed/Note-It_Flutter_Application
 
 #Flutter #OnDeviceAI #MobileDevelopment #Supabase
