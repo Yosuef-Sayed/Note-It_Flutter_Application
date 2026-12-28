@@ -38,7 +38,7 @@ YOUR DATA IS YOURS
 Everything on the phone works without an account. If you want your notes on more than one device, sign in with your email and turn on sync. You can back up everything to one file, and delete your account from the app at any time.
 
 PLANS
-The app and a small cloud space for notes and tasks cost nothing. Two monthly plans add space for photos, recordings and files, and more card styles, colors and widget designs. When a plan ends, your files are kept.
+The app is free, with 25 MB in the cloud for notes and tasks and 50 MB for photos, recordings and files. Two monthly plans, Smart and Genius, add more space, card styles, colors and widget designs. When a plan ends, nothing is deleted.
 
 Speech recognition and scanning make mistakes, more so with the small options, noisy recordings and handwriting. Check important details.
 
