@@ -20,6 +20,7 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/ink_slider.dart';
 import '../../domain/entities/entities.dart';
 import '../notes/code/code_languages.dart';
+import '../notes/code/colored_code.dart';
 import 'attachment_strip.dart';
 
 /// In-app viewer: images (zoom), video and audio players, PDF pages, text,
@@ -398,14 +399,14 @@ class _CodePreview extends StatefulWidget {
 }
 
 class _CodePreviewState extends State<_CodePreview> {
-  CodeLineEditingController? _c;
+  ColoredCode? _c;
 
   @override
   void initState() {
     super.initState();
     File(widget.path).openRead(0, 1024 * 1024).fold<List<int>>([], (a, b) => a..addAll(b)).then((bytes) {
       if (!mounted) return;
-      setState(() => _c = CodeLineEditingController.fromText(utf8.decode(bytes, allowMalformed: true)));
+      setState(() => _c = ColoredCode(utf8.decode(bytes, allowMalformed: true), language: widget.language.id));
     });
   }
 
@@ -420,21 +421,14 @@ class _CodePreviewState extends State<_CodePreview> {
     final c = _c;
     if (c == null) return const BrandLoader();
     final t = context.tokens;
+    c.theme = t.isDark ? atomOneDarkTheme : atomOneLightTheme;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: CodeEditor(
-        controller: c,
+        controller: c.code,
         readOnly: true,
         wordWrap: false,
-        style: CodeEditorStyle(
-          fontSize: 13,
-          fontFamily: kCodeFont,
-          backgroundColor: t.paper,
-          codeTheme: CodeHighlightTheme(
-            languages: {widget.language.id: CodeHighlightThemeMode(mode: widget.language.mode)},
-            theme: t.isDark ? atomOneDarkTheme : atomOneLightTheme,
-          ),
-        ),
+        style: CodeEditorStyle(fontSize: 13, fontFamily: kCodeFont, backgroundColor: t.paper),
         indicatorBuilder: (context, editingController, chunkController, notifier) => Row(
           children: [
             DefaultCodeLineNumber(controller: editingController, notifier: notifier),

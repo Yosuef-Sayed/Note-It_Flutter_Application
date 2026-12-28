@@ -70,7 +70,8 @@ dependencies:
   flutter_foreground_task: ^11.0.3
   quick_actions: ^1.1.1
   fsrs: ^2.0.1
-  re_editor: ^0.10.0
+  re_editor:
+    path: third_party/re_editor # changed, see its README
   re_highlight: ^0.0.3
   pdf: ^3.14.0
   vector_math: ^2.4.3

@@ -26,6 +26,7 @@ import '../../synchronization/sync_service.dart';
 import '../note_actions.dart';
 import '../note_export.dart';
 import 'code_languages.dart';
+import 'colored_code.dart';
 
 /// Cut, copy, paste and select all, in the phone's own style. The editor
 /// package brings none of its own.
@@ -60,7 +61,8 @@ class CodeNoteController extends GetxController {
   final Note initial;
 
   final _repo = sl<NoteRepository>();
-  late final CodeLineEditingController code = CodeLineEditingController.fromText(initial.plainText);
+  late final colored = ColoredCode(initial.plainText, language: languageById(initial.codeLanguage).id);
+  late final CodeLineEditingController code = colored.code;
   late final find = CodeFindController(code);
   late final title = TextEditingController(text: initial.title);
   late final language = RxnString(initial.codeLanguage);
@@ -75,8 +77,7 @@ class CodeNoteController extends GetxController {
   /// Identifiers found in the file, refreshed when typing pauses.
   Set<String> _identifiers = const {};
 
-  /// Text scanned for language guesses and identifiers. Work per keystroke
-  /// must not grow with the file, or long files freeze the editor.
+  /// Text scanned for language guesses and identifiers.
   static const _scanLimit = 60000;
 
   @override
@@ -109,15 +110,15 @@ class CodeNoteController extends GetxController {
     return s.length > _scanLimit ? s.substring(0, _scanLimit) : s;
   }
 
-  void _analyze() {
-    final sample = _sample();
-    _identifiers = {for (final m in RegExp(r'[A-Za-z_]\w{2,40}').allMatches(sample)) m.group(0)!};
-    if (language.value != null && !autoDetected.value) return;
-    final d = detectLanguage(sample);
-    if (d != null && d != language.value) {
-      language.value = d;
-      autoDetected.value = true;
-    }
+  Future<void> _analyze() async {
+    final facts = await colored.worker.look(_sample(), detect: language.value == null || autoDetected.value);
+    if (isClosed) return;
+    if (facts.words.isNotEmpty) _identifiers = facts.words;
+    final d = facts.language;
+    if (d == null || d == language.value || (language.value != null && !autoDetected.value)) return;
+    language.value = d;
+    autoDetected.value = true;
+    colored.language = d;
   }
 
   /// The word before the cursor → matching keywords and identifiers.
@@ -164,19 +165,10 @@ class CodeNoteController extends GetxController {
     if (pairs.containsKey(text)) code.moveCursor(AxisDirection.left);
   }
 
-  /// Theme with only the active language: given several, the highlighter
-  /// tries each of them on the whole file after every keystroke.
-  CodeHighlightTheme highlight({required bool dark}) {
-    final lang = languageById(language.value);
-    return CodeHighlightTheme(
-      languages: {lang.id: CodeHighlightThemeMode(mode: lang.mode, maxSize: 300 * 1024, maxLineLength: 8000)},
-      theme: dark ? atomOneDarkTheme : atomOneLightTheme,
-    );
-  }
-
   void setLanguage(String id) {
     language.value = id;
     autoDetected.value = false;
+    colored.language = id;
     _schedule();
   }
 
@@ -242,7 +234,7 @@ class CodeNoteController extends GetxController {
     _debounce?.cancel();
     code.removeListener(_onCode);
     find.dispose();
-    code.dispose();
+    colored.dispose();
     title.dispose();
     super.onClose();
   }
@@ -258,6 +250,7 @@ class CodeNoteView extends StatelessWidget {
     final t = context.tokens;
     final dark = t.isDark;
     final mono = kCodeFont;
+    c.colored.theme = dark ? atomOneDarkTheme : atomOneLightTheme;
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -394,10 +387,6 @@ class CodeNoteView extends StatelessWidget {
                     cursorColor: t.accent,
                     selectionColor: t.accent.withValues(alpha: 0.25),
                     cursorLineColor: t.ink.withValues(alpha: 0.04),
-                    codeTheme: CodeHighlightTheme(
-                      languages: {for (final l in codeLanguages) l.id: CodeHighlightThemeMode(mode: l.mode)},
-                      theme: dark ? atomOneDarkTheme : atomOneLightTheme,
-                    ),
                   ),
                   indicatorBuilder: (context, editing, chunk, notifier) => Row(
                     children: [
