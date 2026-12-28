@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/data/repositories/counter_repository.dart';
-import 'package:note_it/data/repositories/flashcard_repository.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
-import 'package:note_it/routes/app_routes.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/data/repositories/counter_repository.dart';
+import 'package:nauta/data/repositories/flashcard_repository.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/routes/app_routes.dart';
 
 import '../support/harness.dart';
 

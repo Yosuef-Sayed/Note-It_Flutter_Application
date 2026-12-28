@@ -12,12 +12,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
-import 'package:note_it/core/localization/app_translations.dart';
-import 'package:note_it/core/theme/app_colors.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/services/task_planner.dart';
-import 'package:note_it/features/home_widgets/widget_data.dart';
-import 'package:note_it/features/home_widgets/widget_design.dart';
+import 'package:nauta/core/localization/app_translations.dart';
+import 'package:nauta/core/theme/app_colors.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/services/task_planner.dart';
+import 'package:nauta/features/home_widgets/widget_data.dart';
+import 'package:nauta/features/home_widgets/widget_design.dart';
 
 void main() {
   test('write samples', () async {

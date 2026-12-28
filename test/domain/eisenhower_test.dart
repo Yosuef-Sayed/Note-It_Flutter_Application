@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/entities/local_date.dart';
-import 'package:note_it/domain/services/task_planner.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/entities/local_date.dart';
+import 'package:nauta/domain/services/task_planner.dart';
 
 TaskItem task({TaskPriority p = TaskPriority.none, LocalDate? due, Urgency u = Urgency.auto}) => TaskItem(
   id: 'x',

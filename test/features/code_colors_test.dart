@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/features/notes/code/code_colors.dart';
-import 'package:note_it/features/notes/code/code_languages.dart';
+import 'package:nauta/features/notes/code/code_colors.dart';
+import 'package:nauta/features/notes/code/code_languages.dart';
 
 const _head = '<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  ';
 String _page(String title, int n) =>

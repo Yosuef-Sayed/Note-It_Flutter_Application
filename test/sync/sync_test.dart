@@ -8,9 +8,9 @@ import 'dart:math';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsrs/fsrs.dart' as fsrs;
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/features/privacy/vault_service.dart';
-import 'package:note_it/features/synchronization/sync_engine.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/features/privacy/vault_service.dart';
+import 'package:nauta/features/synchronization/sync_engine.dart';
 
 import 'device.dart';
 import 'local_cloud.dart';
@@ -353,14 +353,26 @@ void main() {
         d.attachments.watchFor(AttachmentOwner.note, noteId).first;
     Future<String> objects() => cloud.sql("select count(*) from storage.objects where name like '$user/%'");
 
-    test('stay on the phone on the free plan', () async {
+    test('travel on the free plan too, until its space is full', () async {
+      await cloud.sql("update public.plans set media_bytes = 1000 where id = 'basic'");
+      addTearDown(() => cloud.sql("update public.plans set media_bytes = 50 * 1024 * 1024 where id = 'basic'"));
       final n = await a.notes.create(title: 'Trip');
-      await attach(a, n.id, [1, 2, 3]);
-      await a.syncAll(plan: 'basic');
-      await b.syncAll(plan: 'basic');
-      expect(await b.allNotes(), hasLength(1));
-      expect(await filesOf(b, n.id), isEmpty);
-      expect(await objects(), '0');
+      await attach(a, n.id, List.filled(600, 1), 'fits.bin');
+      final big = await attach(a, n.id, List.filled(700, 2), 'waits.bin');
+      await a.syncAll();
+      expect(a.fileSync.hold.value.name, 'full');
+      expect(await objects(), '1');
+      expect((await filesOf(a, n.id)).every((f) => f.isHere), isTrue, reason: 'nothing is lost here');
+      await b.syncAll();
+      expect({for (final f in await filesOf(b, n.id)) f.fileName: f.isHere}, {'fits.bin': true, 'waits.bin': false});
+
+      // Making room is enough; so would be a bigger plan.
+      await a.attachments.delete((await filesOf(a, n.id)).firstWhere((f) => f.id != big.id).id);
+      await a.syncAll();
+      await a.syncAll();
+      expect(await cloud.sql("select name from storage.objects where name like '$user/%'"), contains(big.id));
+      await b.syncAll();
+      expect((await filesOf(b, n.id)).single.isHere, isTrue);
     });
 
     test('reach the other phone unchanged, and leave with the note', () async {
@@ -427,11 +439,11 @@ void main() {
       // still has to go. Meanwhile the other phone moves it, a moment later.
       await Future<void>.delayed(const Duration(milliseconds: 1100));
       await b.attachments.setLayout(f.id, x: 2, y: 0, w: 1, h: 1);
-      await a.syncAll(plan: 'basic');
+      await a.syncAll(upload: false);
       expect(await objects(), '0');
-      await b.syncAll(plan: 'basic');
-      await a.syncAll(plan: 'basic');
-      await b.syncAll(plan: 'basic');
+      await b.syncAll(upload: false);
+      await a.syncAll(upload: false);
+      await b.syncAll(upload: false);
       expect(await cloud.sql("select is_encrypted from public.attachments where id = '${f.id}'"), 't');
       expect((await filesOf(a, n.id)).single.isEncrypted, isTrue);
     });

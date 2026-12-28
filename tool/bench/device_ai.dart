@@ -11,11 +11,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:llamadart/llamadart.dart';
-import 'package:note_it/core/services/file_storage.dart';
-import 'package:note_it/domain/services/organizer_contract.dart';
-import 'package:note_it/domain/services/transcript_gate.dart';
-import 'package:note_it/features/ai_assistant/organizer_prompt.dart';
-import 'package:note_it/features/ai_assistant/prompt_memory.dart';
+import 'package:nauta/core/services/file_storage.dart';
+import 'package:nauta/domain/services/organizer_contract.dart';
+import 'package:nauta/domain/services/transcript_gate.dart';
+import 'package:nauta/features/ai_assistant/organizer_prompt.dart';
+import 'package:nauta/features/ai_assistant/prompt_memory.dart';
 import 'package:path_provider/path_provider.dart';
 
 const _said = [

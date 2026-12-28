@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/features/scanner/page_text.dart';
+import 'package:nauta/features/scanner/page_text.dart';
 
 void main() {
   test('takes away what is around the text', () {

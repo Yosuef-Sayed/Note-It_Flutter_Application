@@ -37,7 +37,7 @@ class HomeWidgetService extends GetxService {
   /// Made on first use: its settings screen may open before the app has got
   /// round to it.
   static HomeWidgetService get to => Get.put(HomeWidgetService(), permanent: true);
-  static const _channel = MethodChannel('noteit/widgets');
+  static const _channel = MethodChannel('nauta/widgets');
 
   final _settings = Get.find<SettingsService>();
   final _plans = Get.find<PlanService>();

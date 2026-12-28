@@ -5,11 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart' hide Value;
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
-import 'package:note_it/features/notifications/notification_service.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/features/notifications/notification_service.dart';
 
 import '../support/harness.dart';
 

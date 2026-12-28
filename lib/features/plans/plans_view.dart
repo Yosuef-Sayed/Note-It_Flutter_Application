@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_theme.dart';
@@ -49,7 +50,7 @@ class _PlansViewState extends State<PlansView> {
             const SizedBox(height: Gap.sm),
             Text('plans_body'.tr, style: context.text.bodyMedium?.copyWith(color: t.inkSoft)),
             const SizedBox(height: Gap.xl),
-            if (signedIn && (s.isPaid || s.lapsed)) ...[const UsageCard(link: false), const SizedBox(height: Gap.xl)],
+            if (signedIn) ...[const UsageCard(link: false), const SizedBox(height: Gap.xl)],
             for (final p in Plan.values) ...[
               _PlanCard(plan: p, state: s, signedIn: signedIn),
               const SizedBox(height: Gap.md),
@@ -85,26 +86,12 @@ class _PlanCard extends StatelessWidget {
   final AccountState state;
   final bool signedIn;
 
-  static List<String> _points(Plan p) => switch (p) {
-    Plan.basic => [
-      'plan_basic_1'.tr,
-      'plan_text_space'.trWith({'size': Fmt.bytes(p.textBytes)}),
-      'plan_basic_2'.tr,
-      'plan_basic_3'.tr,
-    ],
-    Plan.smart => [
-      'plan_smart_1'.trWith({'size': Fmt.bytes(p.mediaBytes), 'file': Fmt.bytes(p.maxFileBytes)}),
-      'plan_text_space'.trWith({'size': Fmt.bytes(p.textBytes)}),
-      'plan_smart_2'.tr,
-      'plan_smart_3'.tr,
-    ],
-    Plan.genius => [
-      'plan_genius_1'.trWith({'size': Fmt.bytes(p.mediaBytes), 'file': Fmt.bytes(p.maxFileBytes)}),
-      'plan_text_space'.trWith({'size': Fmt.bytes(p.textBytes)}),
-      'plan_genius_2'.tr,
-      'plan_genius_3'.tr,
-    ],
-  };
+  static List<String> _points(Plan p) => [
+    if (p == Plan.basic) 'plan_basic_1'.tr,
+    p.textBytes == null ? 'plan_text_unlimited'.tr : 'plan_text_space'.trWith({'size': Fmt.bytes(p.textBytes!)}),
+    'plan_file_space'.trWith({'size': Fmt.bytes(p.mediaBytes)}),
+    for (final n in [2, 3]) 'plan_${p.name}_$n'.tr,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +157,7 @@ class _PlanCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('plan_monthly'.trWith({'price': price}), style: context.text.titleMedium),
+        Text('plan_intro_price'.tr, style: context.text.bodySmall),
         const SizedBox(height: Gap.sm),
         if (offer == null)
           Text('plans_not_on_sale'.tr, style: context.text.bodySmall)
@@ -192,6 +180,53 @@ class _PlanCard extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Asked when a code works for more than one plan. It can only be used once.
+class _WhichPlan extends StatelessWidget {
+  const _WhichPlan({required this.plans, required this.days});
+  final List<Plan> plans;
+  final int? days;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.lg),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('code_promo_which'.tr, style: context.text.titleLarge),
+        const SizedBox(height: Gap.sm),
+        Text(
+          days == null ? 'code_promo_once'.tr : 'code_promo_which_body'.trCount(days!),
+          style: context.text.bodyMedium,
+        ),
+        const SizedBox(height: Gap.lg),
+        for (final p in plans)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Gap.sm),
+            child: MarginCard(
+              onTap: () => Get.back(result: p),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('plan_${p.name}'.tr, style: context.text.titleMedium),
+                  Text(
+                    [
+                      p.textBytes == null
+                          ? 'plan_text_unlimited'.tr
+                          : 'plan_text_space'.trWith({'size': Fmt.bytes(p.textBytes!)}),
+                      'plan_file_space'.trWith({'size': Fmt.bytes(p.mediaBytes)}),
+                    ].join('\n'),
+                    style: context.text.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Free time or a discount. The server decides what a code is worth.
@@ -221,15 +256,33 @@ class _CodeFieldState extends State<_CodeField> {
     });
     final sync = Get.find<SyncService>(), billing = Get.find<BillingService>();
     try {
-      final r = await sync.api.redeem(code);
+      var r = await sync.api.redeem(code);
+      if (r['kind'] == 'choose') {
+        final wanted = await Dialogs.sheet<Plan>(
+          _WhichPlan(plans: [for (final p in r['plans'] as List) Plan.parse(p)], days: (r['days'] as num?)?.toInt()),
+        );
+        if (wanted == null) return;
+        r = await sync.api.redeem(code, plan: wanted.name);
+      }
       final plan = Plan.parse(r['plan']);
       final name = 'plan_${plan.name}'.tr;
       if (r['error'] case final String e) {
         _error = 'code_promo_$e'.tr;
-      } else if (r['kind'] == 'free') {
+      } else if (r['balance_cents'] == 0) {
+        // Nothing to pay, so nothing to do with the store: the server has
+        // given the plan already.
         await sync.refreshPlan();
         _text.clear();
-        Toast.success('code_promo_free'.trWith({'plan': name}));
+        final until = DateTime.tryParse('${r['until']}')?.toLocal() ?? DateTime.now();
+        await Dialogs.confirm(
+          title: 'code_promo_free'.trWith({'plan': name}),
+          message: 'code_promo_free_body'.trWith({
+            'plan': name,
+            'date': DateFormat.yMMMMd(Get.locale?.languageCode).format(until),
+          }),
+          confirmLabel: 'done'.tr,
+          cancel: false,
+        );
         unawaited(sync.syncNow());
       } else if (billing.discounted(plan, '${r['offer_tag']}') == null) {
         _error = 'code_promo_not_here'.tr;

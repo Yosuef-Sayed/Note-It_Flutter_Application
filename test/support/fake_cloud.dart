@@ -1,12 +1,22 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:note_it/features/synchronization/cloud_api.dart';
+import 'package:nauta/features/synchronization/cloud_api.dart';
 
 /// A cloud that is empty and says yes, for tests of screens. What the real
 /// one does is tested in test/sync.
 class FakeCloud implements CloudApi {
-  FakeCloud({this.signedInAs, this.state = const {'plan': 'basic', 'text_used': 1200000, 'text_limit': 26214400}});
+  FakeCloud({
+    this.signedInAs,
+    this.state = const {
+      'plan': 'basic',
+      'text_used': 1200000,
+      'text_limit': 26214400,
+      'media_used': 0,
+      'media_limit': 52428800,
+      'max_file': 52428800,
+    },
+  });
 
   String? signedInAs;
   Map<String, dynamic> state;
@@ -17,6 +27,10 @@ class FakeCloud implements CloudApi {
   final saved = <Map<String, Object?>>[];
   final redeemed = <String>[];
   Map<String, dynamic> answer = const {'error': 'invalid'};
+
+  /// Once a plan has been named.
+  Map<String, dynamic>? answerFor;
+  Map<String, dynamic> contents = const {'notes': 0, 'tasks': 0, 'cards': 0, 'others': 0};
   Object? fail;
   final _users = StreamController<CloudUser?>.broadcast();
 
@@ -67,10 +81,16 @@ class FakeCloud implements CloudApi {
   @override
   Future<Map<String, dynamic>> accountState() async => state;
   @override
-  Future<Map<String, dynamic>> redeem(String code) async {
+  Future<Map<String, dynamic>> accountContents() async {
     await _check();
-    redeemed.add(code);
-    return answer;
+    return contents;
+  }
+
+  @override
+  Future<Map<String, dynamic>> redeem(String code, {String? plan}) async {
+    await _check();
+    redeemed.add(plan == null ? code : '$code for $plan');
+    return plan == null ? answer : answerFor ?? answer;
   }
 
   @override

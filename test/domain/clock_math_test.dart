@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/domain/services/clock_math.dart';
+import 'package:nauta/domain/services/clock_math.dart';
 
 void main() {
   group('nextAlarm', () {

@@ -1,6 +1,6 @@
 import 'package:bidi/bidi.dart' as reference;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/features/notes/export/pdf_bidi.dart';
+import 'package:nauta/features/notes/export/pdf_bidi.dart';
 
 String visual(String s, {bool rtl = true}) {
   final p = shapeArabic(s.runes.toList());

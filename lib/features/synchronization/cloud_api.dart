@@ -47,7 +47,12 @@ abstract interface class CloudApi {
   Future<void> saveVault(Map<String, Object?> v);
 
   Future<Map<String, dynamic>> accountState();
-  Future<Map<String, dynamic>> redeem(String code);
+
+  /// How much the signed-in account holds, before this phone is connected.
+  Future<Map<String, dynamic>> accountContents();
+
+  /// A code for several plans asks which one before it is used up.
+  Future<Map<String, dynamic>> redeem(String code, {String? plan});
 
   /// Has the server check a purchase with the store. Without [purchase] it
   /// looks again at those it knows.
@@ -158,7 +163,11 @@ class SupabaseApi implements CloudApi {
   Future<Map<String, dynamic>> accountState() => _rpc('account_state');
 
   @override
-  Future<Map<String, dynamic>> redeem(String code) => _rpc('redeem_code', {'p_code': code});
+  Future<Map<String, dynamic>> accountContents() => _rpc('account_contents');
+
+  @override
+  Future<Map<String, dynamic>> redeem(String code, {String? plan}) =>
+      _rpc('redeem_code', {'p_code': code, 'p_plan': plan});
 
   @override
   Future<Map<String, dynamic>> checkPurchase([Map<String, Object?>? purchase]) async {

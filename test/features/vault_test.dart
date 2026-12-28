@@ -10,22 +10,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/core/security/vault_crypto.dart';
-import 'package:note_it/core/services/file_storage.dart';
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/data/repositories/change_tracker.dart';
-import 'package:note_it/data/repositories/note_repository_impl.dart';
-import 'package:note_it/data/repositories/other_repositories_impl.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
-import 'package:note_it/domain/services/note_sealer.dart';
-import 'package:note_it/features/data_portability/backup_service.dart';
-import 'package:note_it/features/notes/note_actions.dart';
-import 'package:note_it/features/notes/note_router.dart';
-import 'package:note_it/features/privacy/private_space_view.dart';
-import 'package:note_it/features/privacy/vault_service.dart';
-import 'package:note_it/features/shell/home_shell.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/core/security/vault_crypto.dart';
+import 'package:nauta/core/services/file_storage.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/data/repositories/change_tracker.dart';
+import 'package:nauta/data/repositories/note_repository_impl.dart';
+import 'package:nauta/data/repositories/other_repositories_impl.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/domain/services/note_sealer.dart';
+import 'package:nauta/features/data_portability/backup_service.dart';
+import 'package:nauta/features/notes/note_actions.dart';
+import 'package:nauta/features/notes/note_router.dart';
+import 'package:nauta/features/privacy/private_space_view.dart';
+import 'package:nauta/features/privacy/vault_service.dart';
+import 'package:nauta/features/shell/home_shell.dart';
 
 import '../support/fake_vault.dart';
 import '../support/harness.dart';
@@ -360,7 +360,12 @@ void main() {
 
       // It outlives a new PIN and a restart, and leaves nothing when removed.
       await vault.changeMethod(VaultMethod.password, 'long enough');
-      final again = VaultService(db, FileStorage(root: dir), keys: keys, stretch: quick)..apply(await db.allKv());
+      final again = VaultService(
+        db,
+        FileStorage(root: dir),
+        keys: keys,
+        stretch: quick,
+      )..apply(await db.allKv());
       expect(again.quick.value, isTrue);
       expect(await again.unlockWithDevice('t'), UnlockResult.opened);
       await vault.setQuick(false);

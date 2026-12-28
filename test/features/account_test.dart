@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:note_it/features/authentication/account_view.dart';
-import 'package:note_it/features/plans/plan.dart';
-import 'package:note_it/features/plans/plan_service.dart';
-import 'package:note_it/features/plans/plans_view.dart';
-import 'package:note_it/features/synchronization/sync_service.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/features/authentication/account_view.dart';
+import 'package:nauta/features/plans/plan.dart';
+import 'package:nauta/features/plans/plan_service.dart';
+import 'package:nauta/features/plans/plans_view.dart';
+import 'package:nauta/features/synchronization/sync_service.dart';
 
 import '../support/fake_cloud.dart';
 import '../support/harness.dart';
@@ -102,12 +104,26 @@ void main() {
     await t.enterText(find.byType(TextField), 'nope');
     await press(t, 'Use');
     expect(find.textContaining("don't know this code"), findsOneWidget);
+    // Works for either plan, so it asks. Closing the question uses nothing up.
     cloud
-      ..answer = {'ok': true, 'kind': 'free', 'plan': 'genius', 'days': 30}
+      ..answer = {
+        'ok': true,
+        'kind': 'choose',
+        'days': 30,
+        'plans': ['smart', 'genius'],
+      }
+      ..answerFor = {
+        'ok': true,
+        'kind': 'free',
+        'plan': 'genius',
+        'days': 30,
+        'balance_cents': 0,
+        'until': DateTime.now().toUtc().add(const Duration(days: 30)).toIso8601String(),
+      }
       ..state = {
         'plan': 'genius',
-        'text_limit': 1 << 30,
-        'media_limit': 10 << 30,
+        'text_limit': null,
+        'media_limit': 1 << 30,
         'entitlement': {
           'plan': 'genius',
           'source': 'promo',
@@ -115,13 +131,82 @@ void main() {
           'expires_at': DateTime.now().toUtc().add(const Duration(days: 30)).toIso8601String(),
         },
       };
-    await t.enterText(find.byType(TextField), 'FRIEND');
+    await t.enterText(find.byType(TextField), 'WELCOME2027NOTEIT');
     await press(t, 'Use');
-    expect(cloud.redeemed, ['nope', 'FRIEND']);
+    expect(find.text('Which plan would you like?'), findsOneWidget);
+    expect(find.textContaining('30 days'), findsOneWidget);
+    Get.back<void>();
+    await Harness.settle(t);
+    expect(cloud.redeemed, ['nope', 'WELCOME2027NOTEIT']);
+    expect(PlanService.to.plan.value, Plan.basic);
+
+    await press(t, 'Use');
+    await t.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Genius')));
+    await Harness.settle(t);
+    expect(cloud.redeemed.last, 'WELCOME2027NOTEIT for genius');
+    expect(find.text('Genius is yours. Enjoy!'), findsOneWidget);
+    expect(find.textContaining('Nothing to pay'), findsOneWidget);
+    await t.tap(find.text('Done'));
+    await Harness.settle(t);
     expect(PlanService.to.plan.value, Plan.genius);
   }, cloud: signedIn);
 
+  appTest('the first connection explains both choices and does nothing by itself', (t) async {
+    await t.runAsync(() => sl<NoteRepository>().create(title: 'Mine', plainText: 'x'));
+    cloud.contents = {'notes': 3, 'tasks': 1, 'cards': 0, 'others': 0, 'changed_at': '2026-12-01T10:00:00Z'};
+    await start(t, const AccountView());
+    expect(Get.find<SyncService>().status.value, SyncStatus.asking);
+    expect(find.text('What should happen to the notes on this phone?'), findsOneWidget);
+    expect(find.text('1 note'), findsOneWidget);
+    expect(find.text('3 notes · 1 task'), findsOneWidget);
+    expect(find.text('Sync now'), findsNothing);
+
+    await press(t, "Replace them with what's in my account");
+    expect(find.textContaining('This removes from this phone: 1 note.'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await Harness.settle(t);
+    expect(Get.find<SyncService>().status.value, SyncStatus.asking);
+
+    await press(t, 'Keep them and sync them with my account');
+    await t.runAsync(() => Get.find<SyncService>().finished());
+    await Harness.settle(t);
+    expect(Get.find<SyncService>().status.value, SyncStatus.idle);
+    await t.drag(find.byType(ListView).first, const Offset(0, 2000), warnIfMissed: false);
+    await Harness.settle(t);
+    expect(find.text('Sync now'), findsOneWidget);
+  }, cloud: signedIn);
+
+  appTest('an empty account offers nothing to replace the notes with', (t) async {
+    await t.runAsync(() => sl<NoteRepository>().create(title: 'Mine', plainText: 'x'));
+    await start(t, const AccountView());
+    expect(find.textContaining('Your account is still empty'), findsOneWidget);
+    await press(t, "Replace them with what's in my account");
+    expect(find.byType(AlertDialog), findsNothing);
+  }, cloud: signedIn);
+
+  appTest('syncing by itself can be slowed down or turned off', (t) async {
+    await start(t, const AccountView());
+    final sync = Get.find<SyncService>();
+    await press(t, 'Every hour');
+    expect(sync.pace.value, SyncPace.hour);
+    await press(t, 'Sync by itself');
+    expect(sync.automatic.value, isFalse);
+    expect(find.text('Every hour'), findsNothing);
+    expect(find.textContaining('Only when you tap Sync now'), findsOneWidget);
+  }, cloud: signedIn);
+
   for (final lang in ['en', 'ar']) {
+    appTest('the choice fits a small phone with large text ($lang)', (t) async {
+      await t.runAsync(() => sl<NoteRepository>().create(title: 'Mine', plainText: 'x'));
+      cloud.contents = {'notes': 1234, 'tasks': 567, 'cards': 89, 'others': 12, 'changed_at': '2026-12-01T10:00:00Z'};
+      await start(t, const AccountView(), locale: Locale(lang), scale: 1.3);
+      for (var i = 0; i < 5; i++) {
+        expect(t.takeException(), isNull);
+        await t.drag(find.byType(ListView).first, const Offset(0, -300), warnIfMissed: false);
+        await t.pump(const Duration(milliseconds: 80));
+      }
+    }, cloud: signedIn);
+
     for (final (name, state) in [
       ('ended', _state('basic', 'genius', 'expired', renews: false)),
       ('payment failing', _state('smart', 'smart', 'grace', renews: true)),
@@ -145,9 +230,9 @@ void main() {
 Map<String, dynamic> _state(String plan, String last, String status, {required bool renews}) => {
   'plan': plan,
   'text_used': 24 << 20,
-  'text_limit': 25 << 20,
+  'text_limit': plan == 'genius' ? null : 25 << 20,
   'media_used': 3 << 30,
-  'media_limit': plan == 'basic' ? 0 : 10 << 30,
+  'media_limit': plan == 'basic' ? 50 << 20 : 1 << 30,
   'max_file': 50 << 20,
   'entitlement': {
     'plan': last,

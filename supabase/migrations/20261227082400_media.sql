@@ -1,4 +1,4 @@
--- Note It! backend, part 2: files.
+-- Nauta backend, part 2: files.
 --
 -- A file goes to `media/<account>/<attachment>/<start of its SHA-256>`:
 --   1. begin_upload() checks the plan and the space left and reserves the name;

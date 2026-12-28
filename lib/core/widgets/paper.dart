@@ -81,7 +81,7 @@ class _DotGridPainter extends CustomPainter {
 }
 
 /// A heading with a hand-drawn highlighter swash behind its lower half -
-/// the signature typographic element of Note It!.
+/// the signature typographic element of Nauta.
 class HighlightTitle extends StatelessWidget {
   const HighlightTitle(this.text, {super.key, this.style, this.color});
   final String text;

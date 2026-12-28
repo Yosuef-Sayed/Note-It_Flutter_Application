@@ -120,6 +120,10 @@ class _SignInFormState extends State<SignInForm> {
           style: context.text.bodyMedium?.copyWith(color: context.tokens.inkSoft),
           textAlign: TextAlign.center,
         ),
+        if (sent == null && Get.find<SyncService>().sessionEnded.value) ...[
+          const SizedBox(height: Gap.md),
+          Text('session_ended'.tr, style: context.text.bodyMedium, textAlign: TextAlign.center),
+        ],
         const SizedBox(height: Gap.xxl),
         AnimatedSwitcher(
           duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : Motion.medium,

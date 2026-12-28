@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/app_name.dart';
 import '../../bootstrap.dart' show refreshShortcuts;
 import '../../core/localization/app_translations.dart';
 import '../../core/services/settings_service.dart';
@@ -26,7 +27,7 @@ import '../onboarding/product_tour.dart';
 import '../synchronization/sync_service.dart';
 import 'accent_row.dart';
 
-const kSupportEmail = 'yousef.sayed.hafeez@gmail.com';
+const kSupportEmail = 'note.it.manager@gmail.com';
 
 /// The page in store/site, which the stores ask for too.
 const kPrivacyPolicy = 'https://yosuef-sayed.github.io/Note-It_Flutter_Application/privacy.html';
@@ -277,7 +278,9 @@ class SettingsView extends StatelessWidget {
                   leading: const Icon(Icons.mail_outline_rounded),
                   title: Text('contact_support'.tr),
                   subtitle: const Text(kSupportEmail, textDirection: TextDirection.ltr),
-                  onTap: () => launchUrl(Uri(scheme: 'mailto', path: kSupportEmail, query: 'subject=Note%20It!')),
+                  onTap: () => launchUrl(
+                    Uri(scheme: 'mailto', path: kSupportEmail, query: 'subject=${Uri.encodeComponent(kAppName)}'),
+                  ),
                 ),
               ],
             ),
@@ -317,7 +320,7 @@ class SettingsView extends StatelessWidget {
                   leading: const Icon(Icons.description_outlined),
                   title: Text('licenses'.tr),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => showLicensePage(context: context, applicationName: 'Note It!'),
+                  onTap: () => showLicensePage(context: context, applicationName: kAppName),
                 ),
               ],
             ),

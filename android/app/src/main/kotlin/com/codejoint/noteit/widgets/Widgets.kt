@@ -23,7 +23,7 @@ import java.time.ZoneId
 /** Size of a widget in portrait, in dp. */
 class WidgetSize(val width: Int, val height: Int)
 
-abstract class NoteItWidget : AppWidgetProvider() {
+abstract class NautaWidget : AppWidgetProvider() {
     protected abstract fun Painter.paint(size: WidgetSize)
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -75,7 +75,7 @@ abstract class NoteItWidget : AppWidgetProvider() {
             0,
             Intent(context, MainActivity::class.java)
                 .setAction(MainActivity.ACTION_OPEN)
-                .setData(Uri.parse("noteit://open/$link"))
+                .setData(Uri.parse("nauta://open/$link"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -85,14 +85,14 @@ abstract class NoteItWidget : AppWidgetProvider() {
 /** Turns the page at midnight, and when the clock or the language changes. */
 class WidgetClock : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        NoteItWidget.updateAll(context)
+        NautaWidget.updateAll(context)
         schedule(context)
     }
 
     companion object {
         fun schedule(context: Context) {
             val manager = AppWidgetManager.getInstance(context) ?: return
-            if (NoteItWidget.all.values.all { manager.getAppWidgetIds(ComponentName(context, it)).isEmpty() }) return
+            if (NautaWidget.all.values.all { manager.getAppWidgetIds(ComponentName(context, it)).isEmpty() }) return
             val midnight = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             val intent = PendingIntent.getBroadcast(
                 context,
@@ -119,7 +119,7 @@ class Painter(val context: Context, val data: WidgetData, val today: WidgetData.
         views = RemoteViews(context.packageName, id)
         views.setInt(R.id.content, "setLayoutDirection", direction)
         views.tint(R.id.bg) { background }
-        views.setOnClickPendingIntent(android.R.id.background, NoteItWidget.open(context, link))
+        views.setOnClickPendingIntent(android.R.id.background, NautaWidget.open(context, link))
     }
 
     /** The app's own words follow its language, whatever they begin with. */
@@ -188,7 +188,7 @@ class Painter(val context: Context, val data: WidgetData, val today: WidgetData.
         } else {
             v.text(R.id.row_when, mark + item.time.ifEmpty { item.streak }) { if (item.late) danger else soft }
         }
-        v.setOnClickPendingIntent(R.id.row, NoteItWidget.open(context, "task/${item.id}"))
+        v.setOnClickPendingIntent(R.id.row, NautaWidget.open(context, "task/${item.id}"))
         views.addView(R.id.rows, v)
     }
 
@@ -229,7 +229,7 @@ private const val ROW = 34
 private const val SECTION = 28
 private const val BARS = 64
 
-class TodayWidget : NoteItWidget() {
+class TodayWidget : NautaWidget() {
     override fun Painter.paint(size: WidgetSize) {
         layout(R.layout.widget_list, "today")
         text(R.id.day, "${today.number}") { accent }
@@ -242,7 +242,7 @@ class TodayWidget : NoteItWidget() {
     }
 }
 
-class UpcomingWidget : NoteItWidget() {
+class UpcomingWidget : NautaWidget() {
     override fun Painter.paint(size: WidgetSize) {
         layout(R.layout.widget_list, "calendar")
         views.setViewVisibility(R.id.ring, View.GONE)
@@ -254,7 +254,7 @@ class UpcomingWidget : NoteItWidget() {
     }
 }
 
-class CaptureWidget : NoteItWidget() {
+class CaptureWidget : NautaWidget() {
     override fun Painter.paint(size: WidgetSize) {
         layout(R.layout.widget_capture, "today")
         for (b in buttons) {
@@ -282,7 +282,7 @@ class CaptureWidget : NoteItWidget() {
     }
 }
 
-class ProgressWidget : NoteItWidget() {
+class ProgressWidget : NautaWidget() {
     override fun Painter.paint(size: WidgetSize) {
         layout(R.layout.widget_progress, "today")
         ring(110, 11f)
@@ -300,7 +300,7 @@ class ProgressWidget : NoteItWidget() {
 }
 
 /** Part of Genius: the whole day in one place. */
-class DayWidget : NoteItWidget() {
+class DayWidget : NautaWidget() {
     override fun Painter.paint(size: WidgetSize) {
         if (!data.pro) {
             layout(R.layout.widget_list, "plans")

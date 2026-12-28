@@ -2,10 +2,10 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsrs/fsrs.dart' as fsrs;
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/data/repositories/change_tracker.dart';
-import 'package:note_it/data/repositories/flashcard_repository.dart';
-import 'package:note_it/domain/entities/flashcards.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/data/repositories/change_tracker.dart';
+import 'package:nauta/data/repositories/flashcard_repository.dart';
+import 'package:nauta/domain/entities/flashcards.dart';
 
 void main() {
   late AppDatabase db;

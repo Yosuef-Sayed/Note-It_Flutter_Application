@@ -61,7 +61,7 @@ class NotificationService extends GetxService {
   Future<NotificationService> init({bool background = false}) async {
     ensureTimeZones();
     await _syncTimezone();
-    const android = AndroidInitializationSettings('@drawable/ic_stat_noteit');
+    const android = AndroidInitializationSettings('@drawable/ic_stat_nauta');
     const darwin = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,

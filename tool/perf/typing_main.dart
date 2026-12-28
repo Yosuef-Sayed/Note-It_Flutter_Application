@@ -9,8 +9,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:note_it/features/notes/code/code_languages.dart';
-import 'package:note_it/features/notes/code/colored_code.dart';
+import 'package:nauta/features/notes/code/code_languages.dart';
+import 'package:nauta/features/notes/code/colored_code.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:re_highlight/styles/atom-one-dark.dart';
 

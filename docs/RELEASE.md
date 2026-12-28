@@ -11,7 +11,7 @@ flutter build appbundle --release --dart-define-from-file=env/local.json
 
 Release builds are signed with the upload key described in `android/key.properties` (git-ignored: `storePassword`, `keyPassword`, `keyAlias`, `storeFile`). Without that file they are signed with the debug key and can't be uploaded. **Keep a copy of the key and its password somewhere safe:** Google can replace a lost upload key, but that takes days.
 
-The app id is `com.codejoint.noteit`. Android refuses to install a build over one signed with another key, and uninstalling deletes everything in the app. To update a phone that has an earlier build signed with this computer's debug key, sign the release the same way:
+The app id is `com.codejoint.noteit`, from the app's earlier name. An app id can't change without becoming another app. Android refuses to install a build over one signed with another key, and uninstalling deletes everything in the app. To update a phone that has an earlier build signed with this computer's debug key, sign the release the same way:
 
 ```bash
 flutter build apk --release --target-platform android-arm64 --dart-define-from-file=env/local.json --android-project-arg=localInstall=true
@@ -28,13 +28,13 @@ flutter build ios --release --dart-define-from-file=env/local.json
 open ios/Runner.xcworkspace   # Product → Archive
 ```
 
-Needs an Apple Developer account: a team for the app and the `NoteItWidgets` extension, and the App Group `group.com.codejoint.noteit` for both. Purchases on iOS are written but switched off until there are products in App Store Connect.
+Needs an Apple Developer account: a team for the app and the `NautaWidgets` extension, and the App Group `group.com.codejoint.noteit` for both. Purchases on iOS are written but switched off until there are products in App Store Connect.
 
 ## Before a store release
 
 - [ ] Supabase on a paid plan, if a plan with file sync is sold (see its limits in [SUPABASE.md](SUPABASE.md#limits-to-know))
 - [ ] The four secrets in Supabase
-- [ ] Play Console: subscriptions `noteit_smart` and `noteit_genius`, each with a monthly base plan; licence testers; real-time notifications to `play-notifications`
+- [ ] Play Console: subscriptions `nauta_smart` and `nauta_genius`, each with a monthly base plan; licence testers; real-time notifications to `play-notifications`
 - [x] Privacy policy and account deletion page at a public address (`store/site`, see [store/README.md](../store/README.md))
 - [ ] Data safety form: email address and the content someone chooses to sync, encrypted on the way, deletable in the app; no ads, no tracking, nothing sold
 - [ ] Reasons for permissions: microphone (voice notes), camera (scanner), notifications, exact alarms and full-screen alarms (the alarm clock), foreground services (recording, downloads)

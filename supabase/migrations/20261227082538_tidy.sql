@@ -1,4 +1,4 @@
--- Note It! backend, part 5: two remarks of Supabase's own checks.
+-- Nauta backend, part 5: two remarks of Supabase's own checks.
 
 -- Lets the database find the redemptions of a deleted account's plans.
 create index promo_redemptions_entitlement_idx on private.promo_redemptions (entitlement_id);

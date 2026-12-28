@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Reminders and alarms set before the app was renamed still ask for the icon by this name. -->
+    <item name="ic_stat_noteit" type="drawable">@drawable/ic_stat_nauta</item>
+</resources>

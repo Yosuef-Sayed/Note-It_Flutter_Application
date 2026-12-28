@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The name is Arabic in every language. -->
+    <string name="app_name" translatable="false">نوتة</string>
     <string name="tile_label">Voice capture</string>
     <string name="widget_today">Today</string>
     <string name="widget_upcoming">Coming up</string>
     <string name="widget_capture">Quick capture</string>
     <string name="widget_progress">Progress</string>
     <string name="widget_day">My day</string>
-    <string name="widget_start">Open Note It! once to fill this widget.</string>
+    <string name="widget_start">Open نوتة once to fill this widget.</string>
     <string name="widget_today_desc">Your tasks, routines and progress for the day</string>
     <string name="widget_upcoming_desc">The next events and deadlines</string>
     <string name="widget_capture_desc">A note, a recording, a task or a scan in one tap</string>

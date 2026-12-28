@@ -18,8 +18,8 @@ final String kCodeFont = defaultTargetPlatform == TargetPlatform.iOS ? 'Menlo' :
 
 /// Design tokens that Material's [ColorScheme] does not model.
 @immutable
-class NoteItTokens extends ThemeExtension<NoteItTokens> {
-  const NoteItTokens({
+class NautaTokens extends ThemeExtension<NautaTokens> {
+  const NautaTokens({
     required this.paper,
     required this.raised,
     required this.sunken,
@@ -76,7 +76,7 @@ class NoteItTokens extends ThemeExtension<NoteItTokens> {
         ];
 
   @override
-  NoteItTokens copyWith({Color? accent}) => NoteItTokens(
+  NautaTokens copyWith({Color? accent}) => NautaTokens(
     paper: paper,
     raised: raised,
     sunken: sunken,
@@ -94,10 +94,10 @@ class NoteItTokens extends ThemeExtension<NoteItTokens> {
   );
 
   @override
-  NoteItTokens lerp(NoteItTokens? other, double t) {
+  NautaTokens lerp(NautaTokens? other, double t) {
     if (other == null) return this;
     Color l(Color a, Color b) => Color.lerp(a, b, t)!;
-    return NoteItTokens(
+    return NautaTokens(
       paper: l(paper, other.paper),
       raised: l(raised, other.raised),
       sunken: l(sunken, other.sunken),
@@ -125,8 +125,8 @@ Color onColor(Color bg) {
   return white >= 3 || white >= dark ? Colors.white : AppColors.night;
 }
 
-extension NoteItThemeX on BuildContext {
-  NoteItTokens get tokens => Theme.of(this).extension<NoteItTokens>()!;
+extension NautaThemeX on BuildContext {
+  NautaTokens get tokens => Theme.of(this).extension<NautaTokens>()!;
   TextTheme get text => Theme.of(this).textTheme;
   bool get isRtl => Directionality.of(this) == TextDirection.rtl;
 }
@@ -145,7 +145,7 @@ abstract final class AppTheme {
   static ThemeData _build({required Brightness brightness, required AccentOption accent, required bool compact}) {
     final dark = brightness == Brightness.dark;
     final accentColor = dark ? accent.dark : accent.light;
-    final tokens = NoteItTokens(
+    final tokens = NautaTokens(
       paper: dark ? AppColors.night : AppColors.paper,
       raised: dark ? AppColors.nightRaised : AppColors.paperRaised,
       sunken: dark ? AppColors.nightHigh : AppColors.paperSunken,
@@ -369,7 +369,7 @@ abstract final class AppTheme {
     );
   }
 
-  static TextTheme _textTheme(NoteItTokens t, {bool compact = false}) {
+  static TextTheme _textTheme(NautaTokens t, {bool compact = false}) {
     final k = compact ? 0.9 : 1.0;
     const fallback = [kBodyFont];
     TextStyle display(double size, FontWeight w, {double h = 1.12}) => TextStyle(

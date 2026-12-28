@@ -41,7 +41,7 @@ class PlatformVaultKeyStore implements VaultKeyStore {
     aOptions: AndroidOptions(resetOnError: false, storageNamespace: 'note_it_vault'),
     iOptions: IOSOptions(accessibility: KeychainAccessibility.unlocked_this_device, synchronizable: false),
   );
-  static const _system = MethodChannel('noteit/system');
+  static const _system = MethodChannel('nauta/system');
 
   FlutterSecureStorage _locked(String title) => FlutterSecureStorage(
     aOptions: AndroidOptions.biometric(
@@ -230,6 +230,21 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   /// Takes over the private space of a backup when there is none here.
   Future<void> adopt(Map<Object?, Object?> portable) async {
     if (exists.value || !isPortable(portable)) return;
+    await _store({
+      for (final k in const ['v', 'id', 'recoverySalt', 'recovery']) k: portable[k],
+      'method': VaultMethod.pin.name,
+    });
+  }
+
+  /// The notes on this phone have been replaced by an account's: from now on
+  /// its private space is the one here. Opens with that space's recovery code
+  /// until a lock is chosen, as on a new phone.
+  Future<void> replaceWith(Map<Object?, Object?> portable) async {
+    if (!isPortable(portable)) return;
+    if (exists.value) {
+      await close();
+      if (method.value == VaultMethod.device || quick.value) await _keys.deleteBehindLock(_lockKey);
+    }
     await _store({
       for (final k in const ['v', 'id', 'recoverySalt', 'recovery']) k: portable[k],
       'method': VaultMethod.pin.name,
@@ -528,7 +543,7 @@ class VaultService extends GetxService with WidgetsBindingObserver implements No
   /// Keeps private notes out of screenshots and the app switcher.
   Future<void> _shield({required bool on}) async {
     try {
-      await const MethodChannel('noteit/system').invokeMethod<void>('shieldScreen', on);
+      await const MethodChannel('nauta/system').invokeMethod<void>('shieldScreen', on);
     } on MissingPluginException {
       // Tests and platforms without it.
     } on PlatformException {

@@ -16,14 +16,14 @@
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
-		7B7DA6F65BC063D8F6013CC5 /* NoteItWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8396068433C324F82CAEB86B /* NoteItWidgets.swift */; };
+		7B7DA6F65BC063D8F6013CC5 /* NautaWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8396068433C324F82CAEB86B /* NautaWidgets.swift */; };
 		877A40DD328676639890BCE2 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = A8A92A923817E7E82181B007 /* Localizable.strings */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A1B2C3D4E5F60718293A4B5C /* CaptureIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* CaptureIntent.swift */; };
 		BBCC2BA487BAB6EE7B8F9F91 /* WidgetChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8542C0FFA8557C663AE8431 /* WidgetChannel.swift */; };
-		D14CB81C663D2E3AEDEDE687 /* NoteItWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8A9C61FCCE67B42E8C88ED21 /* NoteItWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D14CB81C663D2E3AEDEDE687 /* NautaWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8A9C61FCCE67B42E8C88ED21 /* NautaWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F904AB6FED91E34A36F9368B /* WidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFD050978C05146C94FFCCD8 /* WidgetStore.swift */; };
 /* End PBXBuildFile section */
 
@@ -40,7 +40,7 @@
 			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 70C5DE88FAB329C08D812A07;
-			remoteInfo = NoteItWidgets;
+			remoteInfo = NautaWidgets;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -61,7 +61,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				D14CB81C663D2E3AEDEDE687 /* NoteItWidgets.appex in Embed Foundation Extensions */,
+				D14CB81C663D2E3AEDEDE687 /* NautaWidgets.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -69,7 +69,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		148A5E12B8819428CE3C6681 /* NoteItWidgets.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = NoteItWidgets.entitlements; sourceTree = "<group>"; };
+		148A5E12B8819428CE3C6681 /* NautaWidgets.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = NautaWidgets.entitlements; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		31F864241E8C7A33FB09EC4D /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -83,8 +83,8 @@
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
 		82199DD0C357F933CC711C31 /* Sample.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Sample.swift; sourceTree = "<group>"; };
-		8396068433C324F82CAEB86B /* NoteItWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NoteItWidgets.swift; sourceTree = "<group>"; };
-		8A9C61FCCE67B42E8C88ED21 /* NoteItWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NoteItWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		8396068433C324F82CAEB86B /* NautaWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NautaWidgets.swift; sourceTree = "<group>"; };
+		8A9C61FCCE67B42E8C88ED21 /* NautaWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NautaWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
 		97C146EE1CF9000F007C117D /* Runner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Runner.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -181,7 +181,7 @@
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				3EF9F92F8CFD4E1BDF23AD52 /* Frameworks */,
 				34882C1AF8DCDF2ADA9F7A41 /* Shared */,
-				A4022D9895CDD533A62CBACB /* NoteItWidgets */,
+				A4022D9895CDD533A62CBACB /* NautaWidgets */,
 			);
 			sourceTree = "<group>";
 		};
@@ -190,7 +190,7 @@
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
-				8A9C61FCCE67B42E8C88ED21 /* NoteItWidgets.appex */,
+				8A9C61FCCE67B42E8C88ED21 /* NautaWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -214,18 +214,18 @@
 			path = Runner;
 			sourceTree = "<group>";
 		};
-		A4022D9895CDD533A62CBACB /* NoteItWidgets */ = {
+		A4022D9895CDD533A62CBACB /* NautaWidgets */ = {
 			isa = PBXGroup;
 			children = (
-				8396068433C324F82CAEB86B /* NoteItWidgets.swift */,
+				8396068433C324F82CAEB86B /* NautaWidgets.swift */,
 				FD558CF9240B4044F415B551 /* Views.swift */,
 				82199DD0C357F933CC711C31 /* Sample.swift */,
 				3BF7E9B3535B0FA697B99B83 /* Info.plist */,
-				148A5E12B8819428CE3C6681 /* NoteItWidgets.entitlements */,
+				148A5E12B8819428CE3C6681 /* NautaWidgets.entitlements */,
 				A8A92A923817E7E82181B007 /* Localizable.strings */,
 			);
-			name = NoteItWidgets;
-			path = NoteItWidgets;
+			name = NautaWidgets;
+			path = NautaWidgets;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -249,9 +249,9 @@
 			productReference = 331C8081294A63A400263BE5 /* RunnerTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		70C5DE88FAB329C08D812A07 /* NoteItWidgets */ = {
+		70C5DE88FAB329C08D812A07 /* NautaWidgets */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = B671C735B62B2401F7AA19E8 /* Build configuration list for PBXNativeTarget "NoteItWidgets" */;
+			buildConfigurationList = B671C735B62B2401F7AA19E8 /* Build configuration list for PBXNativeTarget "NautaWidgets" */;
 			buildPhases = (
 				56A0D4CBF52578153CD3CBA7 /* Sources */,
 				75089F3143BFC3429551BCC5 /* Frameworks */,
@@ -261,9 +261,9 @@
 			);
 			dependencies = (
 			);
-			name = NoteItWidgets;
-			productName = NoteItWidgets;
-			productReference = 8A9C61FCCE67B42E8C88ED21 /* NoteItWidgets.appex */;
+			name = NautaWidgets;
+			productName = NautaWidgets;
+			productReference = 8A9C61FCCE67B42E8C88ED21 /* NautaWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 		97C146ED1CF9000F007C117D /* Runner */ = {
@@ -330,7 +330,7 @@
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
-				70C5DE88FAB329C08D812A07 /* NoteItWidgets */,
+				70C5DE88FAB329C08D812A07 /* NautaWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -411,7 +411,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				7B7DA6F65BC063D8F6013CC5 /* NoteItWidgets.swift in Sources */,
+				7B7DA6F65BC063D8F6013CC5 /* NautaWidgets.swift in Sources */,
 				468C45AE4153E68ABF1776FF /* Views.swift in Sources */,
 				18BB8A5D3133E72195B9DE6F /* Sample.swift in Sources */,
 				F904AB6FED91E34A36F9368B /* WidgetStore.swift in Sources */,
@@ -441,8 +441,8 @@
 		};
 		9DB1BC3C93B14761D6C6FA2B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			name = NoteItWidgets;
-			target = 70C5DE88FAB329C08D812A07 /* NoteItWidgets */;
+			name = NautaWidgets;
+			target = 70C5DE88FAB329C08D812A07 /* NautaWidgets */;
 			targetProxy = 6CFAD67E6CDE7DCDC4999BEC /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -482,10 +482,10 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = NoteItWidgets/NoteItWidgets.entitlements;
+				CODE_SIGN_ENTITLEMENTS = NautaWidgets/NautaWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				INFOPLIST_FILE = NoteItWidgets/Info.plist;
+				INFOPLIST_FILE = NautaWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -582,10 +582,10 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = NoteItWidgets/NoteItWidgets.entitlements;
+				CODE_SIGN_ENTITLEMENTS = NautaWidgets/NautaWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				INFOPLIST_FILE = NoteItWidgets/Info.plist;
+				INFOPLIST_FILE = NautaWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -812,10 +812,10 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CLANG_ENABLE_MODULES = YES;
-				CODE_SIGN_ENTITLEMENTS = NoteItWidgets/NoteItWidgets.entitlements;
+				CODE_SIGN_ENTITLEMENTS = NautaWidgets/NautaWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				INFOPLIST_FILE = NoteItWidgets/Info.plist;
+				INFOPLIST_FILE = NautaWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -865,7 +865,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		B671C735B62B2401F7AA19E8 /* Build configuration list for PBXNativeTarget "NoteItWidgets" */ = {
+		B671C735B62B2401F7AA19E8 /* Build configuration list for PBXNativeTarget "NautaWidgets" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				1EB6707A94B0ED2DA26E9667 /* Release */,

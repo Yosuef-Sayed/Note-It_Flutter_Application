@@ -1,4 +1,4 @@
-project_id = "note-it"
+project_id = "nauta"
 
 # Every function checks its caller itself: people by asking the auth server,
 # Google by its signature, the scheduler by a shared secret. The gateway's own

@@ -124,7 +124,7 @@ class _InlineAttachment extends StatelessWidget {
     );
   }
 
-  Widget _image(NoteItTokens t) => ClipRRect(
+  Widget _image(NautaTokens t) => ClipRRect(
     borderRadius: BorderRadius.circular(Radii.md),
     child: AttachmentImage(
       a,

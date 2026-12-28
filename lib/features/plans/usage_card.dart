@@ -38,15 +38,21 @@ class UsageCard extends StatelessWidget {
             ],
           ),
           if (note != null) ...[const SizedBox(height: Gap.xs), Text(note, style: context.text.bodySmall)],
-          const SizedBox(height: Gap.md),
-          _Meter(label: 'usage_text'.tr, used: s.textUsed, limit: s.textLimit),
-          if (s.mediaLimit > 0 || s.mediaUsed > 0) ...[
+          if (s.isKnown) ...[
+            const SizedBox(height: Gap.md),
+            _Meter(label: 'usage_text'.tr, used: s.textUsed, limit: s.textLimit),
             const SizedBox(height: Gap.md),
             _Meter(label: 'usage_files'.tr, used: s.mediaUsed, limit: s.mediaLimit),
-          ],
-          if (s.lapsed && s.mediaUsed > 0) ...[
-            const SizedBox(height: Gap.md),
-            Text('plan_lapsed_files'.tr, style: context.text.bodySmall),
+            const SizedBox(height: Gap.sm),
+            Text(
+              (s.mediaUsed > s.mediaLimit || _over(s.textUsed, s.textLimit)
+                      ? 'usage_over'
+                      : s.mediaUsed > s.mediaLimit * 0.9 || _over(s.textUsed, s.textLimit, 0.9)
+                      ? 'usage_nearly'
+                      : 'usage_cloud_only')
+                  .tr,
+              style: context.text.bodySmall,
+            ),
           ],
           if (s.inGrace)
             Align(
@@ -57,6 +63,8 @@ class UsageCard extends StatelessWidget {
       ),
     );
   });
+
+  static bool _over(int used, int? limit, [double share = 1]) => limit != null && used > limit * share;
 
   static String? _note(AccountState s) {
     final end = s.expiresAt;
@@ -78,11 +86,15 @@ class UsageCard extends StatelessWidget {
 class _Meter extends StatelessWidget {
   const _Meter({required this.label, required this.used, required this.limit});
   final String label;
-  final int used, limit;
+  final int used;
+
+  /// Null when there is none.
+  final int? limit;
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens, share = limit <= 0 ? 1.0 : (used / limit).clamp(0.0, 1.0);
+    final t = context.tokens, limit = this.limit;
+    final share = limit == null ? 0.0 : (limit <= 0 ? 1.0 : (used / limit).clamp(0.0, 1.0));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -92,21 +104,25 @@ class _Meter extends StatelessWidget {
           children: [
             Text(label, style: context.text.bodyMedium),
             Text(
-              limit <= 0 ? Fmt.bytes(used) : 'usage_of'.trWith({'used': Fmt.bytes(used), 'limit': Fmt.bytes(limit)}),
+              limit == null
+                  ? 'usage_unlimited'.trWith({'used': Fmt.bytes(used)})
+                  : 'usage_of'.trWith({'used': Fmt.bytes(used), 'limit': Fmt.bytes(limit)}),
               style: context.text.bodySmall,
             ),
           ],
         ),
-        const SizedBox(height: Gap.xs),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(Radii.pill),
-          child: LinearProgressIndicator(
-            value: share,
-            minHeight: 6,
-            color: share > 0.9 ? t.warning : t.accent,
-            backgroundColor: t.sunken,
+        if (limit != null) ...[
+          const SizedBox(height: Gap.xs),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(Radii.pill),
+            child: LinearProgressIndicator(
+              value: share,
+              minHeight: 6,
+              color: share > 0.9 ? t.warning : t.accent,
+              backgroundColor: t.sunken,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

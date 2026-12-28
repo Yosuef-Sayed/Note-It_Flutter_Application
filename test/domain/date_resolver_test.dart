@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/services/date_resolver.dart';
-import 'package:note_it/domain/services/task_planner.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/services/date_resolver.dart';
+import 'package:nauta/domain/services/task_planner.dart';
 
 void main() {
   // Saturday 19 Dec 2026

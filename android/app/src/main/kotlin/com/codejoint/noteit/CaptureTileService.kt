@@ -7,7 +7,7 @@ import android.os.Build
 import android.service.quicksettings.TileService
 
 /**
- * Quick Settings tile. Tapping it opens Note It! straight into the recorder.
+ * Quick Settings tile. Tapping it opens Nauta straight into the recorder.
  * Recording itself starts in the (foreground) activity, which is the
  * Android-sanctioned way to begin microphone use on Android 14+.
  */

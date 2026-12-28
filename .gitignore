@@ -47,7 +47,7 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Note It! secrets & local config
+# Nauta secrets & local config
 env/*.json
 !env/example.json
 android/key.properties

@@ -3,20 +3,21 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:note_it/core/localization/app_translations.dart';
-import 'package:note_it/core/localization/strings_ar.dart';
-import 'package:note_it/core/localization/strings_en.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
-import 'package:note_it/domain/services/organizer_contract.dart';
-import 'package:note_it/domain/services/task_planner.dart';
-import 'package:note_it/domain/services/transcript_gate.dart';
-import 'package:note_it/features/home_widgets/home_widget_service.dart';
-import 'package:note_it/features/home_widgets/widget_design.dart';
-import 'package:note_it/features/model_management/model_catalog.dart';
-import 'package:note_it/features/plans/plan.dart';
-import 'package:note_it/features/scanner/page_image.dart';
-import 'package:note_it/features/tasks/tasks_view.dart';
+import 'package:nauta/core/app_name.dart';
+import 'package:nauta/core/localization/app_translations.dart';
+import 'package:nauta/core/localization/strings_ar.dart';
+import 'package:nauta/core/localization/strings_en.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/domain/services/organizer_contract.dart';
+import 'package:nauta/domain/services/task_planner.dart';
+import 'package:nauta/domain/services/transcript_gate.dart';
+import 'package:nauta/features/home_widgets/home_widget_service.dart';
+import 'package:nauta/features/home_widgets/widget_design.dart';
+import 'package:nauta/features/model_management/model_catalog.dart';
+import 'package:nauta/features/plans/plan.dart';
+import 'package:nauta/features/scanner/page_image.dart';
+import 'package:nauta/features/tasks/tasks_view.dart';
 
 void main() {
   test('English and Arabic have exactly the same keys', () {
@@ -105,9 +106,16 @@ void main() {
     expect('scan_written'.trWith({'quote': 'Pull Request'}), 'مكتوب: «\u2068Pull Request\u2069»');
   });
 
-  test('the exclamation mark of the name stays on its right side in Arabic', () {
-    for (final e in arStrings.entries) {
-      expect(RegExp('Note It!(?!\u200E)').hasMatch(e.value), isFalse, reason: e.key);
+  test('the app is called نوتة in every language, and nowhere by its earlier name', () {
+    for (final (lang, strings) in [('en', enStrings), ('ar', arStrings)]) {
+      expect(strings['app_name'], kAppName, reason: lang);
+      for (final e in strings.entries) {
+        expect(
+          RegExp('note ?it!|nauta(?! ?backup)', caseSensitive: false).hasMatch(e.value.replaceAll('.nauta', '')),
+          isFalse,
+          reason: '$lang ${e.key}',
+        );
+      }
     }
   });
 }

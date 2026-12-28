@@ -1,4 +1,4 @@
-// The look of every email Note It! sends. Tables and inline styles, because
+// The look of every email the app sends. Tables and inline styles, because
 // that is what mail apps understand.
 
 export type Lang = "en" | "ar";

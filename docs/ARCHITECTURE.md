@@ -35,7 +35,7 @@ lib/
 └── routes/
 ```
 
-Native code: `android/app/src/main/kotlin` (widgets, Quick Settings tile, memory facts), `ios/Runner`, `ios/NoteItWidgets` (WidgetKit), `ios/Shared` (what app and widgets share).
+Native code: `android/app/src/main/kotlin` (widgets, Quick Settings tile, memory facts), `ios/Runner`, `ios/NautaWidgets` (WidgetKit), `ios/Shared` (what app and widgets share).
 
 ## Key decisions
 

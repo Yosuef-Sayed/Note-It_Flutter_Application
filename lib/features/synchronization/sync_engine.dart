@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
@@ -81,6 +82,134 @@ class SyncEngine {
     await _syncVault(report);
     await _push(report);
     await _pull(report);
+    return report;
+  }
+
+  // ---------------------------------------------------- the first connection
+
+  static const _named = {
+    SyncEntity.folders: ['notes', 'tasks', 'decks'],
+    SyncEntity.tags: ['notes', 'tasks', 'decks', 'cards'],
+  };
+
+  static String _nameKey(Map<Object?, Object?> r) =>
+      '${TextNormalizer.normalize('${r['name'] ?? ''}').trim()}|${r['kind'] ?? ''}|${r['lock'] ?? ''}';
+
+  /// Connects this phone to an account and queues everything on it.
+  ///
+  /// Folders and tags of the same name here and there become one, so that
+  /// nobody ends up with two of each. The account is asked first; what then
+  /// happens here happens in one step, together with [alongside].
+  Future<void> addToAccount({required Future<void> Function() alongside}) async {
+    final theirs = <String, Map<String, String>>{};
+    for (final entity in _named.keys) {
+      final names = theirs[entity] = {};
+      await _pages(entity, (rows) async {
+        for (final r in rows) {
+          if (r['deleted_at'] == null && TableSnapshot.isId(r['id']))
+            names.putIfAbsent(_nameKey(r), () => '${r['id']}');
+        }
+      });
+    }
+    await _db.transaction(() async {
+      await forgetServer();
+      for (final MapEntry(key: entity, value: uses) in _named.entries) {
+        final mine = [for (final r in await _db.customSelect('SELECT * FROM $entity').get()) r.data];
+        final ids = {for (final r in mine) r['id']};
+        for (final r in mine) {
+          final to = theirs[entity]![_nameKey(r)], from = r['id']! as String;
+          if (to == null || ids.contains(to)) continue;
+          for (final t in uses) {
+            await (entity == SyncEntity.folders
+                ? _run('UPDATE $t SET folder_id = ? WHERE folder_id = ?', [to, from], t)
+                : _run("UPDATE $t SET tag_ids = replace(tag_ids, ?, ?) WHERE instr(tag_ids, ?) > 0", [
+                    from,
+                    to,
+                    from,
+                  ], t));
+          }
+          await _run('UPDATE $entity SET id = ? WHERE id = ?', [to, from], entity);
+          ids.add(to);
+        }
+      }
+      await alongside();
+    });
+  }
+
+  Future<int> _pages(String entity, Future<void> Function(List<Map<String, dynamic>> rows) use) async {
+    var cursor = 0;
+    while (true) {
+      final rows = await _api.pull(entity, after: cursor, limit: _page);
+      if (rows.isEmpty) return cursor;
+      await use(rows);
+      for (final r in rows) {
+        cursor = math.max(cursor, (r['server_rev'] as num).toInt());
+      }
+      if (rows.length < _page) return cursor;
+    }
+  }
+
+  /// Makes this phone hold what the account holds, and nothing else of the
+  /// synced kinds.
+  ///
+  /// Everything is fetched into [stage] first. Only then is it put in place,
+  /// in one step: whatever goes wrong before leaves this phone as it was.
+  /// [alongside] is part of that step.
+  Future<SyncReport> replaceWithAccount(File stage, {required Future<void> Function() alongside}) async {
+    final report = SyncReport();
+    final vault = await _api.vault();
+    final cursors = <String, int>{};
+    final out = stage.openWrite();
+    try {
+      for (final entity in SyncEntity.all) {
+        cursors[entity] = await _pages(entity, (rows) async {
+          for (final r in rows) {
+            out.writeln(jsonEncode([entity, r]));
+          }
+          await out.flush();
+        });
+      }
+    } finally {
+      await out.close();
+    }
+
+    await _db.transaction(() async {
+      // Files both sides have needn't be fetched again.
+      final files = {
+        for (final r in await _db.customSelect("SELECT id, sha256, relative_path FROM attachments").get())
+          if (r.data['relative_path'] != '') r.data['id']! as String: r.data,
+      };
+      await forgetServer();
+      for (final e in SyncEntity.all) {
+        await _run('DELETE FROM $e', const [], e);
+      }
+      await _db.customStatement('DELETE FROM note_revisions');
+      await _db.customStatement('DELETE FROM counter_events');
+      await _db.customStatement('DELETE FROM search_index');
+      await for (final line in stage.openRead().transform(utf8.decoder).transform(const LineSplitter())) {
+        final [String entity, Map<String, dynamic> row] = jsonDecode(line) as List;
+        if (row['deleted_at'] == null) await _apply(entity, row, report);
+      }
+      for (final MapEntry(key: id, value: f) in files.entries) {
+        final now = await _raw(SyncEntity.attachments, id);
+        if (now != null && now['sha256'] == f['sha256']) {
+          await _run('UPDATE attachments SET relative_path = ? WHERE id = ?', [
+            f['relative_path'],
+            id,
+          ], SyncEntity.attachments);
+        } else {
+          report.staleFiles.add(f['relative_path']! as String);
+        }
+      }
+      for (final MapEntry(key: entity, value: n) in cursors.entries) {
+        await _db.setKv(cursorKey(entity), '$n');
+      }
+      await alongside();
+    });
+    report.changed = true;
+    if (vault != null && _vault.id != vault['id']) {
+      await _vault.replaceWith({...vault, 'recoverySalt': vault['recovery_salt']});
+    }
     return report;
   }
 

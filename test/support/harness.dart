@@ -10,27 +10,27 @@ import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/core/localization/app_translations.dart';
-import 'package:note_it/core/theme/app_colors.dart';
-import 'package:note_it/core/theme/app_theme.dart';
-import 'package:note_it/core/services/file_storage.dart';
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/features/ai_assistant/ai_engines.dart';
-import 'package:note_it/features/clock/alarm_service.dart';
-import 'package:note_it/features/clock/time_services.dart';
-import 'package:note_it/features/model_management/model_manager.dart';
-import 'package:note_it/features/notifications/notification_service.dart';
-import 'package:note_it/features/plans/billing_service.dart';
-import 'package:note_it/features/plans/plan_service.dart';
-import 'package:note_it/features/privacy/vault_service.dart';
-import 'package:note_it/features/scanner/page_reader.dart';
-import 'package:note_it/features/shared/stores.dart';
-import 'package:note_it/features/synchronization/cloud_api.dart';
-import 'package:note_it/features/synchronization/sync_service.dart';
-import 'package:note_it/features/voice_recording/capture_pipeline.dart';
-import 'package:note_it/features/voice_recording/recorder_service.dart';
-import 'package:note_it/routes/app_pages.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/core/localization/app_translations.dart';
+import 'package:nauta/core/theme/app_colors.dart';
+import 'package:nauta/core/theme/app_theme.dart';
+import 'package:nauta/core/services/file_storage.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/features/ai_assistant/ai_engines.dart';
+import 'package:nauta/features/clock/alarm_service.dart';
+import 'package:nauta/features/clock/time_services.dart';
+import 'package:nauta/features/model_management/model_manager.dart';
+import 'package:nauta/features/notifications/notification_service.dart';
+import 'package:nauta/features/plans/billing_service.dart';
+import 'package:nauta/features/plans/plan_service.dart';
+import 'package:nauta/features/privacy/vault_service.dart';
+import 'package:nauta/features/scanner/page_reader.dart';
+import 'package:nauta/features/shared/stores.dart';
+import 'package:nauta/features/synchronization/cloud_api.dart';
+import 'package:nauta/features/synchronization/sync_service.dart';
+import 'package:nauta/features/voice_recording/capture_pipeline.dart';
+import 'package:nauta/features/voice_recording/recorder_service.dart';
+import 'package:nauta/routes/app_pages.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'fake_vault.dart';
@@ -52,7 +52,7 @@ class Harness {
       );
     }
     PackageInfo.setMockInitialValues(
-      appName: 'Note It!',
+      appName: 'نوتة',
       packageName: 'com.codejoint.noteit',
       version: '2.0.0',
       buildNumber: '1',

@@ -3,15 +3,15 @@ import 'dart:io';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/core/services/file_storage.dart';
-import 'package:note_it/core/utils/text_normalizer.dart';
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/data/repositories/change_tracker.dart';
-import 'package:note_it/data/repositories/note_repository_impl.dart';
-import 'package:note_it/data/repositories/other_repositories_impl.dart';
-import 'package:note_it/data/repositories/task_repository_impl.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
+import 'package:nauta/core/services/file_storage.dart';
+import 'package:nauta/core/utils/text_normalizer.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/data/repositories/change_tracker.dart';
+import 'package:nauta/data/repositories/note_repository_impl.dart';
+import 'package:nauta/data/repositories/other_repositories_impl.dart';
+import 'package:nauta/data/repositories/task_repository_impl.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
 
 void main() {
   late AppDatabase db;

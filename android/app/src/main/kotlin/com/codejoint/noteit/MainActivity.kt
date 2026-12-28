@@ -15,7 +15,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.lifecycle.Observer
-import com.codejoint.noteit.widgets.NoteItWidget
+import com.codejoint.noteit.widgets.NautaWidget
 import com.codejoint.noteit.widgets.WidgetData
 import com.gdelataillade.alarm.services.AlarmRingingLiveData
 import io.flutter.embedding.android.FlutterActivity
@@ -29,7 +29,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         const val ACTION_CAPTURE = "com.codejoint.noteit.CAPTURE"
 
-        /** A tap on a widget; the data says where to: noteit://open/task/ID */
+        /** A tap on a widget; the data says where to: nauta://open/task/ID */
         const val ACTION_OPEN = "com.codejoint.noteit.OPEN"
     }
 
@@ -105,14 +105,14 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/device")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nauta/device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "memoryInfo" -> result.success(memoryInfo())
                     else -> result.notImplemented()
                 }
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/system")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nauta/system")
             .setMethodCallHandler { call, result ->
                 if (call.method == "shieldScreen") {
                     shieldScreen(call.arguments == true)
@@ -121,8 +121,8 @@ class MainActivity : FlutterActivity() {
                     system(call.method, call.arguments)?.let(result::success) ?: result.notImplemented()
                 }
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/widgets").setMethodCallHandler(::widgets)
-        launchChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noteit/launch").also {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nauta/widgets").setMethodCallHandler(::widgets)
+        launchChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nauta/launch").also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
                     // Cold start: Dart asks once the UI is ready.
@@ -160,13 +160,13 @@ class MainActivity : FlutterActivity() {
                 val json = call.arguments as String
                 widgetWork.execute {
                     WidgetData.save(applicationContext, json)
-                    NoteItWidget.updateAll(applicationContext)
+                    NautaWidget.updateAll(applicationContext)
                     runOnUiThread { result.success(null) }
                 }
             }
             "canPin" -> result.success(manager?.isRequestPinAppWidgetSupported == true)
             "pin" -> {
-                val type = NoteItWidget.all[call.arguments]
+                val type = NautaWidget.all[call.arguments]
                 result.success(type != null && manager.requestPinAppWidget(ComponentName(this, type), null, null))
             }
             else -> result.notImplemented()

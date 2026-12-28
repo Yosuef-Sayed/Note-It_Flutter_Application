@@ -30,7 +30,7 @@ const words = {
     today: "Today",
     overdue: "Overdue",
     more: (n: number) => `and ${n} more`,
-    why: "You asked for this email in Note It!. To stop it, open Settings, then Account &amp; sync.",
+    why: "You asked for this email in <bdi>نوتة</bdi>. To stop it, open Settings, then Account &amp; sync.",
   },
   ar: {
     subject: (n: number) =>
@@ -41,7 +41,7 @@ const words = {
     today: "اليوم",
     overdue: "متأخرة",
     more: (n: number) => `و${n} أخرى`,
-    why: "وصلتك هذه الرسالة لأنك طلبتها في <bdi>Note It!</bdi>. لإيقافها افتح الإعدادات ثم الحساب والمزامنة.",
+    why: "وصلتك هذه الرسالة لأنك طلبتها في نوتة. لإيقافها افتح الإعدادات ثم الحساب والمزامنة.",
   },
 };
 

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/features/notes/code/code_languages.dart';
+import 'package:nauta/features/notes/code/code_languages.dart';
 
 void main() {
   test('detects common languages', () {

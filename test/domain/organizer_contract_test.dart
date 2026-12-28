@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/services/organizer_contract.dart';
-import 'package:note_it/domain/services/transcript_gate.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/services/organizer_contract.dart';
+import 'package:nauta/domain/services/transcript_gate.dart';
 
 /// Recorded on Saturday 19 December 2026 at 14:30.
 final _at = DateTime(2026, 12, 19, 14, 30);

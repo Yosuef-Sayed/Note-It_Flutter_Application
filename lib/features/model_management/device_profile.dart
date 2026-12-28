@@ -153,7 +153,7 @@ abstract final class MemoryPolicy {
 }
 
 class DeviceProfileService {
-  static const _channel = MethodChannel('noteit/device');
+  static const _channel = MethodChannel('nauta/device');
   DeviceProfile _cached = DeviceProfile.unknown;
   DeviceProfile get cached => _cached;
 

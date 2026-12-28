@@ -2,16 +2,22 @@
 /// server holds its own copy (`public.plans`) and is the one that enforces
 /// them.
 enum Plan {
-  basic(monthlyUsd: 0, textBytes: 25 * _mb, mediaBytes: 0, maxFileBytes: 0),
-  smart(monthlyUsd: 3, textBytes: 250 * _mb, mediaBytes: 2 * _gb, maxFileBytes: 25 * _mb),
-  genius(monthlyUsd: 5, textBytes: 1 * _gb, mediaBytes: 10 * _gb, maxFileBytes: 50 * _mb);
+  basic(monthlyUsd: 0, textBytes: 25 * _mb, mediaBytes: 50 * _mb),
+  smart(monthlyUsd: 4, textBytes: 125 * _mb, mediaBytes: 250 * _mb),
+  genius(monthlyUsd: 6, textBytes: null, mediaBytes: 1 * _gb);
 
-  const Plan({required this.monthlyUsd, required this.textBytes, required this.mediaBytes, required this.maxFileBytes});
+  const Plan({required this.monthlyUsd, required this.textBytes, required this.mediaBytes});
 
   final int monthlyUsd;
-  final int textBytes;
+
+  /// Cloud space for everything written; null means no limit.
+  final int? textBytes;
+
+  /// Cloud space for photos, recordings and other files.
   final int mediaBytes;
-  final int maxFileBytes;
+
+  /// The largest single file the cloud takes, on every plan.
+  static const maxFileBytes = 50 * _mb;
 
   bool includes(Perk p) => index >= p.from.index;
 
@@ -23,7 +29,6 @@ const _gb = 1024 * _mb;
 
 /// What a paid plan adds. Everything else in the app is free.
 enum Perk {
-  mediaSync(Plan.smart),
   cardStyles(Plan.smart),
   customColor(Plan.smart),
   widgetThemes(Plan.smart),

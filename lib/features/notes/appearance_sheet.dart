@@ -178,7 +178,7 @@ class _Preview extends StatelessWidget {
   const _Preview({required this.note, required this.style, required this.tokens});
   final Note note;
   final String? style;
-  final NoteItTokens tokens;
+  final NautaTokens tokens;
 
   @override
   Widget build(BuildContext context) => IgnorePointer(

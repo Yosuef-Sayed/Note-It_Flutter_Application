@@ -25,5 +25,5 @@ Future<void> _start() async {
       ),
     );
   }
-  runApp(const NoteItApp());
+  runApp(const NautaApp());
 }

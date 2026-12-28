@@ -32,9 +32,10 @@ create function vault.create_secret(new_secret text, new_name text, new_descript
 language sql as $$ insert into vault.secrets (name, secret, description) values (new_name, new_secret, new_description) returning id $$;
 
 create schema cron;
-create table cron.job (jobname text primary key, schedule text, command text);
+create table cron.job (jobid bigint generated always as identity, jobname text primary key, schedule text, command text);
 create function cron.schedule(n text, s text, c text) returns bigint language sql
-as $$ insert into cron.job values (n, s, c) returning 1::bigint $$;
+as $$ insert into cron.job (jobname, schedule, command) values (n, s, c) returning jobid $$;
+create function cron.unschedule(id bigint) returns boolean language sql as $$ delete from cron.job where jobid = id returning true $$;
 create schema net;
 create table net.calls (url text, headers jsonb, body jsonb);
 create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 5000)

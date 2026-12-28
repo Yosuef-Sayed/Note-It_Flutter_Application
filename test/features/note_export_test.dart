@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/features/notes/note_export.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/features/notes/note_export.dart';
 
 Note note(List<Map<String, Object?>> ops, {String title = 'Plan'}) => Note(
   id: 'n',

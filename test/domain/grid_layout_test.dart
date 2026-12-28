@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/domain/services/grid_layout.dart';
+import 'package:nauta/domain/services/grid_layout.dart';
 
 bool noOverlaps(Map<String, GridRect> l) {
   final v = l.values.toList();

@@ -19,7 +19,7 @@ import 'time_services.dart';
 /// tap is handed to it so what's on screen changes too; otherwise the same
 /// services are restored from storage and driven headlessly.
 abstract final class ClockActions {
-  static const _port = 'noteit.clock.actions';
+  static const _port = 'nauta.clock.actions';
   static ReceivePort? _receive;
 
   /// Called by the running app.

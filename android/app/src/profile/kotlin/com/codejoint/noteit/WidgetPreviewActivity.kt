@@ -10,7 +10,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import com.codejoint.noteit.widgets.NoteItWidget
+import com.codejoint.noteit.widgets.NautaWidget
 import com.codejoint.noteit.widgets.WidgetData
 import com.codejoint.noteit.widgets.WidgetSize
 import java.io.File
@@ -39,7 +39,7 @@ class WidgetPreviewActivity : Activity() {
             setBackgroundColor(0xFF7C8FA6.toInt())
         }
         for ((kind, w, h) in sizes.filter { only == null || it.first in only.split(',') }) {
-            val widget = NoteItWidget.all.getValue(kind).getDeclaredConstructor().newInstance()
+            val widget = NautaWidget.all.getValue(kind).getDeclaredConstructor().newInstance()
             val view = widget.views(themed, data, WidgetSize(w, h)).apply(themed, FrameLayout(themed))
             val params = LinearLayout.LayoutParams((w * d).toInt(), (h * d).toInt())
             params.bottomMargin = (14 * d).toInt()

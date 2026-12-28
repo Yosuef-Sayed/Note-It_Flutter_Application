@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 /// (Android 14+) and battery restrictions. Everything degrades to "allowed"
 /// where the concept doesn't exist.
 abstract final class SystemAccess {
-  static const _channel = MethodChannel('noteit/system');
+  static const _channel = MethodChannel('nauta/system');
 
   static Future<bool> _ask(String method, [Object? arguments]) async {
     if (!Platform.isAndroid) return true;

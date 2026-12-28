@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/domain/services/transcript_gate.dart';
+import 'package:nauta/domain/services/transcript_gate.dart';
 
 void main() {
   TranscriptProblem? p(String s, {int? seconds}) =>

@@ -26,7 +26,7 @@ class BillingService extends GetxService {
   /// developer account and products in App Store Connect.
   static const _appleReady = bool.fromEnvironment('APPLE_PURCHASES');
 
-  static String productOf(Plan p) => 'noteit_${p.name}';
+  static String productOf(Plan p) => 'nauta_${p.name}';
   static Plan? planOf(String product) =>
       Plan.values.firstWhereOrNull((p) => p != Plan.basic && productOf(p) == product);
 

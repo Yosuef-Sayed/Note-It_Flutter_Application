@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/features/scanner/page_image.dart';
+import 'package:nauta/features/scanner/page_image.dart';
 
 /// A sheet of paper with [lines] bars of "text" on it.
 Pixels sheet({int w = 600, int h = 800, int lines = 12, int lineHeight = 14, int step = 40, bool ruled = false}) {

@@ -1,4 +1,4 @@
--- Note It! backend, part 4: what the scheduled Edge Function works from.
+-- Nauta backend, part 4: what the scheduled Edge Function works from.
 -- All of it is for the service role only.
 
 create extension if not exists pg_cron;

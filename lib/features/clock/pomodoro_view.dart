@@ -451,7 +451,7 @@ class _ProgressRing extends CustomPainter {
 
 enum _Mood { calm, focused, sleepy }
 
-/// Inko, Note It!'s ink-drop mascot, drawn as a cartoon with big glossy eyes.
+/// Inko, Nauta's ink-drop mascot, drawn as a cartoon with big glossy eyes.
 class _Inko extends CustomPainter {
   _Inko({required this.loop, required this.party, required this.mood, required this.body, required this.dark})
     : super(repaint: Listenable.merge([loop, party]));

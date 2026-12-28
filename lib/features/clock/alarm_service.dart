@@ -311,7 +311,7 @@ class AlarmService extends GetxService {
       body: 'alarm_ringing_body'.tr,
       stopButton: 'stop'.tr,
       androidSnoozeButton: 'snooze'.tr,
-      icon: 'ic_stat_noteit',
+      icon: 'ic_stat_nauta',
       // A stray swipe must not silence an alarm; Stop and Snooze do.
       androidStopAlarmOnDismiss: false,
     ),
@@ -411,7 +411,7 @@ class AlarmService extends GetxService {
         title: label == null || label.isEmpty ? 'timer_done'.tr : label,
         body: 'timer_done_body'.tr,
         stopButton: 'stop'.tr,
-        icon: 'ic_stat_noteit',
+        icon: 'ic_stat_nauta',
       ),
       warningNotificationOnKill: Platform.isIOS,
       payload: jsonEncode({'type': 'route', 'route': Routes.clock}),

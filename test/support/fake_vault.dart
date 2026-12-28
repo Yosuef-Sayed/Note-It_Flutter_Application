@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
-import 'package:note_it/features/privacy/vault_service.dart';
+import 'package:nauta/features/privacy/vault_service.dart';
 
 class FakeKeys implements VaultKeyStore {
   final plain = <String, String>{}, locked = <String, String>{};

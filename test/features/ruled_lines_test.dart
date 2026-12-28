@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as q;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
-import 'package:note_it/features/notes/note_editor_controller.dart';
-import 'package:note_it/features/notes/note_editor_view.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/features/notes/note_editor_controller.dart';
+import 'package:nauta/features/notes/note_editor_view.dart';
 
 import '../support/harness.dart';
 

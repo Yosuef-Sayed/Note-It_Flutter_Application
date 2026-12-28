@@ -1,16 +1,16 @@
 # Google Play, English (default)
 
 ## App name (30 max)
-Note It! Notes, Tasks & Voice
+نوتة: Notes, Tasks & Voice
 
 ## Short description (80 max)
 Notes, tasks and voice capture that work offline, in Arabic and English.
 
 ## Full description (4000 max)
-Say what's on your mind and Note It! turns it into tasks, events and notes. It works without an account and without internet, in Arabic and English, and what you write stays on your phone.
+Say what's on your mind and نوتة (Nauta) turns it into tasks, events and notes. It works without an account and without internet, in Arabic and English, and what you write stays on your phone.
 
 SAY IT, AND IT'S SORTED
-Record a thought like "finish the project tomorrow, buy groceries on Friday, and I have an idea for an app". Note It! writes it down, finds the tasks, the dates and the idea, and shows you the words each one came from. You check the text before it is sorted. If it isn't sure, it asks instead of guessing.
+Record a thought like "finish the project tomorrow, buy groceries on Friday, and I have an idea for an app". نوتة writes it down, finds the tasks, the dates and the idea, and shows you the words each one came from. You check the text before it is sorted. If it isn't sure, it asks instead of guessing.
 
 THE AI RUNS ON YOUR PHONE
 Speech recognition, sorting and page scanning happen on the device. You download the option that fits your phone once. After that it needs no connection. The app tells you which options your phone has the memory for.
@@ -42,10 +42,10 @@ The app and a small cloud space for notes and tasks cost nothing. Two monthly pl
 
 Speech recognition and scanning make mistakes, more so with the small options, noisy recordings and handwriting. Check important details.
 
-Questions or ideas: yousef.sayed.hafeez@gmail.com
+Questions or ideas: note.it.manager@gmail.com
 
 ## Release notes (500 max)
-Note It! is a new app. Everything has been rebuilt: notes, tasks, calendar, voice capture, a page scanner, flashcards, a clock, counters, widgets and optional sync. All of it in Arabic and English, and it works offline.
+The first release of نوتة: notes, tasks, a calendar, voice capture, a page scanner, flashcards, a clock, counters, widgets and optional sync. All of it in Arabic and English, and it works offline.
 
 ## Category
 Productivity. Tags: notes, to-do list, planner.

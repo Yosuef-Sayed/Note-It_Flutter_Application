@@ -5,21 +5,21 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/core/localization/app_translations.dart';
-import 'package:note_it/core/services/settings_service.dart';
-import 'package:note_it/core/theme/app_colors.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
-import 'package:note_it/domain/services/task_planner.dart';
-import 'package:note_it/features/home_widgets/home_widget_service.dart';
-import 'package:note_it/features/home_widgets/widget_data.dart';
-import 'package:note_it/features/home_widgets/widget_design.dart';
-import 'package:note_it/features/home_widgets/widgets_view.dart';
-import 'package:note_it/features/plans/account_state.dart';
-import 'package:note_it/features/plans/plan.dart';
-import 'package:note_it/features/plans/plan_service.dart';
-import 'package:note_it/features/shared/stores.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/core/localization/app_translations.dart';
+import 'package:nauta/core/services/settings_service.dart';
+import 'package:nauta/core/theme/app_colors.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/domain/services/task_planner.dart';
+import 'package:nauta/features/home_widgets/home_widget_service.dart';
+import 'package:nauta/features/home_widgets/widget_data.dart';
+import 'package:nauta/features/home_widgets/widget_design.dart';
+import 'package:nauta/features/home_widgets/widgets_view.dart';
+import 'package:nauta/features/plans/account_state.dart';
+import 'package:nauta/features/plans/plan.dart';
+import 'package:nauta/features/plans/plan_service.dart';
+import 'package:nauta/features/shared/stores.dart';
 
 import '../support/harness.dart';
 
@@ -204,7 +204,7 @@ void main() {
       sent.clear();
       await Harness.setUp();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('noteit/widgets'),
+        const MethodChannel('nauta/widgets'),
         (call) async {
           if (call.method == 'publish') sent.add(call.arguments as String);
           return null;
@@ -246,7 +246,7 @@ void main() {
     final pinned = <Object?>[];
     void launcher(WidgetTester t, {required bool canPin}) {
       pinned.clear();
-      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('noteit/widgets'), (c) async {
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('nauta/widgets'), (c) async {
         if (c.method == 'pin') pinned.add(c.arguments);
         return c.method == 'canPin' ? canPin : null;
       });

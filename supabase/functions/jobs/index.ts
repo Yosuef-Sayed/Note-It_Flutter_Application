@@ -21,7 +21,7 @@ async function digests() {
       const m = digest(d);
       if (m) {
         try {
-          await mail.sendMail({ from: { name: "Note It!", address: user }, to: { name: "", address: d.email }, ...m });
+          await mail.sendMail({ from: { name: "نوتة", address: user }, to: { name: "", address: d.email }, ...m });
           sent++;
         } catch (e) {
           // An address that takes no mail must not hold up everyone after it.

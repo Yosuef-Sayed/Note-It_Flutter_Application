@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 /// the logo.
 ///
 /// Widgets should not read these directly; use [Theme.of] and the
-/// [NoteItTokens] theme extension so light/dark/accent switching works.
+/// [NautaTokens] theme extension so light/dark/accent switching works.
 abstract final class AppColors {
   // Brand
   static const iris = Color(0xFF5B4CF0);

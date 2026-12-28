@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/domain/entities/entities.dart';
+import 'package:nauta/domain/entities/entities.dart';
 
 void main() {
   LocalDate d(String s) => LocalDate.parse(s);

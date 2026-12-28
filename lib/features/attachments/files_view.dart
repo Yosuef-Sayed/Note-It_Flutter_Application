@@ -13,7 +13,7 @@ import '../../domain/repositories/repositories.dart';
 import 'attachment_preview.dart';
 import 'attachment_strip.dart';
 
-/// Library of every file stored in Note It!, filterable by type.
+/// Library of every file stored in Nauta, filterable by type.
 class FilesView extends StatefulWidget {
   const FilesView({super.key});
   @override

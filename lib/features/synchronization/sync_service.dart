@@ -1,18 +1,19 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/di/injector.dart';
-import '../../core/localization/app_translations.dart';
 import '../../core/services/file_storage.dart';
-import '../../core/utils/formatters.dart';
 import '../../data/database/app_database.dart';
 import '../../data/repositories/change_tracker.dart';
 import '../../domain/repositories/repositories.dart';
+import '../data_portability/backup_service.dart';
 import '../notifications/notification_service.dart';
 import '../plans/plan_service.dart';
 import '../privacy/vault_service.dart';
@@ -23,7 +24,9 @@ import 'sync_engine.dart';
 enum SyncStatus {
   off,
 
-  /// Another account's notes are on this phone; see [SyncService.addNotesHere].
+  /// There are notes on this phone that this account doesn't know. What
+  /// happens with them is the person's choice: [SyncService.keepAndAdd] or
+  /// [SyncService.useAccountOnly]. Nothing is sent, fetched or deleted before.
   asking,
   idle,
   syncing,
@@ -32,6 +35,25 @@ enum SyncStatus {
 
   /// Working, but the plan has no room for some changes.
   full,
+}
+
+/// How much there is, on this phone or in the account.
+typedef Contents = ({int notes, int tasks, int cards, int others, DateTime? changedAt});
+
+extension ContentsX on Contents {
+  int get all => notes + tasks + cards + others;
+}
+
+/// How soon changes are sent and fetched without being asked to.
+enum SyncPace {
+  /// Seconds after a change, and whenever the app is opened.
+  right(Duration.zero),
+  quarter(Duration(minutes: 15)),
+  hour(Duration(hours: 1)),
+  day(Duration(days: 1));
+
+  const SyncPace(this.wait);
+  final Duration wait;
 }
 
 /// Signs people in and decides when to sync. What syncing means is in
@@ -51,6 +73,20 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   final pending = 0.obs;
   final lastSynced = Rxn<DateTime>();
 
+  /// Changes the server refused for a reason of their own.
+  final refused = 0.obs;
+
+  /// Off: only [syncByHand].
+  final automatic = true.obs;
+  final pace = SyncPace.right.obs;
+
+  /// Signed out by the server, not by the person.
+  final sessionEnded = false.obs;
+
+  /// Another account's notes are on this phone, not just ones from before
+  /// there was an account.
+  final otherAccount = false.obs;
+
   /// This phone's private space isn't the account's; see [joinVault].
   final otherVault = false.obs;
   final filesOnWifiOnly = true.obs;
@@ -69,6 +105,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   String? _uid;
 
   static const _kLastSync = 'sync.lastSyncedAt', _kUser = 'sync.userId', _kWifi = 'sync.filesWifiOnly';
+  static const _kAutomatic = 'sync.automatic', _kPace = 'sync.pace';
 
   bool get configured => api.configured;
   bool get signedIn => userEmail.value != null;
@@ -80,8 +117,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     SyncStatus.offline => 'sync_status_offline'.tr,
     SyncStatus.error => 'sync_status_error'.tr,
     SyncStatus.full => 'sync_status_full'.tr,
-    SyncStatus.idle =>
-      lastSynced.value == null ? 'never_synced'.tr : 'last_synced'.trWith({'time': Fmt.ago(lastSynced.value!)}),
+    SyncStatus.idle => pending.value > 0 && !automatic.value ? 'sync_status_by_hand'.tr : 'sync_status_idle'.tr,
   };
 
   Future<SyncService> init() async {
@@ -89,12 +125,13 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     await api.start();
     lastSynced.value = DateTime.tryParse(await _db.getKv(_kLastSync) ?? '');
     filesOnWifiOnly.value = await _db.getKv(_kWifi) != 'false';
+    automatic.value = await _db.getKv(_kAutomatic) != 'false';
+    pace.value = SyncPace.values.asNameMap()[await _db.getKv(_kPace)] ?? SyncPace.right;
     VaultService.to.whenOpened.add(_vaultOpened);
     WidgetsBinding.instance.addObserver(this);
     _changesSub = _tracker.changes.listen((_) {
       unawaited(_refreshPending());
-      _debounce?.cancel();
-      _debounce = Timer(const Duration(seconds: 3), syncNow);
+      _soon(const Duration(seconds: 3));
     });
     _connSub = Connectivity().onConnectivityChanged.listen(_connection);
     try {
@@ -107,6 +144,40 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     return this;
   }
 
+  void _soon(Duration wait) {
+    _debounce?.cancel();
+    _debounce = Timer(wait, _byItself);
+  }
+
+  /// Every sync nobody asked for goes through here.
+  Future<void> _byItself() async {
+    if (!automatic.value) return;
+    if (lastSynced.value case final last?) {
+      final gone = DateTime.now().toUtc().difference(last);
+      if (!gone.isNegative && gone < pace.value.wait) return;
+    }
+    await syncNow();
+  }
+
+  Future<void> setAutomatic(bool on) async {
+    automatic.value = on;
+    await _db.setKv(_kAutomatic, '$on');
+    if (!on) _retry?.cancel();
+    unawaited(_byItself());
+  }
+
+  Future<void> setPace(SyncPace p) async {
+    pace.value = p;
+    await _db.setKv(_kPace, p.name);
+    unawaited(_byItself());
+  }
+
+  /// The button. Also gives changes that were refused before another try.
+  Future<void> syncByHand() async {
+    await engine.retryRefused();
+    await syncNow();
+  }
+
   void _connection(List<ConnectivityResult> r) {
     final cameBack = !_online;
     _online = r.isEmpty || !r.contains(ConnectivityResult.none);
@@ -114,7 +185,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     final nowWifi = wifi && !_wifi;
     _wifi = wifi;
     if (!_online && status.value != SyncStatus.off) status.value = SyncStatus.offline;
-    if (_online && (cameBack || nowWifi)) unawaited(syncNow());
+    if (_online && (cameBack || nowWifi)) unawaited(_byItself());
   }
 
   void _onUser(CloudUser? user) {
@@ -127,50 +198,126 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     _retry?.cancel();
     _failures = 0;
     if (user == null) {
+      sessionEnded.value = !_leaving;
       status.value = SyncStatus.off;
       otherVault.value = false;
       unawaited(PlanService.to.clear());
       return;
     }
+    sessionEnded.value = false;
     _planAskedAt = null;
-    _periodic = Timer.periodic(const Duration(minutes: 5), (_) => syncNow());
+    _periodic = Timer.periodic(const Duration(minutes: 5), (_) => _byItself());
     unawaited(_startFor(user.id));
   }
 
   Future<void> _startFor(String uid) async {
     final before = await _db.getKv(_kUser);
-    if (before != null && before != uid) {
-      // Whose notes are these? Not for the app to decide.
-      status.value = SyncStatus.asking;
+    if (before == uid) {
+      _ready = _uid == uid;
+      await _refreshPending();
+      return syncNow();
+    }
+    otherAccount.value = before != null;
+    if ((await contentsHere()).all > 0) {
+      if (_uid == uid) status.value = SyncStatus.asking;
       return;
     }
-    if (before == null) await _adopt(uid);
+    // Nothing here yet, so there is nothing to decide.
+    if (before != null) await engine.forgetServer();
+    await _adopt(uid);
     _ready = _uid == uid;
-    await _refreshPending();
     await syncNow();
   }
 
-  /// First sign-in: everything written so far goes to the account as well.
   Future<void> _adopt(String uid) async {
     await _db.setKv(_kUser, uid);
     await _tracker.setEnabled(true);
     await _tracker.enqueueEverything();
   }
 
-  /// The answer to [SyncStatus.asking]: yes, this account gets a copy of
-  /// what is on this phone. The other account keeps its own.
-  Future<void> addNotesHere() async {
+  /// What is on this phone, private notes included.
+  Future<Contents> contentsHere() async {
+    Future<int> n(String table) async =>
+        (await _db.customSelect('SELECT count(*) AS n FROM $table WHERE deleted_at IS NULL').getSingle()).read<int>(
+          'n',
+        );
+    return (
+      notes: await n(SyncEntity.notes),
+      tasks: await n(SyncEntity.tasks),
+      cards: await n(SyncEntity.cards),
+      others:
+          await n(SyncEntity.folders) +
+          await n(SyncEntity.tags) +
+          await n(SyncEntity.decks) +
+          await n(SyncEntity.counters),
+      changedAt: null,
+    );
+  }
+
+  Future<Contents> contentsInAccount() async {
+    final m = await api.accountContents();
+    int n(String k) => (m[k] as num?)?.toInt() ?? 0;
+    return (
+      notes: n('notes'),
+      tasks: n('tasks'),
+      cards: n('cards'),
+      others: n('others'),
+      changedAt: DateTime.tryParse('${m['changed_at']}'),
+    );
+  }
+
+  /// The first answer to [SyncStatus.asking]: what is on this phone stays and
+  /// joins what the account has. If the notes were synced with another
+  /// account, that one keeps its own copy.
+  ///
+  /// Fails without having changed anything when the account can't be reached.
+  Future<void> keepAndAdd() async {
     final uid = _uid;
     if (uid == null) return;
-    await engine.forgetServer();
-    await _adopt(uid);
+    await engine.addToAccount(alongside: () => _adopt(uid));
     _ready = _uid == uid;
+    await _refreshPending();
     await syncNow();
   }
 
+  /// The second answer: this phone takes over what the account has, and what
+  /// was here goes. A copy of it is kept as a backup file first; without the
+  /// copy, or without everything from the account, nothing is replaced.
+  Future<void> useAccountOnly() async {
+    final uid = _uid;
+    if (uid == null) return;
+    final storage = sl<FileStorage>();
+    await BackupService(_db, storage, _tracker).createBackup(into: await storage.copiesDir());
+    final stage = File(p.join((await storage.tempDir()).path, 'account-${DateTime.now().microsecondsSinceEpoch}'));
+    final SyncReport report;
+    try {
+      report = await engine.replaceWithAccount(
+        stage,
+        alongside: () async {
+          await _db.setKv(_kUser, uid);
+          await _tracker.setEnabled(true);
+        },
+      );
+    } finally {
+      if (await stage.exists()) await stage.delete();
+    }
+    await files.clean(here: report.staleFiles);
+    _changedHere();
+    _ready = _uid == uid;
+    await _refreshPending();
+    await syncNow();
+  }
+
+  void _changedHere() {
+    if (Get.isRegistered<NotificationService>()) Get.find<NotificationService>().scheduleRefresh();
+  }
+
   Future<void> _refreshPending() async {
-    final r = await _db.customSelect('SELECT count(*) AS n FROM sync_outbox').getSingle();
+    final r = await _db
+        .customSelect('SELECT count(*) AS n, count(CASE WHEN attempts > 0 THEN 1 END) AS bad FROM sync_outbox')
+        .getSingle();
     pending.value = r.read<int>('n');
+    refused.value = r.read<int>('bad');
   }
 
   /// While a note is open, changes from other devices to it wait, so the
@@ -179,8 +326,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
 
   void noteClosed(String id) {
     if (SyncEngine.openNotes.remove(id) && _ready) {
-      _debounce?.cancel();
-      _debounce = Timer(const Duration(seconds: 1), syncNow);
+      _soon(const Duration(seconds: 1));
     }
   }
 
@@ -189,9 +335,19 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   /// Changes stay queued after signing out and go once the same person is
   /// back. Sends what it can first.
   Future<void> signOut() async {
-    if (_online) await syncNow().timeout(const Duration(seconds: 8), onTimeout: () {});
-    await api.signOut();
-    _onUser(null);
+    if (_online && automatic.value) await syncNow().timeout(const Duration(seconds: 8), onTimeout: () {});
+    await _leave(api.signOut);
+  }
+
+  bool _leaving = false;
+  Future<void> _leave(Future<void> Function() how) async {
+    _leaving = true;
+    try {
+      await how();
+      _onUser(null);
+    } finally {
+      _leaving = false;
+    }
   }
 
   /// Files that only exist in the cloud, which would go with the account.
@@ -204,8 +360,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   Future<void> deleteAccount() async {
     _debounce?.cancel();
     await _running;
-    await api.deleteAccount();
-    _onUser(null);
+    await _leave(api.deleteAccount);
     await _tracker.setEnabled(false);
     await engine.forgetServer();
     await _db.deleteKv(_kUser);
@@ -260,7 +415,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
       await files.clean(here: report.staleFiles);
       if (report.changed) {
         await sl<AttachmentRepository>().matchLocks();
-        if (Get.isRegistered<NotificationService>()) Get.find<NotificationService>().scheduleRefresh();
+        _changedHere();
       }
       otherVault.value = report.otherVault;
       _failures = 0;
@@ -275,6 +430,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
       final offline = !_online || api.problem(e) == CloudProblem.offline;
       status.value = offline ? SyncStatus.offline : SyncStatus.error;
       // 15 s, 30 s, 1 min … up to 15 min.
+      if (!automatic.value) return;
       _retry = Timer(Duration(seconds: math.min(900, 15 * (1 << math.min(_failures - 1, 6)))), syncNow);
     } finally {
       await _refreshPending();
@@ -305,7 +461,7 @@ class SyncService extends GetxService with WidgetsBindingObserver {
     await PlanService.to.update(await api.accountState());
     _planAskedAt = now;
     final after = PlanService.to.state.value;
-    if (after.textLimit > before.textLimit || after.mediaLimit > before.mediaLimit) await engine.retryRefused();
+    if (after.roomierThan(before)) await engine.retryRefused();
   }
 
   // --------------------------------------------------------- private space
@@ -330,11 +486,11 @@ class SyncService extends GetxService with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       PlanService.to.recheck();
-      unawaited(syncNow());
+      unawaited(_byItself());
     } else if (state == AppLifecycleState.paused && pending.value > 0) {
       // While the system still lets us.
       _debounce?.cancel();
-      unawaited(syncNow());
+      unawaited(_byItself());
     }
   }
 

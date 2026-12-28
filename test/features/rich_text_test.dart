@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart' as q;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/features/notes/export/markdown_import.dart';
-import 'package:note_it/features/notes/rich_text.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/features/notes/export/markdown_import.dart';
+import 'package:nauta/features/notes/rich_text.dart';
 
 q.QuillController _open(String markdown) => q.QuillController(
   document: q.Document.fromJson(jsonDecode(MarkdownImport.parse(markdown).body) as List),

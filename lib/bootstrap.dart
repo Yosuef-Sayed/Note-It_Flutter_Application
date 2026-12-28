@@ -8,6 +8,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:quick_actions/quick_actions.dart';
 
 import 'core/di/injector.dart';
+import 'core/services/file_storage.dart';
 import 'data/repositories/empty_items.dart';
 import 'features/scanner/page_reader.dart';
 import 'features/ai_assistant/ai_engines.dart';
@@ -123,6 +124,7 @@ Future<void> _bootstrapIdle() async {
   await _guard(models.init);
   await _guard(Get.find<RecorderService>().init);
   await _guard(() => EmptyItems(sl(), sl(), sl(), sl()).sweep());
+  await _guard(sl<FileStorage>().clearOldExports);
   await _guard(Get.find<NotificationService>().installSounds);
   await _guard(Get.find<NotificationService>().rescheduleAll);
   Get.find<NotificationService>().follow();
@@ -145,7 +147,7 @@ Future<void> _guard(FutureOr<Object?> Function() f) async {
 /// Actions from outside the app: the Quick Settings tile, home-screen widgets,
 /// and App Intents on iOS.
 Future<void> _setupLaunchActions() async {
-  const channel = MethodChannel('noteit/launch');
+  const channel = MethodChannel('nauta/launch');
   void handle(Object? action) {
     if (action is String) unawaited(HomeWidgetService.open(action));
   }

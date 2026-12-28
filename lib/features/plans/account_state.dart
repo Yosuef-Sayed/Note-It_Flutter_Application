@@ -6,7 +6,7 @@ class AccountState {
   const AccountState({
     this.plan = Plan.basic,
     this.textUsed = 0,
-    this.textLimit = 0,
+    this.textLimit = _unknown,
     this.mediaUsed = 0,
     this.mediaLimit = 0,
     this.maxFile = 0,
@@ -18,7 +18,11 @@ class AccountState {
   });
 
   final Plan plan;
-  final int textUsed, textLimit, mediaUsed, mediaLimit, maxFile;
+  final int textUsed, mediaUsed, mediaLimit, maxFile;
+
+  /// Null when the plan has no limit.
+  final int? textLimit;
+  static const _unknown = 0;
 
   /// Of the subscription that decides the plan, or of the last one there was.
   final String? source, status;
@@ -27,6 +31,14 @@ class AccountState {
   final Plan? lastPlan;
 
   bool get isPaid => plan != Plan.basic;
+
+  /// The server has said how much room there is.
+  bool get isKnown => textLimit != _unknown;
+
+  /// Whether this has more room than [other].
+  bool roomierThan(AccountState other) =>
+      mediaLimit > other.mediaLimit ||
+      (other.textLimit != null && (textLimit == null || textLimit! > other.textLimit!));
   bool get isGift => source == 'promo';
 
   /// A payment didn't go through; the plan goes on for now.
@@ -43,7 +55,7 @@ class AccountState {
     return AccountState(
       plan: Plan.parse(j['plan']),
       textUsed: n('text_used'),
-      textLimit: n('text_limit'),
+      textLimit: j.containsKey('text_limit') ? (j['text_limit'] as num?)?.toInt() : _unknown,
       mediaUsed: n('media_used'),
       mediaLimit: n('media_limit'),
       maxFile: n('max_file'),

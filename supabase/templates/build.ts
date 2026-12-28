@@ -11,35 +11,35 @@ const ar = (title: string, ...lines: string[]) =>
   `<div dir="rtl" lang="ar" style="margin-top:20px;padding-top:20px;border-top:1px solid #DEDBEC;text-align:right;"><h2 style="margin:0 0 8px;font-size:19px;line-height:1.4;">${title}</h2>${lines.map(p).join("")}</div>`;
 
 const minutes = "It works once, for one hour.", minutesAr = "يعمل هذا الرمز مرة واحدة ولمدة ساعة.";
-const never = "Nobody from Note It! will ever ask you for this code.";
-const neverAr = "لن يطلب منك أحد من <bdi>Note It!</bdi> هذا الرمز أبدًا.";
-const footer = `${never}<br><span dir="rtl" lang="ar">${neverAr}</span><br><br>Need help? Write to <a href="mailto:yousef.sayed.hafeez@gmail.com" style="color:#5B4CF0;">yousef.sayed.hafeez@gmail.com</a>`;
+const never = "Nobody from <bdi>نوتة</bdi> will ever ask you for this code.";
+const neverAr = "لن يطلب منك أحد من نوتة هذا الرمز أبدًا.";
+const footer = `${never}<br><span dir="rtl" lang="ar">${neverAr}</span><br><br>Need help? Write to <a href="mailto:note.it.manager@gmail.com" style="color:#5B4CF0;">note.it.manager@gmail.com</a>`;
 
 const emails: Record<string, { subject: string; title: string; before: string; after: string; arabic: string }> = {
   // New people get the first, returning ones the second. Both just sign in.
   confirm_signup: {
-    subject: "{{ .Token }} is your Note It! code",
+    subject: "{{ .Token }} is your ⁨نوتة⁩ code",
     title: "Welcome! Here is your code",
     before: "Type it in the app to finish signing in.",
     after: `${minutes} If you didn't ask for it, ignore this email and nothing happens.`,
     arabic: ar("أهلًا بك! هذا رمز الدخول", "اكتبه في التطبيق لإكمال الدخول.", `${minutesAr} إن لم تطلبه فتجاهل هذه الرسالة ولن يحدث شيء.`),
   },
   magic_link: {
-    subject: "{{ .Token }} is your Note It! code",
+    subject: "{{ .Token }} is your ⁨نوتة⁩ code",
     title: "Your sign-in code",
     before: "Type it in the app to sign in.",
     after: `${minutes} If you didn't ask for it, ignore this email: without the code nobody gets in.`,
     arabic: ar("رمز الدخول الخاص بك", "اكتبه في التطبيق لتسجيل الدخول.", `${minutesAr} إن لم تطلبه فتجاهل هذه الرسالة: لا يستطيع أحد الدخول دون الرمز.`),
   },
   change_email: {
-    subject: "{{ .Token }} confirms your new Note It! email",
+    subject: "{{ .Token }} confirms your new ⁨نوتة⁩ email",
     title: "Confirm your new email address",
     before: "Your account will move to {{ .NewEmail }}. Type this code in the app to confirm.",
     after: `${minutes} If this wasn't you, don't share the code.`,
     arabic: ar("أكّد بريدك الجديد", "سينتقل حسابك إلى البريد <bdi>{{ .NewEmail }}</bdi>. اكتب الرمز في التطبيق للتأكيد.", `${minutesAr} إن لم تكن أنت، فلا تعطِ الرمز لأحد.`),
   },
   reset_password: {
-    subject: "{{ .Token }} is your Note It! recovery code",
+    subject: "{{ .Token }} is your ⁨نوتة⁩ recovery code",
     title: "Get back into your account",
     before: "Type this code in the app.",
     after: `${minutes} If you didn't ask for it, ignore this email.`,

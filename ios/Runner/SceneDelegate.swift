@@ -16,10 +16,10 @@ class SceneDelegate: FlutterSceneDelegate {
     open(URLContexts)
   }
 
-  /// A tap on a widget: noteit://open/task/ID. The scheme isn't registered,
+  /// A tap on a widget: nauta://open/task/ID. The scheme isn't registered,
   /// so only the app's own widgets can send one.
   private func open(_ contexts: Set<UIOpenURLContext>) {
-    guard let url = contexts.first?.url, url.scheme == "noteit", url.host == "open" else { return }
+    guard let url = contexts.first?.url, url.scheme == "nauta", url.host == "open" else { return }
     LaunchActions.queue(url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
   }
 }

@@ -5,16 +5,16 @@ import 'package:archive/archive_io.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/core/services/file_storage.dart';
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/data/repositories/change_tracker.dart';
-import 'package:note_it/data/repositories/note_repository_impl.dart';
-import 'package:note_it/data/repositories/other_repositories_impl.dart';
-import 'package:note_it/data/repositories/task_repository_impl.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/features/data_portability/backup_service.dart';
-import 'package:note_it/features/data_portability/table_snapshot.dart';
-import 'package:note_it/features/privacy/vault_service.dart';
+import 'package:nauta/core/services/file_storage.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/data/repositories/change_tracker.dart';
+import 'package:nauta/data/repositories/note_repository_impl.dart';
+import 'package:nauta/data/repositories/other_repositories_impl.dart';
+import 'package:nauta/data/repositories/task_repository_impl.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/features/data_portability/backup_service.dart';
+import 'package:nauta/features/data_portability/table_snapshot.dart';
+import 'package:nauta/features/privacy/vault_service.dart';
 
 import '../support/fake_vault.dart';
 
@@ -249,7 +249,7 @@ void main() {
 
   test('rejects archives with path traversal entries', () async {
     final (db, svc, _) = await fresh('c');
-    final path = '${tmp.path}/evil.noteit';
+    final path = '${tmp.path}/evil.nauta';
     final enc = ZipFileEncoder()..create(path);
     enc.addArchiveFile(ArchiveFile.string('manifest.json', jsonEncode({'format': 'noteit-backup', 'version': 1})));
     enc.addArchiveFile(ArchiveFile.string('data.json', '{}'));
@@ -260,9 +260,9 @@ void main() {
     await db.close();
   });
 
-  test('rejects files that are not Note It! backups', () async {
+  test('rejects files that are not backups', () async {
     final (db, svc, _) = await fresh('d');
-    final junk = File('${tmp.path}/junk.noteit')..writeAsStringSync('not a zip');
+    final junk = File('${tmp.path}/junk.nauta')..writeAsStringSync('not a zip');
     await expectLater(svc.restore(junk.path), throwsA(isA<BackupError>()));
     final path = '${tmp.path}/other.zip';
     final enc = ZipFileEncoder()..create(path);

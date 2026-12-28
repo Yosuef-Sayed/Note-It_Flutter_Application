@@ -121,7 +121,7 @@ class MatrixView extends StatelessWidget {
     );
   }
 
-  Widget _axis(BuildContext context, String label, NoteItTokens t) => Padding(
+  Widget _axis(BuildContext context, String label, NautaTokens t) => Padding(
     padding: const EdgeInsets.only(bottom: Gap.xs),
     child: Text(
       label,
@@ -130,7 +130,7 @@ class MatrixView extends StatelessWidget {
     ),
   );
 
-  Widget _sideAxis(BuildContext context, String label, NoteItTokens t) => SizedBox(
+  Widget _sideAxis(BuildContext context, String label, NautaTokens t) => SizedBox(
     width: 20,
     child: Center(
       child: RotatedBox(

@@ -1,6 +1,6 @@
-# Note It!
+# نوتة (Nauta)
 
-**Say it. Note it. Done.** - an offline-first notes, tasks and routines app with an on-device AI voice assistant, optional cloud sync, and full Arabic/English (RTL) support. Built with Flutter for Android and iOS.
+**Say it once. It's noted.** An offline-first notes, tasks and routines app with an on-device AI voice assistant, optional cloud sync, and full Arabic/English (RTL) support. Built with Flutter for Android and iOS. The app is called نوتة in every language; code, files and links use Nauta. It is the successor of my first app, Note It!.
 
 - **Works offline.** Notes, tasks, routines, flashcards, reminders, files, search and backups need no account and no internet.
 - **AI on the phone.** Speak naturally and get separate tasks, events and notes with the right dates; scan a page and get an editable note. No recording, page or text is sent to an AI service.
@@ -62,4 +62,4 @@ python3 tool/verify_model_catalog.py      # sizes and hashes of the models on Hu
 
 ## License & credits
 
-App code © Yousef Sayed. Third-party: whisper.cpp (MIT), llama.cpp (MIT), Qwen models (Apache-2.0), Whisper models (MIT), Readex Pro and Kufam fonts (SIL OFL 1.1). Model files are downloaded by users from Hugging Face and are not bundled.
+City names of the world clock: [GeoNames](https://www.geonames.org) (CC BY 4.0). App code © Yousef Sayed. Third-party: whisper.cpp (MIT), llama.cpp (MIT), Qwen models (Apache-2.0), Whisper models (MIT), Readex Pro and Kufam fonts (SIL OFL 1.1). Model files are downloaded by users from Hugging Face and are not bundled.

@@ -5,15 +5,15 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:note_it/core/services/file_storage.dart';
-import 'package:note_it/core/services/settings_service.dart';
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/domain/services/transcript_gate.dart';
-import 'package:note_it/features/ai_assistant/ai_engines.dart';
-import 'package:note_it/features/model_management/device_profile.dart';
-import 'package:note_it/features/model_management/model_catalog.dart';
-import 'package:note_it/features/model_management/model_manager.dart';
-import 'package:note_it/features/model_management/part_downloader.dart';
+import 'package:nauta/core/services/file_storage.dart';
+import 'package:nauta/core/services/settings_service.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/domain/services/transcript_gate.dart';
+import 'package:nauta/features/ai_assistant/ai_engines.dart';
+import 'package:nauta/features/model_management/device_profile.dart';
+import 'package:nauta/features/model_management/model_catalog.dart';
+import 'package:nauta/features/model_management/model_manager.dart';
+import 'package:nauta/features/model_management/part_downloader.dart';
 
 const _gb = 1024 * 1024 * 1024;
 DeviceProfile phone(num gb, {CpuClass cpu = CpuClass.modern, String platform = 'android', int? freeMb}) =>

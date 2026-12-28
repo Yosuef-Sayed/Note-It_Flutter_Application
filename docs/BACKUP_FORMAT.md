@@ -1,9 +1,9 @@
-# `.noteit` backup format (version 2)
+# `.nauta` backup format (version 2)
 
 A standard ZIP archive:
 
 ```
-manifest.json      {"format":"noteit-backup","version":2,"createdAt":ISO-8601,"app":{…},"counts":{…}}
+manifest.json      {"format":"nauta-backup","version":2,"createdAt":ISO-8601,"app":{…},"counts":{…}}
 data.json          one list per kind of data (below), plus "preferences"
 files/<attachmentId>/<sanitized original name>
 recordings/<file>
@@ -13,7 +13,7 @@ recordings/<file>
 
 - Field names are the database columns in camelCase, read from the schema itself (`TableSnapshot`), so a new column is backed up without extra code. A test fails if a new table is neither backed up nor listed as device-only.
 - Timestamps are ISO-8601 UTC; dates are `yyyy-MM-dd`; ids are UUIDs.
-- `notes[].body` is a Quill Delta JSON string; `plainText` is always present so the content is readable without Note It!.
+- `notes[].body` is a Quill Delta JSON string; `plainText` is always present so the content is readable without the app.
 - `tasks[].recurrence` is the rule object (`freq`, `start`, `interval`, `weekdays`, `until`, `count`).
 - `attachments[]` include the original `fileName`, `mimeType`, `sizeBytes`, `sha256`, layout, and archive `path`.
 - Locked notes and their files stay encrypted. `vault` holds what the recovery code needs to open them: `v`, `id`, `recoverySalt` and `recovery` (the key, encrypted by the code). Without the code they can be restored but not read.
@@ -32,7 +32,9 @@ recordings/<file>
 
 ## One note with its files
 
-Exporting a note that has attachments gives a ZIP: the note as PDF, Word, Markdown or text, the original files in `attachments/`, and `note.json`, from which Note It! rebuilds the note, with files in the same places, under new ids.
+Exporting a note as PDF gives one PDF. Pictures are shown in it and other files are embedded, under their own names; only when those are bigger than 48 MB together does a ZIP hold them next to the PDF. Word, Markdown and text with attachments give a ZIP with the document and the original files in `attachments/`. **To another device** adds `note.json`, from which the app rebuilds the note, with files in the same places, under new ids.
+
+Files written under the app's earlier name (`.noteit`, `noteit-backup`, `noteit-note`) are read the same way.
 
 ## Other exports
 

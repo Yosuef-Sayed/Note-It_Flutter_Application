@@ -318,7 +318,7 @@ String daySummary(int total, int done, int routines) => [
   if (routines > 0) 'cal_routines_n'.trCount(routines),
 ].join(' · ');
 
-Color _dotColor(NoteItTokens t, Object o) {
+Color _dotColor(NautaTokens t, Object o) {
   if (CalendarController.doneOf(o)) return t.success;
   final p = CalendarController.taskOf(o).priority.index;
   return p == 0 ? t.accent : t.priorityColor(p);
@@ -1258,7 +1258,7 @@ class _JumpToDateState extends State<JumpToDate> {
 
   Widget _grid(
     BuildContext context,
-    NoteItTokens t, {
+    NautaTokens t, {
     required int count,
     required int cols,
     required String Function(int) label,
@@ -1294,7 +1294,7 @@ class _JumpToDateState extends State<JumpToDate> {
     ],
   );
 
-  Widget _days(BuildContext context, NoteItTokens t, LocalDate today) {
+  Widget _days(BuildContext context, NautaTokens t, LocalDate today) {
     final weekStart = Get.find<SettingsService>().weekStart.value;
     final first = LocalDate(_year, _month, 1);
     final lead = (first.weekday - weekStart) % 7;

@@ -1,4 +1,4 @@
-# Note It! release shrinking rules.
+# Nauta release shrinking rules.
 # Plugins ship their own consumer rules; these cover reflection/JNI entry
 # points that R8 cannot see.
 

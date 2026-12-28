@@ -1,10 +1,10 @@
 import Flutter
 import WidgetKit
 
-/// Hands what the widgets show over to them (`noteit/widgets`).
+/// Hands what the widgets show over to them (`nauta/widgets`).
 enum WidgetChannel {
   static func register(messenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "noteit/widgets", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "nauta/widgets", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
       switch call.method {
       case "publish":

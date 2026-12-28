@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
+import '../../core/app_name.dart';
 import '../../core/security/vault_crypto.dart';
 import '../../core/services/file_storage.dart';
 import '../../core/utils/text_normalizer.dart';
@@ -38,7 +39,7 @@ class RestoreResult {
   final int lockedOut;
 }
 
-/// Full-fidelity backup in the documented `.noteit` format (see
+/// Full-fidelity backup in the documented `.nauta` format (see
 /// docs/BACKUP_FORMAT.md): a zip with `manifest.json`, `data.json` and
 /// `files/<attachmentId>/<original name>`.
 ///
@@ -53,7 +54,10 @@ class BackupService {
   final VaultService? _vaultOrNull;
   VaultService get _vault => _vaultOrNull ?? VaultService.to;
 
-  static const format = 'noteit-backup';
+  static const format = 'nauta-backup';
+
+  /// What backups were called while the app was Note It!. They still restore.
+  static const _earlierFormat = 'noteit-backup';
 
   /// 2 adds everything version 1 left out (flashcards, counters, alarms,
   /// focus sessions, note history, recordings, code notes, attachment
@@ -69,10 +73,12 @@ class BackupService {
 
   String _ts(DateTime? d) => d?.toUtc().toIso8601String() ?? '';
 
-  Future<File> createBackup({String? appVersion}) async {
-    final out = await _files.exportsDir();
+  /// [into] is where the file goes instead of the exports, which are
+  /// cleared after a day.
+  Future<File> createBackup({String? appVersion, Directory? into}) async {
+    final out = into ?? await _files.exportsDir();
     final stamp = DateTime.now().toIso8601String().substring(0, 19).replaceAll(':', '-');
-    final path = p.join(out.path, 'NoteIt-backup-$stamp.noteit');
+    final path = p.join(out.path, 'Nauta-backup-$stamp.nauta');
 
     final data = <String, Object?>{};
     // One transaction = one consistent moment, even while the app is in use.
@@ -114,7 +120,7 @@ class BackupService {
       'format': format,
       'version': formatVersion,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
-      'app': {'name': 'Note It!', 'version': appVersion},
+      'app': {'name': kAppName, 'version': appVersion},
       'counts': {
         for (final e in data.entries)
           if (e.value case final List rows) e.key: rows.length,
@@ -146,7 +152,8 @@ class BackupService {
       final dataFile = archive.findFile('data.json');
       if (manifestFile == null || dataFile == null || dataFile.size > _maxDataJson) throw const BackupError('invalid');
       final manifest = jsonDecode(utf8.decode(manifestFile.readBytes()!));
-      if (manifest is! Map || manifest['format'] != format) throw const BackupError('invalid');
+      if (manifest is! Map || (manifest['format'] != format && manifest['format'] != _earlierFormat))
+        throw const BackupError('invalid');
       final version = manifest['version'];
       if (version is! num) throw const BackupError('invalid');
       if (version > formatVersion) throw const BackupError('newer_version');
@@ -344,7 +351,7 @@ class BackupService {
   /// can be read by anyone.
   Future<File> exportNotes() async {
     final out = await _files.exportsDir();
-    final path = p.join(out.path, 'NoteIt-notes-${DateTime.now().millisecondsSinceEpoch}.zip');
+    final path = p.join(out.path, 'Nauta-notes-${DateTime.now().millisecondsSinceEpoch}.zip');
     final notes = await (_db.select(
       _db.notes,
     )..where((n) => n.deletedAt.isNull() & n.trashedAt.isNull() & n.cipher.isNull())).get();
@@ -393,7 +400,7 @@ class BackupService {
 
   Future<File> exportTasksCsv() async {
     final out = await _files.exportsDir();
-    final path = p.join(out.path, 'NoteIt-tasks-${DateTime.now().millisecondsSinceEpoch}.csv');
+    final path = p.join(out.path, 'Nauta-tasks-${DateTime.now().millisecondsSinceEpoch}.csv');
     final tasks = await (_db.select(_db.tasks)..where((t) => t.deletedAt.isNull() & t.trashedAt.isNull())).get();
     String cell(Object? v) {
       var s = '${v ?? ''}';

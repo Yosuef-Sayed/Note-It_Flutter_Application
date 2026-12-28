@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 
-/// The Note It! mark: the Arabic letter noon, drawn with a broad pen and
+/// The Nauta mark: the Arabic letter noon, drawn with a broad pen and
 /// folded at one corner like paper. Its dot is a square note falling in.
 /// Noon starts the word "note" in Arabic, and its bowl is a smile.
 class BrandMark extends StatelessWidget {

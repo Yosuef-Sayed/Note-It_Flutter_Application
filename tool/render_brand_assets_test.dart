@@ -1,4 +1,4 @@
-// Renders the Note It! brand assets from the same painter the app uses, so
+// Renders the Nauta brand assets from the same painter the app uses, so
 // icons, splash and in-app logo can never drift apart.
 //
 //   flutter test tool/render_brand_assets_test.dart && tool/make_icons.sh
@@ -10,8 +10,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/core/theme/app_colors.dart';
-import 'package:note_it/core/widgets/brand_mark.dart';
+import 'package:nauta/core/theme/app_colors.dart';
+import 'package:nauta/core/widgets/brand_mark.dart';
 
 Future<void> _save(String name, int size, void Function(Canvas, Rect) draw) async {
   final rec = ui.PictureRecorder();

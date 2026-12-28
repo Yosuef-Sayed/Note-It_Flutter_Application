@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/core/widgets/ink_slider.dart';
-import 'package:note_it/core/widgets/paper.dart';
+import 'package:nauta/core/widgets/ink_slider.dart';
+import 'package:nauta/core/widgets/paper.dart';
 
 import '../support/harness.dart';
 

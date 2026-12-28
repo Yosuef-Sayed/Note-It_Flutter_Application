@@ -14,30 +14,30 @@ import 'dart:io';
 import 'package:drift/drift.dart' show Value, Variable;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart' hide Value;
-import 'package:note_it/features/clock/alarm_service.dart';
-import 'package:note_it/features/clock/time_services.dart';
-import 'package:note_it/app.dart';
-import 'package:note_it/bootstrap.dart';
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/core/services/file_storage.dart';
-import 'package:note_it/core/services/settings_service.dart';
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/data/repositories/counter_repository.dart';
-import 'package:note_it/data/repositories/flashcard_repository.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
-import 'package:note_it/features/flashcards/study_view.dart';
-import 'package:note_it/features/model_management/model_catalog.dart';
-import 'package:note_it/features/model_management/model_manager.dart';
-import 'package:note_it/features/notes/appearance_sheet.dart';
-import 'package:note_it/features/scanner/page_reader.dart';
-import 'package:note_it/features/scanner/scan_controller.dart';
-import 'package:note_it/features/scanner/scan_view.dart';
-import 'package:note_it/features/shell/home_shell.dart';
-import 'package:note_it/features/shell/tools_hub.dart';
-import 'package:note_it/features/tasks/tasks_view.dart';
-import 'package:note_it/features/voice_recording/capture_pipeline.dart';
-import 'package:note_it/routes/app_routes.dart';
+import 'package:nauta/features/clock/alarm_service.dart';
+import 'package:nauta/features/clock/time_services.dart';
+import 'package:nauta/app.dart';
+import 'package:nauta/bootstrap.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/core/services/file_storage.dart';
+import 'package:nauta/core/services/settings_service.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/data/repositories/counter_repository.dart';
+import 'package:nauta/data/repositories/flashcard_repository.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/features/flashcards/study_view.dart';
+import 'package:nauta/features/model_management/model_catalog.dart';
+import 'package:nauta/features/model_management/model_manager.dart';
+import 'package:nauta/features/notes/appearance_sheet.dart';
+import 'package:nauta/features/scanner/page_reader.dart';
+import 'package:nauta/features/scanner/scan_controller.dart';
+import 'package:nauta/features/scanner/scan_view.dart';
+import 'package:nauta/features/shell/home_shell.dart';
+import 'package:nauta/features/shell/tools_hub.dart';
+import 'package:nauta/features/tasks/tasks_view.dart';
+import 'package:nauta/features/voice_recording/capture_pipeline.dart';
+import 'package:nauta/routes/app_routes.dart';
 import 'package:path_provider/path_provider.dart';
 
 // A file demo.txt (one word per line) in the app's documents on the simulator,
@@ -690,7 +690,7 @@ Future<void> main() async {
     s.themeMode.value = _theme == 'dark' ? ThemeMode.dark : ThemeMode.light;
     s.onboardingDone.value = true;
   }
-  runApp(const NoteItApp());
+  runApp(const NautaApp());
   if (fresh) {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await s.setLocale(_lang);

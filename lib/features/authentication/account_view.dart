@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:get/get.dart';
@@ -8,11 +9,14 @@ import '../../core/localization/app_translations.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/paper.dart';
+import '../plans/plan.dart';
 import '../plans/plan_service.dart';
 import '../plans/usage_card.dart';
+import '../privacy/vault_service.dart';
 import '../synchronization/file_sync.dart';
 import '../synchronization/sync_service.dart';
 import 'sign_in_form.dart';
@@ -51,7 +55,7 @@ class _Panel extends StatelessWidget {
         padding: const EdgeInsets.all(Gap.xl),
         children: [
           const _StatusCard(),
-          if (sync.status.value == SyncStatus.asking) const _WhoseNotes(),
+          if (sync.status.value == SyncStatus.asking) const _Connect() else const _When(),
           if (sync.otherVault.value) const _OtherVault(),
           const SizedBox(height: Gap.xl),
           SectionHeader('plan_yours'.tr),
@@ -65,11 +69,9 @@ class _Panel extends StatelessWidget {
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              plan.mediaLimit > 0 ? Icons.check_circle_rounded : Icons.phone_android_rounded,
-              color: plan.mediaLimit > 0 ? t.success : t.inkFaint,
-            ),
-            title: Text((plan.mediaLimit > 0 ? 'what_syncs_files' : 'what_syncs_files_not').tr),
+            leading: Icon(Icons.check_circle_rounded, color: t.success),
+            title: Text('what_syncs_files'.tr),
+            subtitle: Text('what_syncs_files_limit'.trWith({'size': Fmt.bytes(Plan.maxFileBytes)})),
           ),
           if (plan.mediaLimit > 0)
             SwitchListTile(
@@ -197,9 +199,18 @@ class _StatusCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: Gap.sm),
-            Text(sync.statusLabel, style: context.text.bodySmall),
-            if (sync.pending.value > 0 && s != SyncStatus.syncing)
-              Text('sync_pending'.trWith({'count': sync.pending.value}), style: context.text.bodySmall),
+            Text(sync.statusLabel, style: context.text.titleSmall),
+            if (s != SyncStatus.asking)
+              Text(
+                sync.lastSynced.value == null
+                    ? 'never_synced'.tr
+                    : 'last_synced'.trWith({'time': Fmt.ago(sync.lastSynced.value!)}),
+                style: context.text.bodySmall,
+              ),
+            if (sync.pending.value > 0 && s != SyncStatus.syncing && s != SyncStatus.asking)
+              Text('sync_pending'.trCount(sync.pending.value), style: context.text.bodySmall),
+            if (sync.refused.value > 0 && s != SyncStatus.syncing)
+              Text('sync_refused'.trCount(sync.refused.value), style: context.text.bodySmall),
             if (moving) ...[
               const SizedBox(height: Gap.md),
               Text(
@@ -215,7 +226,7 @@ class _StatusCard extends StatelessWidget {
             if (s != SyncStatus.asking) ...[
               const SizedBox(height: Gap.md),
               FilledButton.tonalIcon(
-                onPressed: s == SyncStatus.syncing ? null : sync.syncNow,
+                onPressed: s == SyncStatus.syncing ? null : sync.syncByHand,
                 icon: const Icon(Icons.sync_rounded),
                 label: Text('sync_now'.tr),
               ),
@@ -227,26 +238,206 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-/// Signed in with another account than the notes on this phone belong to.
-class _WhoseNotes extends StatelessWidget {
-  const _WhoseNotes();
+/// The first time this phone and this account meet, with notes on the phone.
+/// Says what each choice does before anything is sent or replaced.
+class _Connect extends StatefulWidget {
+  const _Connect();
+  @override
+  State<_Connect> createState() => _ConnectState();
+}
+
+class _ConnectState extends State<_Connect> {
+  final _sync = Get.find<SyncService>();
+  Contents? _here, _there;
+  bool _unknown = false, _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_look());
+  }
+
+  Future<void> _look() async {
+    setState(() => _unknown = false);
+    try {
+      final here = await _sync.contentsHere(), there = await _sync.contentsInAccount();
+      if (!mounted) return;
+      setState(() {
+        _here = here;
+        _there = there;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _unknown = true);
+    }
+  }
+
+  Future<void> _do(Future<void> Function() choice) async {
+    setState(() => _busy = true);
+    try {
+      await choice();
+    } catch (e) {
+      if (kDebugMode) debugPrint('connecting failed: $e');
+      Toast.error('connect_failed'.tr);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _replace() async {
+    final private = VaultService.to.exists.value;
+    if (await Dialogs.confirm(
+      title: 'connect_replace'.tr,
+      message: [
+        'connect_replace_confirm'.trWith({'here': _list(_here!)}),
+        if (private) 'connect_replace_private'.tr,
+      ].join('\n\n'),
+      confirmLabel: 'connect_replace_go'.tr,
+      destructive: true,
+    )) {
+      await _do(_sync.useAccountOnly);
+    }
+  }
+
+  static String _list(Contents c) => c.all == 0
+      ? 'connect_nothing'.tr
+      : [
+          if (c.notes > 0) 'n_notes'.trCount(c.notes),
+          if (c.tasks > 0) 'n_tasks'.trCount(c.tasks),
+          if (c.cards > 0) 'cards_count'.trCount(c.cards),
+          if (c.others > 0) 'n_others'.trCount(c.others),
+        ].join(' · ');
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens, here = _here, there = _there;
+    Widget side(IconData icon, String title, Contents? c) => Padding(
+      padding: const EdgeInsets.only(bottom: Gap.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: t.accent),
+          const SizedBox(width: Gap.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: context.text.titleSmall),
+                Text(c == null ? '…' : _list(c), style: context.text.bodySmall),
+                if (c?.changedAt case final d?)
+                  Text('connect_changed'.trWith({'time': Fmt.ago(d)}), style: context.text.bodySmall),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    Widget choice(IconData icon, String title, String body, VoidCallback? onTap) => Padding(
+      padding: const EdgeInsets.only(top: Gap.md),
+      child: Opacity(
+        opacity: onTap == null ? 0.55 : 1,
+        child: MarginCard(
+          onTap: onTap,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: t.accent),
+              const SizedBox(width: Gap.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: context.text.titleMedium),
+                    const SizedBox(height: Gap.xs),
+                    Text(body, style: context.text.bodySmall),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('connect_title'.tr, style: context.text.titleLarge),
+          const SizedBox(height: Gap.xs),
+          Text(
+            [if (_sync.otherAccount.value) 'connect_other'.tr, 'connect_body'.tr].join(' '),
+            style: context.text.bodyMedium,
+          ),
+          const SizedBox(height: Gap.lg),
+          side(Icons.phone_android_rounded, 'connect_here'.tr, here),
+          if (!_unknown) side(Icons.cloud_outlined, 'connect_there'.tr, there),
+          if (_busy)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Gap.xl),
+              child: Column(
+                children: [
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: Gap.md),
+                  Text('connect_working'.tr, style: context.text.bodyMedium, textAlign: TextAlign.center),
+                ],
+              ),
+            )
+          else if (_unknown) ...[
+            Text('connect_unknown'.tr, style: context.text.bodyMedium),
+            const SizedBox(height: Gap.sm),
+            OutlinedButton(onPressed: _look, child: Text('retry'.tr)),
+          ] else ...[
+            choice(
+              Icons.merge_rounded,
+              'connect_keep'.tr,
+              'connect_keep_body'.tr,
+              there == null ? null : () => _do(_sync.keepAndAdd),
+            ),
+            choice(
+              Icons.cloud_download_outlined,
+              'connect_replace'.tr,
+              (there != null && there.all == 0 ? 'connect_replace_empty' : 'connect_replace_body').tr,
+              there == null || there.all == 0 ? null : _replace,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Whether and how often to sync without being asked.
+class _When extends StatelessWidget {
+  const _When();
 
   @override
   Widget build(BuildContext context) {
     final sync = Get.find<SyncService>();
     return Padding(
-      padding: const EdgeInsets.only(top: Gap.md),
-      child: MarginCard(
-        railColor: context.tokens.warning,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.only(top: Gap.xl),
+      child: Obx(
+        () => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('whose_notes'.tr, style: context.text.titleMedium),
-            const SizedBox(height: Gap.xs),
-            Text('whose_notes_body'.tr, style: context.text.bodyMedium),
-            const SizedBox(height: Gap.md),
-            FilledButton(onPressed: sync.addNotesHere, child: Text('whose_notes_add'.tr)),
-            TextButton(onPressed: sync.signOut, child: Text('sign_out'.tr)),
+            SectionHeader('sync_when'.tr),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('sync_automatic'.tr),
+              subtitle: Text((sync.automatic.value ? 'sync_automatic_on' : 'sync_automatic_off').tr),
+              value: sync.automatic.value,
+              onChanged: sync.setAutomatic,
+            ),
+            if (sync.automatic.value)
+              Wrap(
+                spacing: Gap.sm,
+                children: [
+                  for (final p in SyncPace.values)
+                    ChoiceChip(
+                      label: Text('sync_pace_${p.name}'.tr),
+                      selected: sync.pace.value == p,
+                      onSelected: (_) => sync.setPace(p),
+                    ),
+                ],
+              ),
           ],
         ),
       ),

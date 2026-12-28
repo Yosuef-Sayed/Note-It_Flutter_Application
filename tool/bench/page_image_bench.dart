@@ -7,7 +7,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
-import 'package:note_it/features/scanner/page_image.dart';
+import 'package:nauta/features/scanner/page_image.dart';
 
 Pixels load(String path) {
   final i = img.decodeImage(File(path).readAsBytesSync())!.convert(numChannels: 4);

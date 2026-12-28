@@ -4,10 +4,10 @@ import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/features/notes/export/export_files.dart';
-import 'package:note_it/features/notes/export/pdf_layout.dart';
-import 'package:note_it/features/notes/note_export.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/features/notes/export/export_files.dart';
+import 'package:nauta/features/notes/export/pdf_layout.dart';
+import 'package:nauta/features/notes/note_export.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 Note note(List<Object> ops, {String title = ''}) => Note(

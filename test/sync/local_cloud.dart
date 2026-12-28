@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/features/synchronization/cloud_api.dart';
+import 'package:nauta/features/synchronization/cloud_api.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
@@ -48,7 +48,7 @@ class LocalCloud {
   }
 
   Future<void> givePlan(String user, String plan) => sql(
-    "select public.srv_apply_purchase('google_play', 'token-$user-$plan', '$user', 'noteit_$plan', 'active', true, "
+    "select public.srv_apply_purchase('google_play', 'token-$user-$plan', '$user', 'nauta_$plan', 'active', true, "
     "now(), now() + interval '30 days', null, null, null, false)",
   );
 
@@ -76,6 +76,12 @@ class LocalApi implements CloudApi {
   void signIn(String id) {
     userId = id;
     _users.add(user);
+  }
+
+  /// What the library reports once a session can't be renewed.
+  void lose() {
+    userId = null;
+    _users.add(null);
   }
 
   // Codes and sessions are Supabase's own; the screens are tested apart.
@@ -162,7 +168,10 @@ class LocalApi implements CloudApi {
   @override
   Future<Map<String, dynamic>> accountState() => _map('select public.account_state()');
   @override
-  Future<Map<String, dynamic>> redeem(String code) => _map('select public.redeem_code(${_q(code)})');
+  Future<Map<String, dynamic>> accountContents() => _map('select public.account_contents()');
+  @override
+  Future<Map<String, dynamic>> redeem(String code, {String? plan}) =>
+      _map('select public.redeem_code(${_q(code)}, ${plan == null ? 'null' : _q(plan)})');
   @override
   Future<Map<String, dynamic>> beginUpload(String id, String sha256, int bytes) =>
       _map('select public.begin_upload(${_q(id)}, ${_q(sha256)}, $bytes)');

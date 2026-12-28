@@ -1,5 +1,5 @@
-name: note_it
-description: "Note It! — an offline-first, AI-powered notes, tasks and voice capture app."
+name: nauta
+description: "نوتة (Nauta): notes, tasks, voice capture and a clock that work offline, with AI on the device."
 publish_to: 'none'
 version: 2.0.0+20
 

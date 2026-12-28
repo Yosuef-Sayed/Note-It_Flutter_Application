@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/core/widgets/common.dart';
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/features/clock/clock_view.dart';
-import 'package:note_it/features/clock/world_cities.dart';
-import 'package:note_it/features/notifications/notification_service.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/core/widgets/common.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/features/clock/clock_view.dart';
+import 'package:nauta/features/clock/world_cities.dart';
+import 'package:nauta/features/notifications/notification_service.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../support/harness.dart';

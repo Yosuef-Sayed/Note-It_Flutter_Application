@@ -3,11 +3,11 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:note_it/core/services/file_storage.dart';
-import 'package:note_it/features/ai_assistant/ai_engines.dart';
-import 'package:note_it/features/scanner/page_image.dart';
-import 'package:note_it/features/scanner/page_reader.dart';
-import 'package:note_it/features/scanner/scan_controller.dart';
+import 'package:nauta/core/services/file_storage.dart';
+import 'package:nauta/features/ai_assistant/ai_engines.dart';
+import 'package:nauta/features/scanner/page_image.dart';
+import 'package:nauta/features/scanner/page_reader.dart';
+import 'package:nauta/features/scanner/scan_controller.dart';
 
 import 'page_image_test.dart' show photo, sheet, tilted;
 

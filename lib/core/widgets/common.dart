@@ -151,6 +151,7 @@ abstract final class Dialogs {
     String? confirmLabel,
     String? cancelLabel,
     bool destructive = false,
+    bool cancel = true,
   }) async {
     final ctx = Get.context!;
     final t = ctx.tokens;
@@ -161,7 +162,7 @@ abstract final class Dialogs {
         content: message == null ? null : Text(message, style: c.text.bodyMedium?.copyWith(color: t.inkSoft)),
         actionsPadding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(cancelLabel ?? 'cancel'.tr)),
+          if (cancel) TextButton(onPressed: () => Navigator.pop(c, false), child: Text(cancelLabel ?? 'cancel'.tr)),
           FilledButton(
             style: destructive
                 ? FilledButton.styleFrom(backgroundColor: t.danger, foregroundColor: Colors.white)

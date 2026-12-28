@@ -1,4 +1,4 @@
--- Note It! backend, part 1: accounts, plans and the synced tables.
+-- Nauta backend, part 1: accounts, plans and the synced tables.
 --
 -- The app works without any of this. For people who sign in, every synced
 -- table here

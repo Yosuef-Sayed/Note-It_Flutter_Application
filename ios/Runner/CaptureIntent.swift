@@ -5,11 +5,11 @@ import Foundation
 /// "Start Voice Capture" - available in the Shortcuts app, Siri, Spotlight
 /// and assignable to the Action Button on supported iPhones. iOS requires
 /// the app to be in the foreground to start microphone capture, so the
-/// intent opens Note It! and hands it the action; recording starts there.
+/// intent opens Nauta and hands it the action; recording starts there.
 @available(iOS 16.0, *)
 struct StartCaptureIntent: AppIntent {
   static var title: LocalizedStringResource = "Start Voice Capture"
-  static var description = IntentDescription("Opens Note It! and starts recording a voice capture.")
+  static var description = IntentDescription("Opens نوتة and starts recording a voice capture.")
   static var openAppWhenRun: Bool = true
 
   @MainActor
@@ -20,7 +20,7 @@ struct StartCaptureIntent: AppIntent {
 }
 
 @available(iOS 16.0, *)
-struct NoteItShortcuts: AppShortcutsProvider {
+struct NautaShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(
       intent: StartCaptureIntent(),
@@ -34,10 +34,10 @@ struct NoteItShortcuts: AppShortcutsProvider {
   }
 }
 
-/// Bridges OS entry points to Flutter over the `noteit/launch` channel
+/// Bridges OS entry points to Flutter over the `nauta/launch` channel
 /// (same contract as Android: `consumeLaunchAction` / `launchAction`).
 enum LaunchActions {
-  private static let key = "noteit.pendingLaunchAction"
+  private static let key = "nauta.pendingLaunchAction"
   private static var channel: FlutterMethodChannel?
   /// Set once Dart has asked for the first action; before that nobody listens.
   private static var listening = false
@@ -57,7 +57,7 @@ enum LaunchActions {
   }
 
   static func register(messenger: FlutterBinaryMessenger) {
-    let c = FlutterMethodChannel(name: "noteit/launch", binaryMessenger: messenger)
+    let c = FlutterMethodChannel(name: "nauta/launch", binaryMessenger: messenger)
     c.setMethodCallHandler { call, result in
       if call.method == "consumeLaunchAction" {
         listening = true

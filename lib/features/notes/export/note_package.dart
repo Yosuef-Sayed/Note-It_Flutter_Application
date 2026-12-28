@@ -21,7 +21,10 @@ import 'export_files.dart';
 /// Only an export meant to come back into the app has `note.json`.
 abstract final class NotePackage {
   static const _manifest = 'note.json';
-  static const _format = 'noteit-note';
+  static const _format = 'nauta-note';
+
+  /// Packages written while the app was Note It!.
+  static const _earlierFormat = 'noteit-note';
   static const _version = 1;
 
   static Future<File> write(
@@ -83,7 +86,7 @@ abstract final class NotePackage {
       final entry = archive.findFile(_manifest);
       if (entry == null || entry.size > 32 * 1024 * 1024) return null;
       final m = jsonDecode(utf8.decode(entry.readBytes()!));
-      if (m is! Map || m['format'] != _format || m['version'] is! num) return null;
+      if (m is! Map || (m['format'] != _format && m['format'] != _earlierFormat) || m['version'] is! num) return null;
       if ((m['version'] as num) > _version) throw const BackupError('newer_version');
 
       final tmp = await storage.tempDir();

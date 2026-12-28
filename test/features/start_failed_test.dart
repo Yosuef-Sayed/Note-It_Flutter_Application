@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:note_it/features/shell/start_failed.dart';
+import 'package:nauta/features/shell/start_failed.dart';
 
 void main() {
-  for (final (lang, title) in [('en', "Note It! couldn't open"), ('ar', 'تعذّر فتح')]) {
+  for (final (lang, title) in [('en', "\u2068نوتة\u2069 couldn't open"), ('ar', 'تعذّر فتح')]) {
     testWidgets('a failed start is explained and can be tried again ($lang)', (tester) async {
       tester.platformDispatcher.localeTestValue = Locale(lang);
       tester.platformDispatcher.textScaleFactorTestValue = 2;

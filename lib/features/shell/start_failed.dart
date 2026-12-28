@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/app_name.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
@@ -72,7 +73,7 @@ class _StartFailedState extends State<StartFailed> {
                         Uri(
                           scheme: 'mailto',
                           path: kSupportEmail,
-                          query: 'subject=${Uri.encodeComponent('Note It! does not open ($kind)')}',
+                          query: 'subject=${Uri.encodeComponent('$kAppName does not open ($kind)')}',
                         ),
                       ),
                       child: Text(words['contact_support']!),

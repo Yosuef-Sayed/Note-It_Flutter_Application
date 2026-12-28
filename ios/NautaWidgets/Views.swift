@@ -38,7 +38,7 @@ struct Sheet<Content: View>: View {
   }
 }
 
-func url(_ link: String) -> URL { URL(string: "noteit://open/\(link)")! }
+func url(_ link: String) -> URL { URL(string: "nauta://open/\(link)")! }
 
 extension View {
   /// The background, in the way each system version wants it.

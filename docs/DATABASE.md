@@ -20,7 +20,7 @@
 
 Sync columns on synced rows: `id` (UUID), `created_at`, `updated_at`, `deleted_at` (tombstone), `rev` (last seen server revision).
 
-**Migrations:** `schemaVersion` in `app_database.dart`; add `if (from < N)` steps in `onUpgrade`. Never edit a shipped migration.
+**Migrations:** `schemaVersion` in `app_database.dart`; add `if (from < N)` steps in `onUpgrade`. Never edit a shipped migration. Version 4 added `notes.remind_at`. The database file is still called `note_it`, from before the app was renamed: renaming it would lose people's notes.
 
 **Search normalization:** Arabic diacritics/tatweel removed, alef/yaa/taa-marbuta forms unified, Arabic-Indic digits → ASCII; FTS5 `unicode61 remove_diacritics 2`. Queries are built from quoted prefix terms (no FTS syntax injection).
 

@@ -4,17 +4,17 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/core/services/file_storage.dart';
-import 'package:note_it/core/services/settings_service.dart';
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
-import 'package:note_it/domain/services/organizer_contract.dart';
-import 'package:note_it/domain/services/transcript_gate.dart';
-import 'package:note_it/features/ai_assistant/ai_engines.dart';
-import 'package:note_it/features/voice_recording/capture_pipeline.dart';
-import 'package:note_it/features/voice_recording/capture_result_view.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/core/services/file_storage.dart';
+import 'package:nauta/core/services/settings_service.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/domain/services/organizer_contract.dart';
+import 'package:nauta/domain/services/transcript_gate.dart';
+import 'package:nauta/features/ai_assistant/ai_engines.dart';
+import 'package:nauta/features/voice_recording/capture_pipeline.dart';
+import 'package:nauta/features/voice_recording/capture_result_view.dart';
 
 class FakeEars implements Transcriber {
   String text = '';

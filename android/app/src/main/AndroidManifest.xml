@@ -35,7 +35,7 @@
 
     <application
         android:localeConfig="@xml/locales_config"
-        android:label="Note It!"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"

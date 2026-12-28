@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
-import 'package:note_it/features/notes/note_editor_view.dart';
-import 'package:note_it/features/privacy/private_space_view.dart';
-import 'package:note_it/features/privacy/unlock_panel.dart';
-import 'package:note_it/features/privacy/vault_service.dart';
-import 'package:note_it/features/search/search_view.dart';
-import 'package:note_it/features/settings/settings_view.dart';
-import 'package:note_it/features/shell/home_shell.dart';
-import 'package:note_it/features/shell/tools_hub.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/features/notes/note_editor_view.dart';
+import 'package:nauta/features/privacy/private_space_view.dart';
+import 'package:nauta/features/privacy/unlock_panel.dart';
+import 'package:nauta/features/privacy/vault_service.dart';
+import 'package:nauta/features/search/search_view.dart';
+import 'package:nauta/features/settings/settings_view.dart';
+import 'package:nauta/features/shell/home_shell.dart';
+import 'package:nauta/features/shell/tools_hub.dart';
 
 import '../support/harness.dart';
 

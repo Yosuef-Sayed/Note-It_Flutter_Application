@@ -1,19 +1,20 @@
 import 'dart:io';
 
 import 'package:drift/native.dart';
-import 'package:note_it/core/services/file_storage.dart';
-import 'package:note_it/data/database/app_database.dart';
-import 'package:note_it/data/repositories/change_tracker.dart';
-import 'package:note_it/data/repositories/counter_repository.dart';
-import 'package:note_it/data/repositories/flashcard_repository.dart';
-import 'package:note_it/data/repositories/note_repository_impl.dart';
-import 'package:note_it/data/repositories/other_repositories_impl.dart';
-import 'package:note_it/data/repositories/task_repository_impl.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/domain/repositories/repositories.dart';
-import 'package:note_it/features/privacy/vault_service.dart';
-import 'package:note_it/features/synchronization/file_sync.dart';
-import 'package:note_it/features/synchronization/sync_engine.dart';
+import 'package:nauta/core/services/file_storage.dart';
+import 'package:nauta/data/database/app_database.dart';
+import 'package:nauta/data/repositories/change_tracker.dart';
+import 'package:nauta/data/repositories/counter_repository.dart';
+import 'package:nauta/data/repositories/flashcard_repository.dart';
+import 'package:nauta/data/repositories/note_repository_impl.dart';
+import 'package:nauta/data/repositories/other_repositories_impl.dart';
+import 'package:nauta/data/repositories/task_repository_impl.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/domain/repositories/repositories.dart';
+import 'package:nauta/features/plans/plan.dart';
+import 'package:nauta/features/privacy/vault_service.dart';
+import 'package:nauta/features/synchronization/file_sync.dart';
+import 'package:nauta/features/synchronization/sync_engine.dart';
 
 import '../support/fake_vault.dart';
 import 'local_cloud.dart';
@@ -58,11 +59,11 @@ class Device {
   }
 
   /// With files, the way the app does it: rows, files, and the rows again.
-  Future<void> syncAll({String plan = 'smart'}) async {
-    engine.withFiles = plan != 'basic';
+  Future<void> syncAll({bool upload = true}) async {
+    engine.withFiles = upload;
     await sync();
     await attachments.matchLocks();
-    await fileSync.run(mayUpload: plan != 'basic', maxFileBytes: 25 * 1024 * 1024);
+    await fileSync.run(mayUpload: upload, maxFileBytes: Plan.maxFileBytes);
   }
 
   Future<List<Note>> allNotes() => notes.watchNotes(const NoteQuery()).first;

@@ -1,4 +1,4 @@
--- Note It! backend, part 3: store subscriptions and promo codes.
+-- Nauta backend, part 3: store subscriptions and promo codes.
 --
 -- The app never says what a person is entitled to. Purchases are looked up at
 -- the store by an Edge Function, which reports them here with the service

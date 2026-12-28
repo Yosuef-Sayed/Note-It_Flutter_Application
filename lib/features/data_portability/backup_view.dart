@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -12,6 +14,7 @@ import '../../core/localization/app_translations.dart';
 import '../../core/services/file_storage.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/formatters.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/paper.dart';
 import '../../data/database/app_database.dart';
@@ -70,6 +73,83 @@ class _BackupViewState extends State<BackupView> {
     final dest = '${tmp.path}/${DateTime.now().microsecondsSinceEpoch}_${FileStorage.sanitizeFileName(f.name)}';
     await f.xFile.saveTo(dest);
     return dest;
+  }
+
+  /// Copies the app made before it replaced what was on this phone.
+  var _copies = const <(File, DateTime, int)>[];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_findCopies());
+  }
+
+  Future<void> _findCopies() async {
+    final found = <(File, DateTime, int)>[];
+    await for (final f in (await sl<FileStorage>().copiesDir()).list()) {
+      if (f is! File) continue;
+      final s = await f.stat();
+      found.add((f, s.modified, s.size));
+    }
+    found.sort((a, b) => b.$2.compareTo(a.$2));
+    if (mounted) setState(() => _copies = found);
+  }
+
+  Future<void> _copyActions(File f) => Dialogs.sheet<void>(
+    Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetAction(
+          icon: Icons.settings_backup_restore_rounded,
+          label: 'backup_restore_action'.tr,
+          onTap: () {
+            Get.back<void>();
+            unawaited(_run(() => _restore(f.path)));
+          },
+        ),
+        SheetAction(
+          icon: Icons.ios_share_rounded,
+          label: 'share'.tr,
+          onTap: () {
+            Get.back<void>();
+            unawaited(_run(() => _share(f, 'application/zip')));
+          },
+        ),
+        SheetAction(
+          icon: Icons.delete_outline_rounded,
+          label: 'delete'.tr,
+          danger: true,
+          onTap: () async {
+            Get.back<void>();
+            if (!await Dialogs.confirm(
+              title: 'copies_delete'.tr,
+              message: 'copies_delete_body'.tr,
+              confirmLabel: 'delete'.tr,
+              destructive: true,
+            )) {
+              return;
+            }
+            await f.delete();
+            await _findCopies();
+          },
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _restore(String? path) async {
+    if (path == null) return;
+    final sure = await _ask(
+      () => Dialogs.confirm(title: 'backup_restore_action'.tr, message: 'backup_restore_confirm'.tr),
+    );
+    if (!sure) return;
+    final r = await _svc.restore(path, foreignKey: (vault) => _ask(() => _foreignKey(vault)));
+    await Get.find<AlarmService>().resync();
+    await Get.find<NotificationService>().rescheduleAll();
+    Toast.show(
+      '${'backup_restored'.trWith({'notes': r.notes, 'tasks': r.tasks})}${r.files > 0 ? ' · ${'including_files'.trWith({'count': r.files})}' : ''}'
+      '${r.lockedOut > 0 ? ' · ${'private_left_out'.trWith({'n': r.lockedOut})}' : ''}',
+    );
   }
 
   /// Notes from another private space need its recovery code and this one
@@ -143,22 +223,20 @@ class _BackupViewState extends State<BackupView> {
                 Icons.settings_backup_restore_rounded,
                 'backup_restore_action'.tr,
                 'backup_restore_desc'.tr,
-                () => _run(() async {
-                  final path = await _pickOne();
-                  if (path == null) return;
-                  final sure = await _ask(
-                    () => Dialogs.confirm(title: 'backup_restore_action'.tr, message: 'backup_restore_confirm'.tr),
-                  );
-                  if (!sure) return;
-                  final r = await _svc.restore(path, foreignKey: (vault) => _ask(() => _foreignKey(vault)));
-                  await Get.find<AlarmService>().resync();
-                  await Get.find<NotificationService>().rescheduleAll();
-                  Toast.show(
-                    '${'backup_restored'.trWith({'notes': r.notes, 'tasks': r.tasks})}${r.files > 0 ? ' · ${'including_files'.trWith({'count': r.files})}' : ''}'
-                    '${r.lockedOut > 0 ? ' · ${'private_left_out'.trWith({'n': r.lockedOut})}' : ''}',
-                  );
-                }),
+                () => _run(() async => _restore(await _pickOne())),
               ),
+              if (_copies.isNotEmpty) ...[
+                SectionHeader('copies_title'.tr),
+                Text('copies_body'.tr, style: context.text.bodySmall),
+                const SizedBox(height: Gap.sm),
+                for (final (file, at, bytes) in _copies)
+                  tile(
+                    Icons.history_rounded,
+                    DateFormat.yMMMMd(Get.locale?.languageCode).add_jm().format(at),
+                    Fmt.bytes(bytes),
+                    () => _copyActions(file),
+                  ),
+              ],
               SectionHeader('export_section'.tr),
               tile(
                 Icons.description_outlined,

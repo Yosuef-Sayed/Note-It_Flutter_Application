@@ -29,8 +29,8 @@ wait
 [ "$seen" = 2 ] || { echo "FAILED: a change could be skipped ($seen)"; exit 1; }
 echo "ok  a device can't skip a change that is still being written"
 
-echo "select private.create_codes(p_plan => 'smart', p_days => 1, p_code => 'ONEONLY');" | q "$d" >/dev/null
-echo "delete from private.promo_misses; insert into auth.users (id, email, email_confirmed_at) select ('cccccccc-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, n || '@x', now() from generate_series(1, 8) n;" | q "$d"
+echo "select private.create_codes(p_plans => '{smart}', p_days => 1, p_code => 'ONEONLY');" | q "$d" >/dev/null
+echo "insert into auth.users (id, email, email_confirmed_at) select ('cccccccc-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, n || '@x', now() from generate_series(1, 8) n;" | q "$d"
 for n in 1 2 3 4 5 6 7 8; do
   echo "set role authenticated; set request.jwt.claims = '{\"sub\":\"cccccccc-0000-4000-8000-00000000000$n\"}'; select public.redeem_code('ONEONLY') ->> 'ok';" | q "$d" >"$d/r$n" &
 done

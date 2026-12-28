@@ -139,7 +139,7 @@ const subscription = (user: string | null, more: Record<string, unknown> = {}, l
   startTime: days(-1),
   acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING",
   ...(user ? { externalAccountIdentifiers: { obfuscatedExternalAccountId: user } } : {}),
-  lineItems: [{ productId: "noteit_smart", expiryTime: days(29), autoRenewingPlan: { autoRenewEnabled: true }, latestSuccessfulOrderId: "GPA.1", ...line }],
+  lineItems: [{ productId: "nauta_smart", expiryTime: days(29), autoRenewingPlan: { autoRenewEnabled: true }, latestSuccessfulOrderId: "GPA.1", ...line }],
   ...more,
 });
 const signed = async (over: { key?: CryptoKey; aud?: string; email?: string } = {}) => ({
@@ -220,7 +220,7 @@ Deno.test({ name: "functions", sanitizeOps: false, sanitizeResources: false }, a
       const u = await person();
       google.set("small", subscription(u));
       await call("verify-purchase", { platform: "android", token: "small" }, as(u));
-      google.set("big", subscription(u, { linkedPurchaseToken: "small" }, { productId: "noteit_genius" }));
+      google.set("big", subscription(u, { linkedPurchaseToken: "small" }, { productId: "nauta_genius" }));
       await call("verify-purchase", { platform: "android", token: "big" }, as(u));
       assert.equal(await plan(u), "genius");
       assert.equal(await sql(`select string_agg(status, ',' order by status) from public.entitlements where user_id = '${u}'`), "active,replaced");
@@ -362,7 +362,7 @@ Deno.test("the morning email says what is due, and only that", () => {
 });
 
 Deno.test("a state Google adds later gives nothing away", () => {
-  assert.equal(readSubscription({ subscriptionState: "X", lineItems: [{ productId: "noteit_smart" }] }), null);
+  assert.equal(readSubscription({ subscriptionState: "X", lineItems: [{ productId: "nauta_smart" }] }), null);
   assert.equal(readSubscription({}), null);
   assert.equal(readSubscription(null), null);
 });

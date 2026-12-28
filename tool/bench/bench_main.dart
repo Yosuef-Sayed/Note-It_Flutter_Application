@@ -9,16 +9,16 @@
 // ignore_for_file: avoid_print
 import 'dart:async';
 
-import 'package:note_it/features/shell/home_shell.dart';
+import 'package:nauta/features/shell/home_shell.dart';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart' hide Value;
-import 'package:note_it/app.dart';
-import 'package:note_it/bootstrap.dart';
-import 'package:note_it/core/di/injector.dart';
-import 'package:note_it/core/services/settings_service.dart';
-import 'package:note_it/data/database/app_database.dart';
+import 'package:nauta/app.dart';
+import 'package:nauta/bootstrap.dart';
+import 'package:nauta/core/di/injector.dart';
+import 'package:nauta/core/services/settings_service.dart';
+import 'package:nauta/data/database/app_database.dart';
 
 const _notes = 2000;
 const _tasks = 1000;
@@ -66,7 +66,7 @@ Future<void> main() async {
     await s.completeOnboarding();
     await s.setTourDone(true);
   }
-  runApp(const NoteItApp());
+  runApp(const NautaApp());
   WidgetsBinding.instance.addPostFrameCallback((_) => print('BENCH first_frame_ms=${sw.elapsedMilliseconds}'));
 
   final build = <int>[], raster = <int>[];

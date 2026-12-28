@@ -6,12 +6,12 @@ set -eu
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
 if [ "$1" = stop ]; then
-  case "$2" in /tmp/noteit-pg.*) ;; *) echo "not one of ours: $2" >&2; exit 1 ;; esac
+  case "$2" in /tmp/nauta-pg.*) ;; *) echo "not one of ours: $2" >&2; exit 1 ;; esac
   pg_ctl -D "$2/data" -m immediate stop >/dev/null 2>&1 || true
   rm -rf "$2"
   exit 0
 fi
-dir=$(mktemp -d /tmp/noteit-pg.XXXXXX) # short: socket paths have a limit
+dir=$(mktemp -d /tmp/nauta-pg.XXXXXX) # short: socket paths have a limit
 fail() { cat "$dir/out" >&2; sh "$0" stop "$dir"; exit 1; }
 initdb -D "$dir/data" -U postgres -A trust --locale=C --encoding=UTF8 >"$dir/out" 2>&1 || fail
 pg_ctl -D "$dir/data" -w -o "-k $dir -c listen_addresses='' -c fsync=off" -l "$dir/log" start >"$dir/out" 2>&1 || fail

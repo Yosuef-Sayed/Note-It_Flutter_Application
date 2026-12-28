@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:get/get.dart';
 
+import 'core/app_name.dart';
 import 'bootstrap.dart';
 import 'core/localization/app_translations.dart';
 import 'core/services/settings_service.dart';
@@ -14,13 +15,13 @@ import 'features/voice_recording/capture_pipeline.dart';
 import 'routes/app_pages.dart';
 import 'routes/app_routes.dart';
 
-class NoteItApp extends StatefulWidget {
-  const NoteItApp({super.key});
+class NautaApp extends StatefulWidget {
+  const NautaApp({super.key});
   @override
-  State<NoteItApp> createState() => _NoteItAppState();
+  State<NautaApp> createState() => _NautaAppState();
 }
 
-class _NoteItAppState extends State<NoteItApp> with WidgetsBindingObserver {
+class _NautaAppState extends State<NautaApp> with WidgetsBindingObserver {
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -70,7 +71,7 @@ class _NoteItAppState extends State<NoteItApp> with WidgetsBindingObserver {
       final reduceMotion = s.reduceMotion.value;
       final accent = Get.find<PlanService>().accent(s.accent.value);
       return GetMaterialApp(
-        title: 'Note It!',
+        title: kAppName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.build(brightness: Brightness.light, accent: accent),
         darkTheme: AppTheme.build(brightness: Brightness.dark, accent: accent),

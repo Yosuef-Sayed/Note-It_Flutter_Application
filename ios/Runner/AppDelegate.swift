@@ -35,7 +35,7 @@ import os
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NoteItDevice") {
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NautaDevice") {
       DeviceInfoChannel.register(messenger: registrar.messenger())
       LaunchActions.register(messenger: registrar.messenger())
       PrivacyShield.register(messenger: registrar.messenger())
@@ -52,7 +52,7 @@ final class PrivacyShield {
   private var cover: UIView?
 
   static func register(messenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "noteit/system", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "nauta/system", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
       switch call.method {
       case "hasDeviceLock":
@@ -90,7 +90,7 @@ final class PrivacyShield {
 /// (os_proc_available_memory) so AI models are only loaded when they fit.
 enum DeviceInfoChannel {
   static func register(messenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "noteit/device", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "nauta/device", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
       switch call.method {
       case "memoryInfo":

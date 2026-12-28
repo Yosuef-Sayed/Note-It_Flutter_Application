@@ -190,7 +190,7 @@ abstract final class NoteActions {
 }
 
 /// Choose a format, then hand the file to the system share sheet (save to
-/// Files/Drive, email, another app…). Nothing is uploaded by Note It!.
+/// Files/Drive, email, another app…). Nothing is uploaded by Nauta.
 Future<void> exportNote(Note note) async {
   if (note.isCode) return _shareExport(note, (full) => NoteExporter.writeSource(full, sl<FileStorage>()));
   final f = await Dialogs.sheet<NoteExportFormat>(

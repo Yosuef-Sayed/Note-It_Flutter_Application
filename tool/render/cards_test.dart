@@ -9,12 +9,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:note_it/core/theme/app_colors.dart';
-import 'package:note_it/core/theme/app_theme.dart';
-import 'package:note_it/core/theme/card_styles.dart';
-import 'package:note_it/core/widgets/card_edge.dart';
-import 'package:note_it/domain/entities/entities.dart';
-import 'package:note_it/features/notes/widgets/note_card.dart';
+import 'package:nauta/core/theme/app_colors.dart';
+import 'package:nauta/core/theme/app_theme.dart';
+import 'package:nauta/core/theme/card_styles.dart';
+import 'package:nauta/core/widgets/card_edge.dart';
+import 'package:nauta/domain/entities/entities.dart';
+import 'package:nauta/features/notes/widgets/note_card.dart';
 
 import '../../test/support/harness.dart';
 

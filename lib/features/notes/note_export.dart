@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../core/app_name.dart';
 import '../../core/services/file_storage.dart';
 import '../../core/widgets/common.dart' show detectDirection;
 import '../../domain/entities/entities.dart';
@@ -283,7 +284,7 @@ abstract final class NoteExporter {
 
   /// Pictures are shown. With [embed], every other file is put inside the PDF.
   static Future<List<int>> toPdf(Note note, {List<ExportFile> files = const [], bool embed = false}) async {
-    final doc = pw.Document(title: note.title, creator: 'Note It!');
+    final doc = pw.Document(title: note.title, creator: kAppName);
     final layout = await PdfLayout.load(doc);
     final page = PdfPageFormat.a4;
     const margin = 48.0;

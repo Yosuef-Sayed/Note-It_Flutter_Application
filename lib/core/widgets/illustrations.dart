@@ -64,7 +64,7 @@ class IllustrationView extends StatelessWidget {
     );
   }
 
-  static String paint(String body, NoteItTokens t) {
+  static String paint(String body, NautaTokens t) {
     String hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
     final colors = {
       'accent': t.accent,

@@ -29,6 +29,18 @@ class FileStorage {
   Future<Directory> exportsDir() => dir('exports');
   Future<Directory> tempDir() => dir('tmp');
 
+  /// Copies the app made by itself before replacing something; see
+  /// SyncService.useAccountOnly.
+  Future<Directory> copiesDir() => dir('copies');
+
+  /// Backups and exports are only needed until they have been shared.
+  Future<void> clearOldExports({Duration olderThan = const Duration(days: 1)}) async {
+    final before = DateTime.now().subtract(olderThan);
+    await for (final f in (await exportsDir()).list()) {
+      if ((await f.stat()).modified.isBefore(before)) await f.delete(recursive: true);
+    }
+  }
+
   /// Resolves [relative] under [base] and refuses anything that escapes it
   /// (`..`, absolute paths, symlink-style tricks in names).
   static String resolveInside(String base, String relative) {
