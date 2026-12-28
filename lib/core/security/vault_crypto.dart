@@ -101,7 +101,8 @@ abstract final class VaultCrypto {
   static String? readRecoveryCode(String typed) {
     final s = typed
         .toUpperCase()
-        .replaceAll(RegExp(r'[\s\-–-_.]'), '')
+        // Spaces, any kind of dash, underscore, dot.
+        .replaceAll(RegExp(r'[\s\-\u2010-\u2015\u2212_.]'), '')
         .replaceAll('O', '0')
         .replaceAll(RegExp('[IL]'), '1');
     if (s.length != 25 || s.split('').any((ch) => !_alphabet.contains(ch))) return null;
