@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
@@ -15,12 +16,14 @@ import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../../domain/services/grid_layout.dart';
 import '../notes/code/code_languages.dart';
+import 'attachment_drag.dart';
 import 'attachment_preview.dart';
 import 'attachment_strip.dart';
 
 /// A note's attachments on a 4-column snapping grid. Long-press a tile to
-/// drag it anywhere (others move out of the way), drag the corner handle to
-/// resize, tap to open. Layout is saved atomically after every change.
+/// drag it anywhere, on the grid (others move out of the way) or up between
+/// two lines of the note. Drag the corner handle to resize, tap to open.
+/// Layout is saved atomically after every change.
 class AttachmentBoard extends StatefulWidget {
   const AttachmentBoard({
     super.key,
@@ -28,6 +31,7 @@ class AttachmentBoard extends StatefulWidget {
     required this.ownerId,
     this.hidden = const {},
     this.onPlaceInText,
+    this.onTakeFromText,
     this.onDelete,
   });
   final AttachmentOwner owner;
@@ -36,6 +40,9 @@ class AttachmentBoard extends StatefulWidget {
   /// Attachments shown elsewhere (placed between lines of the note).
   final Set<String> hidden;
   final void Function(Attachment)? onPlaceInText;
+
+  /// One of [hidden] was dropped here.
+  final void Function(String id)? onTakeFromText;
   final Future<void> Function(Attachment)? onDelete;
 
   static const cols = 4;
@@ -49,8 +56,9 @@ class _AttachmentBoardState extends State<AttachmentBoard> {
 
   /// Live preview while dragging/resizing (null = use saved layout).
   Map<String, GridRect>? _preview;
+
+  /// The tile in the air, from here or from the text.
   String? _active;
-  Offset _dragOrigin = Offset.zero;
   GridRect? _startRect;
 
   Map<String, GridRect> _layoutOf(List<Attachment> list) => GridLayout.normalize([
@@ -81,6 +89,10 @@ class _AttachmentBoardState extends State<AttachmentBoard> {
         ];
         if (list.isEmpty) return const SizedBox.shrink();
         final byId = {for (final a in list) a.id: a};
+        final elsewhere = {
+          for (final a in snap.data!)
+            if (widget.hidden.contains(a.id)) a.id: a,
+        };
         final saved = _layoutOf(list);
         final layout = _preview ?? saved;
         // Persist positions assigned to new/legacy items once.
@@ -108,107 +120,110 @@ class _AttachmentBoardState extends State<AttachmentBoard> {
               return GridRect((startPx / (cell + gap)).round(), (topLeft.dy / (rowH + gap)).round(), r.w, r.h);
             }
 
-            return SizedBox(
-              height: rows * rowH + (rows - 1) * gap + (_active != null ? rowH + gap : 0),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  // Snap target ghost while dragging.
-                  if (_active != null && layout[_active] != null)
-                    Positioned.fromRect(
-                      rect: rectOf(layout[_active]!),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: t.accentSoft,
-                          borderRadius: BorderRadius.circular(Radii.md),
-                          border: Border.all(color: t.accent, width: 1.5),
-                        ),
-                      ),
-                    ),
-                  for (final e in layout.entries)
-                    if (byId[e.key] != null)
-                      AnimatedPositioned.fromRect(
-                        key: ValueKey(e.key),
-                        duration: e.key == _active ? Duration.zero : Motion.medium,
-                        curve: Motion.stroke,
-                        rect: e.key == _active && _dragRect != null ? _dragRect! : rectOf(e.value),
-                        child: _BoardTile(
-                          attachment: byId[e.key]!,
-                          lifted: e.key == _active,
-                          onLongPressStart: (d) {
-                            Haptics.medium();
-                            setState(() {
-                              _active = e.key;
-                              _startRect = e.value;
-                              _dragOrigin = d.globalPosition;
-                              _dragRect = rectOf(e.value);
-                              _preview = layout;
-                            });
-                          },
-                          onLongPressMove: (d) {
-                            final start = rectOf(_startRect!);
-                            final moved = start.shift(d.globalPosition - _dragOrigin);
-                            final target = toCell(moved.topLeft, _startRect!);
-                            setState(() {
-                              _dragRect = moved;
-                              final next = GridLayout.move(saved, e.key, target, AttachmentBoard.cols);
-                              if (next[e.key] != _preview?[e.key]) Haptics.tick();
-                              _preview = next;
-                            });
-                          },
-                          onMenu: () => AttachmentActions.sheet(
-                            byId[e.key]!,
-                            extra: [
-                              if (widget.onPlaceInText != null)
-                                SheetAction(
-                                  icon: Icons.vertical_align_center_rounded,
-                                  label: 'place_in_text'.tr,
-                                  onTap: () {
-                                    Get.back();
-                                    widget.onPlaceInText!(byId[e.key]!);
-                                  },
-                                ),
-                            ],
-                            onDelete: widget.onDelete == null ? null : () => widget.onDelete!(byId[e.key]!),
+            void hover(DragTargetDetails<AttachmentDrag> d) {
+              final id = d.data.id;
+              final own = saved[id];
+              final from = elsewhere[id];
+              if (own == null && from == null) return;
+              final size = own ?? GridRect(0, 0, from!.gridW, from.gridH);
+              final finger = (context.findRenderObject()! as RenderBox).globalToLocal(d.offset);
+              final target = toCell(finger - rectOf(GridRect(0, 0, size.w, size.h)).size.center(Offset.zero), size);
+              final next = GridLayout.move(saved, id, target, AttachmentBoard.cols);
+              if (id == _active && mapEquals(next, _preview)) return;
+              Haptics.tick();
+              setState(() {
+                _active = id;
+                _preview = next;
+              });
+            }
+
+            Future<void> drop(DragTargetDetails<AttachmentDrag> d) async {
+              final next = _preview;
+              setState(() => _active = null);
+              if (elsewhere.containsKey(d.data.id)) widget.onTakeFromText?.call(d.data.id);
+              if (next != null) await _commit(next);
+              if (mounted) setState(() => _preview = null);
+            }
+
+            return DragTarget<AttachmentDrag>(
+              onWillAcceptWithDetails: (d) =>
+                  byId.containsKey(d.data.id) || (widget.onTakeFromText != null && elsewhere.containsKey(d.data.id)),
+              onMove: hover,
+              onLeave: (_) => setState(() {
+                _active = null;
+                _preview = null;
+              }),
+              onAcceptWithDetails: drop,
+              builder: (context, _, _) => SizedBox(
+                height: rows * rowH + (rows - 1) * gap + (_active != null ? rowH + gap : 0),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    // Where it will land.
+                    if (_active != null && layout[_active] != null)
+                      Positioned.fromRect(
+                        rect: rectOf(layout[_active]!),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: t.accentSoft,
+                            borderRadius: BorderRadius.circular(Radii.md),
+                            border: Border.all(color: t.accent, width: 1.5),
                           ),
-                          onLongPressEnd: () async {
-                            final final_ = _preview;
-                            setState(() {
-                              _active = null;
-                              _dragRect = null;
-                              _startRect = null;
-                            });
-                            if (final_ != null) await _commit(final_);
-                            if (mounted) setState(() => _preview = null);
-                          },
-                          onResizeStart: () => _startRect = layout[e.key],
-                          onResize: (delta) {
-                            final r = layout[e.key]!;
-                            final s = _startRect ?? r;
-                            final dx = rtl ? -delta.dx : delta.dx;
-                            final w = (s.w + (dx / (cell + gap)).round()).clamp(1, AttachmentBoard.cols);
-                            final h = (s.h + (delta.dy / (rowH + gap)).round()).clamp(1, GridLayout.maxH);
-                            if (w != r.w || h != r.h) {
-                              Haptics.tick();
-                              setState(
-                                () => _preview = GridLayout.move(
-                                  saved,
-                                  e.key,
-                                  GridRect(s.x, s.y, w, h),
-                                  AttachmentBoard.cols,
-                                ),
-                              );
-                            }
-                          },
-                          onResizeEnd: () async {
-                            final final_ = _preview;
-                            _startRect = null;
-                            if (final_ != null) await _commit(final_);
-                            if (mounted) setState(() => _preview = null);
-                          },
                         ),
                       ),
-                ],
+                    for (final e in layout.entries)
+                      if (byId[e.key] != null)
+                        AnimatedPositioned.fromRect(
+                          key: ValueKey(e.key),
+                          duration: Motion.medium,
+                          curve: Motion.stroke,
+                          rect: rectOf(e.value),
+                          child: _BoardTile(
+                            attachment: byId[e.key]!,
+                            onMenu: () => AttachmentActions.sheet(
+                              byId[e.key]!,
+                              extra: [
+                                if (widget.onPlaceInText != null)
+                                  SheetAction(
+                                    icon: Icons.vertical_align_center_rounded,
+                                    label: 'place_in_text'.tr,
+                                    onTap: () {
+                                      Get.back();
+                                      widget.onPlaceInText!(byId[e.key]!);
+                                    },
+                                  ),
+                              ],
+                              onDelete: widget.onDelete == null ? null : () => widget.onDelete!(byId[e.key]!),
+                            ),
+                            onResizeStart: () => _startRect = layout[e.key],
+                            onResize: (delta) {
+                              final r = layout[e.key]!;
+                              final s = _startRect ?? r;
+                              final dx = rtl ? -delta.dx : delta.dx;
+                              final w = (s.w + (dx / (cell + gap)).round()).clamp(1, AttachmentBoard.cols);
+                              final h = (s.h + (delta.dy / (rowH + gap)).round()).clamp(1, GridLayout.maxH);
+                              if (w != r.w || h != r.h) {
+                                Haptics.tick();
+                                setState(
+                                  () => _preview = GridLayout.move(
+                                    saved,
+                                    e.key,
+                                    GridRect(s.x, s.y, w, h),
+                                    AttachmentBoard.cols,
+                                  ),
+                                );
+                              }
+                            },
+                            onResizeEnd: () async {
+                              final final_ = _preview;
+                              _startRect = null;
+                              if (final_ != null) await _commit(final_);
+                              if (mounted) setState(() => _preview = null);
+                            },
+                          ),
+                        ),
+                  ],
+                ),
               ),
             );
           },
@@ -216,17 +231,11 @@ class _AttachmentBoardState extends State<AttachmentBoard> {
       },
     );
   }
-
-  Rect? _dragRect;
 }
 
 class _BoardTile extends StatefulWidget {
   const _BoardTile({
     required this.attachment,
-    required this.lifted,
-    required this.onLongPressStart,
-    required this.onLongPressMove,
-    required this.onLongPressEnd,
     required this.onMenu,
     required this.onResizeStart,
     required this.onResize,
@@ -234,10 +243,6 @@ class _BoardTile extends StatefulWidget {
   });
   final Attachment attachment;
   final VoidCallback onResizeStart;
-  final bool lifted;
-  final void Function(LongPressStartDetails) onLongPressStart;
-  final void Function(LongPressMoveUpdateDetails) onLongPressMove;
-  final VoidCallback onLongPressEnd;
 
   /// Pressed and released without moving.
   final VoidCallback onMenu;
@@ -251,90 +256,72 @@ class _BoardTile extends StatefulWidget {
 class _BoardTileState extends State<_BoardTile> {
   Offset _resize = Offset.zero;
   bool _resizing = false;
-  double _travel = 0;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final a = widget.attachment;
-    return AnimatedScale(
-      scale: widget.lifted ? 1.04 : 1,
-      duration: Motion.fast,
-      child: Stack(
-        fit: StackFit.expand,
-        clipBehavior: Clip.none,
-        children: [
-          GestureDetector(
-            onTap: () => AttachmentPreview.open(a),
-            onLongPressStart: (d) {
-              _travel = 0;
-              widget.onLongPressStart(d);
-            },
-            onLongPressMoveUpdate: (d) {
-              _travel = math.max(_travel, d.localOffsetFromOrigin.distance);
-              // Small finger tremble isn't a drag.
-              if (_travel > 12) widget.onLongPressMove(d);
-            },
-            onLongPressEnd: (_) {
-              widget.onLongPressEnd();
-              if (_travel <= 12) widget.onMenu();
-            },
-            onLongPressCancel: widget.onLongPressEnd,
-            child: Container(
-              decoration: BoxDecoration(
-                color: t.sunken,
-                borderRadius: BorderRadius.circular(Radii.md),
-                border: Border.all(
-                  color: widget.lifted || _resizing ? t.accent : t.line,
-                  width: widget.lifted ? 1.5 : 1,
-                ),
-                boxShadow: widget.lifted ? t.softShadow : null,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: _TileFace(attachment: a),
-            ),
-          ),
-          // Resize handle (bottom-end corner).
-          PositionedDirectional(
-            end: -6,
-            bottom: -6,
-            child: Semantics(
-              label: 'resize'.tr,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onPanStart: (_) {
-                  widget.onResizeStart();
-                  setState(() {
-                    _resizing = true;
-                    _resize = Offset.zero;
-                  });
-                },
-                onPanUpdate: (d) {
-                  _resize += d.delta;
-                  widget.onResize(_resize);
-                },
-                onPanEnd: (_) {
-                  setState(() => _resizing = false);
-                  widget.onResizeEnd();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: _resizing ? t.accent : t.raised,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: t.accent, width: 1.5),
-                    ),
-                    child: Icon(Icons.open_in_full_rounded, size: 12, color: _resizing ? Colors.white : t.accent),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+    Widget face({bool lifted = false}) => Container(
+      decoration: BoxDecoration(
+        color: t.sunken,
+        borderRadius: BorderRadius.circular(Radii.md),
+        border: Border.all(color: lifted || _resizing ? t.accent : t.line, width: lifted ? 1.5 : 1),
+        boxShadow: lifted ? t.softShadow : null,
       ),
+      clipBehavior: Clip.antiAlias,
+      child: _TileFace(attachment: a),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        DraggableAttachment(
+          id: a.id,
+          face: SizedBox(width: 150, height: 100, child: face(lifted: true)),
+          onTap: () => AttachmentPreview.open(a),
+          onMenu: widget.onMenu,
+          child: face(),
+        ),
+        // Resize handle (bottom-end corner).
+        PositionedDirectional(
+          end: -6,
+          bottom: -6,
+          child: Semantics(
+            label: 'resize'.tr,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (_) {
+                widget.onResizeStart();
+                setState(() {
+                  _resizing = true;
+                  _resize = Offset.zero;
+                });
+              },
+              onPanUpdate: (d) {
+                _resize += d.delta;
+                widget.onResize(_resize);
+              },
+              onPanEnd: (_) {
+                setState(() => _resizing = false);
+                widget.onResizeEnd();
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: _resizing ? t.accent : t.raised,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: t.accent, width: 1.5),
+                  ),
+                  child: Icon(Icons.open_in_full_rounded, size: 12, color: _resizing ? Colors.white : t.accent),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

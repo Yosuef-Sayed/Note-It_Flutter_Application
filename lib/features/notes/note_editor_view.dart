@@ -134,100 +134,106 @@ class _Page extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final t = context.tokens;
-    return ListView(
+    // Not a lazy list: a picture dragged from the bottom of a long note must
+    // not disappear while the page scrolls up under it.
+    return SingleChildScrollView(
       controller: c.scroll,
       padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.huge),
-      children: [
-        Obx(
-          () => TextField(
-            controller: c.title,
-            autofocus: c.initialId == null,
-            textDirection: c.titleDir.value,
-            style: context.text.headlineLarge,
-            maxLines: null,
-            textInputAction: TextInputAction.next,
-            onSubmitted: (_) => c.focus.requestFocus(),
-            decoration: InputDecoration(
-              hintText: 'note_title_hint'.tr,
-              hintStyle: context.text.headlineLarge?.copyWith(color: t.inkFaint),
-              filled: false,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(vertical: Gap.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Obx(
+            () => TextField(
+              controller: c.title,
+              autofocus: c.initialId == null,
+              textDirection: c.titleDir.value,
+              style: context.text.headlineLarge,
+              maxLines: null,
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => c.focus.requestFocus(),
+              decoration: InputDecoration(
+                hintText: 'note_title_hint'.tr,
+                hintStyle: context.text.headlineLarge?.copyWith(color: t.inkFaint),
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: Gap.sm),
+              ),
             ),
           ),
-        ),
-        _MetaRow(controller: c),
-        const SizedBox(height: Gap.md),
-        Obx(() {
-          final lined = Get.find<SettingsService>().notebookLines.value;
-          final metrics = NoteTextMetrics(fontSize, lined: lined);
-          final body = AttachmentDropArea(
-            controller: c,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Directionality(
-                  // Lines carry their own direction (see controller).
-                  textDirection: TextDirection.ltr,
-                  child: q.QuillEditor(
-                    controller: c.quill,
-                    focusNode: c.focus,
-                    scrollController: c.editorScroll,
-                    config: q.QuillEditorConfig(
-                      editorKey: c.editorKey,
-                      placeholder: 'note_body_hint'.tr,
-                      scrollable: false,
-                      expands: false,
-                      padding: EdgeInsets.zero,
-                      autoFocus: false,
-                      customStyles: metrics.styles(context),
-                      embedBuilders: [
-                        for (final b in [AttachmentEmbedBuilder(c), TableEmbedBuilder(c.quill)])
-                          lined ? _OnRuledLines(b, metrics.line) : b,
-                      ],
-                      unknownEmbedBuilder: lined
-                          ? _OnRuledLines(const _UnknownEmbed(), metrics.line)
-                          : const _UnknownEmbed(),
+          _MetaRow(controller: c),
+          const SizedBox(height: Gap.md),
+          Obx(() {
+            final lined = Get.find<SettingsService>().notebookLines.value;
+            final metrics = NoteTextMetrics(fontSize, lined: lined);
+            final body = AttachmentDropArea(
+              controller: c,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Directionality(
+                    // Lines carry their own direction (see controller).
+                    textDirection: TextDirection.ltr,
+                    child: q.QuillEditor(
+                      controller: c.quill,
+                      focusNode: c.focus,
+                      scrollController: c.editorScroll,
+                      config: q.QuillEditorConfig(
+                        editorKey: c.editorKey,
+                        placeholder: 'note_body_hint'.tr,
+                        scrollable: false,
+                        expands: false,
+                        padding: EdgeInsets.zero,
+                        autoFocus: false,
+                        customStyles: metrics.styles(context),
+                        embedBuilders: [
+                          for (final b in [AttachmentEmbedBuilder(c), TableEmbedBuilder(c.quill)])
+                            lined ? _OnRuledLines(b, metrics.line) : b,
+                        ],
+                        unknownEmbedBuilder: lined
+                            ? _OnRuledLines(const _UnknownEmbed(), metrics.line)
+                            : const _UnknownEmbed(),
+                      ),
                     ),
                   ),
-                ),
-                // Tapping empty writing space continues the text.
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: c.focusEnd,
-                  child: SizedBox(height: metrics.line * 8),
-                ),
-              ],
-            ),
-          );
-          if (!lined) return body;
-          // One painter behind the text *and* the free space, so the rules are
-          // continuous and never re-measured while typing.
-          return CustomPaint(
-            painter: NotebookLinesPainter(
-              spacing: metrics.line,
-              color: t.ink.withValues(alpha: t.isDark ? 0.09 : 0.08),
-            ),
-            child: body,
-          );
-        }),
-        Obx(() {
-          final n = c.note.value;
-          if (n == null || c.attachments.isEmpty) return const SizedBox.shrink();
-          return Padding(
-            padding: const EdgeInsets.only(top: Gap.xl),
-            child: AttachmentBoard(
-              owner: AttachmentOwner.note,
-              ownerId: n.id,
-              hidden: c.embedded.toSet(),
-              onPlaceInText: (a) => c.insertAttachments([a.id]),
-              onDelete: (a) => c.deleteAttachment(a.id),
-            ),
-          );
-        }),
-      ],
+                  // Tapping empty writing space continues the text.
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: c.focusEnd,
+                    child: SizedBox(height: metrics.line * 8),
+                  ),
+                ],
+              ),
+            );
+            if (!lined) return body;
+            // One painter behind the text *and* the free space, so the rules are
+            // continuous and never re-measured while typing.
+            return CustomPaint(
+              painter: NotebookLinesPainter(
+                spacing: metrics.line,
+                color: t.ink.withValues(alpha: t.isDark ? 0.09 : 0.08),
+              ),
+              child: body,
+            );
+          }),
+          Obx(() {
+            final n = c.note.value;
+            if (n == null || c.attachments.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(top: Gap.xl),
+              child: AttachmentBoard(
+                owner: AttachmentOwner.note,
+                ownerId: n.id,
+                hidden: c.embedded.toSet(),
+                onPlaceInText: (a) => c.insertAttachments([a.id]),
+                onTakeFromText: c.removeFromText,
+                onDelete: (a) => c.deleteAttachment(a.id),
+              ),
+            );
+          }),
+        ],
+      ),
     );
   }
 }

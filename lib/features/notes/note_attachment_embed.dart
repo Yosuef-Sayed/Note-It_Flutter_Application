@@ -10,15 +10,10 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/paper.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
+import '../attachments/attachment_drag.dart';
 import '../attachments/attachment_preview.dart';
 import '../attachments/attachment_strip.dart';
 import 'note_editor_controller.dart';
-
-/// Drag payload for an attachment being moved inside the note text.
-class AttachmentDrag {
-  const AttachmentDrag(this.id);
-  final String id;
-}
 
 /// Renders attachments that sit between lines of a note.
 class AttachmentEmbedBuilder extends q.EmbedBuilder {
@@ -38,23 +33,37 @@ class AttachmentEmbedBuilder extends q.EmbedBuilder {
         // Still loading, or its file was deleted elsewhere.
         return const SizedBox(height: 8);
       }
-      return _InlineAttachment(controller: controller, attachment: a);
+      return Directionality(
+        textDirection: _sideOf(embedContext.node),
+        child: _InlineAttachment(controller: controller, attachment: a),
+      );
     });
+  }
+
+  /// A small picture stands on the side the text around it starts from.
+  TextDirection _sideOf(q.Embed node) {
+    final doc = controller.quill.document;
+    final at = node.documentOffset;
+    for (final step in [-1, 1]) {
+      var i = at + (step < 0 ? -1 : 2);
+      for (var n = 0; n < 6 && i >= 0 && i < doc.length; n++) {
+        final line = doc.queryChild(i).node;
+        if (line is! q.Line) break;
+        final text = line.toPlainText().replaceAll('\uFFFC', '').trim();
+        if (detectDirection(text) case final side?) return side;
+        i = step < 0 ? line.documentOffset - 1 : line.documentOffset + line.length;
+      }
+    }
+    return Get.locale?.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr;
   }
 }
 
-class _InlineAttachment extends StatefulWidget {
+class _InlineAttachment extends StatelessWidget {
   const _InlineAttachment({required this.controller, required this.attachment});
   final NoteEditorController controller;
   final Attachment attachment;
-  @override
-  State<_InlineAttachment> createState() => _InlineAttachmentState();
-}
 
-class _InlineAttachmentState extends State<_InlineAttachment> {
-  double _travel = 0;
-
-  Attachment get a => widget.attachment;
+  Attachment get a => attachment;
 
   void _menu() {
     final repo = sl<AttachmentRepository>();
@@ -85,11 +94,11 @@ class _InlineAttachmentState extends State<_InlineAttachment> {
           label: 'move_below_text'.tr,
           onTap: () {
             Get.back();
-            widget.controller.removeFromText(a.id);
+            controller.removeFromText(a.id);
           },
         ),
       ],
-      onDelete: () => widget.controller.deleteAttachment(a.id),
+      onDelete: () => controller.deleteAttachment(a.id),
     );
   }
 
@@ -106,32 +115,12 @@ class _InlineAttachmentState extends State<_InlineAttachment> {
         ),
       ),
     );
-    return LongPressDraggable<AttachmentDrag>(
-      data: AttachmentDrag(a.id),
-      delay: const Duration(milliseconds: 380),
-      // The small preview hangs under the finger, and the finger decides where
-      // it lands: a tall picture may have been picked up far from its top.
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: FractionalTranslation(
-        translation: const Offset(-0.5, -0.5),
-        child: Material(
-          color: Colors.transparent,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 220, maxHeight: 160),
-            child: Opacity(opacity: 0.92, child: a.isImage ? _image(t) : _card(context)),
-          ),
-        ),
-      ),
-      childWhenDragging: Opacity(opacity: 0.3, child: face),
-      onDragStarted: () {
-        _travel = 0;
-        Haptics.medium();
-      },
-      onDragUpdate: (d) => _travel += d.delta.distance,
-      onDragEnd: (_) {
-        if (_travel <= 14) _menu();
-      },
-      child: GestureDetector(onTap: () => AttachmentPreview.open(a), child: face),
+    return DraggableAttachment(
+      id: a.id,
+      face: a.isImage ? _image(t) : _card(context),
+      onTap: () => AttachmentPreview.open(a),
+      onMenu: _menu,
+      child: face,
     );
   }
 
@@ -179,9 +168,9 @@ class _InlineAttachmentState extends State<_InlineAttachment> {
   }
 }
 
-/// Wraps the note text and the free space below it: shows where a dragged
-/// attachment will land, and on drop moves it to the start of that line, or
-/// to the end of the note.
+/// Wraps the note text and the free space below it. While an attachment is
+/// dragged over it, a line shows between which two lines it will land, also
+/// between the lines of one long paragraph.
 class AttachmentDropArea extends StatefulWidget {
   const AttachmentDropArea({super.key, required this.controller, required this.child});
   final NoteEditorController controller;
@@ -191,69 +180,102 @@ class AttachmentDropArea extends StatefulWidget {
 }
 
 class _AttachmentDropAreaState extends State<AttachmentDropArea> {
-  double? _y;
-  int? _offset;
-  EdgeDraggingAutoScroller? _auto;
+  ({double y, int? to})? _spot;
+  AttachmentDrag? _over;
+  Offset _finger = Offset.zero;
+  ScrollPosition? _scroll;
 
-  void _track(Offset global) {
-    final editor = widget.controller.editorKey.currentState?.renderEditor;
-    if (editor == null) return;
-    final box = context.findRenderObject()! as RenderBox;
-    final bottom = editor.localToGlobal(Offset(0, editor.size.height));
-    final int? at;
-    final Offset line;
-    if (global.dy > bottom.dy) {
-      at = null;
-      line = bottom;
-    } else {
-      at = editor.getPositionForOffset(global).offset;
-      line = editor.localToGlobal(editor.getLocalRectForCaret(TextPosition(offset: at)).topLeft);
+  void _track(AttachmentDrag drag, Offset finger) {
+    _over = drag;
+    _finger = finger;
+    if (_scroll == null) {
+      _scroll = Scrollable.maybeOf(context)?.position;
+      _scroll?.addListener(_scrolled);
     }
-    setState(() {
-      _offset = at;
-      _y = box.globalToLocal(line).dy;
-    });
-    _auto ??= EdgeDraggingAutoScroller(Scrollable.of(context), velocityScalar: 24);
-    _auto!.startAutoScrollIfNecessary(Rect.fromCenter(center: global, width: 1, height: 140));
+    _look();
+  }
+
+  /// The page moved under a finger that stayed where it was.
+  void _scrolled() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _over != null) _look();
+  });
+
+  void _look() {
+    final editor = widget.controller.editorKey.currentState?.renderEditor;
+    final box = context.findRenderObject();
+    if (editor == null || box is! RenderBox) return;
+    final local = editor.globalToLocal(_finger);
+    final to = local.dy >= editor.size.height ? null : widget.controller.gapAt(editor, _finger);
+    final stays = widget.controller.isAt(_over!.id, to);
+    final y = to == null ? editor.size.height : widget.controller.gapY(editor, to);
+    final spot = stays ? null : (y: box.globalToLocal(editor.localToGlobal(Offset(0, y))).dy, to: to);
+    if (spot == _spot) return;
+    if (spot != null) Haptics.tick();
+    setState(() => _spot = spot);
   }
 
   void _stop() {
-    _auto?.stopAutoScroll();
-    _auto = null;
-    if (mounted) setState(() => _y = null);
+    _scroll?.removeListener(_scrolled);
+    _scroll = null;
+    _over = null;
+    if (mounted && _spot != null) setState(() => _spot = null);
+  }
+
+  @override
+  void dispose() {
+    _scroll?.removeListener(_scrolled);
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     return DragTarget<AttachmentDrag>(
-      onMove: (d) => _track(d.offset),
+      onMove: (d) => _track(d.data, d.offset),
       onLeave: (_) => _stop(),
       onAcceptWithDetails: (d) {
-        final at = _offset;
-        final aimed = _y != null;
+        final spot = _spot;
         _stop();
-        if (!aimed) return;
+        if (spot == null) return;
         Haptics.light();
-        widget.controller.moveAttachment(d.data.id, at);
+        widget.controller.moveAttachment(d.data.id, spot.to);
       },
       builder: (context, _, _) => Stack(
+        clipBehavior: Clip.none,
         children: [
           widget.child,
-          if (_y != null)
+          if (_spot case final s?)
             Positioned(
-              left: 0,
-              right: 0,
-              top: _y! - 1.5,
-              child: IgnorePointer(
-                child: Container(
-                  height: 3,
-                  decoration: BoxDecoration(color: t.accent, borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
+              left: -Gap.sm,
+              right: -Gap.sm,
+              top: s.y - 5,
+              child: IgnorePointer(child: _LandingLine(color: t.accent)),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// A line with a dot at both ends.
+class _LandingLine extends StatelessWidget {
+  const _LandingLine({required this.color});
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+    return Row(
+      key: const Key('landing-line'),
+      children: [
+        dot,
+        Expanded(child: Container(height: 3, color: color)),
+        dot,
+      ],
     );
   }
 }

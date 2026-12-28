@@ -13,6 +13,7 @@ import '../../domain/entities/entities.dart';
 import '../../domain/repositories/repositories.dart';
 import '../privacy/vault_service.dart';
 import '../synchronization/sync_service.dart';
+import 'attachment_moves.dart';
 import 'rich_text.dart';
 
 /// Panels that open above the keyboard without taking focus from the text.
@@ -350,44 +351,124 @@ class NoteEditorController extends GetxController {
     return null;
   }
 
+  /// Paragraphs parted to make room for an attachment, with the text on both
+  /// sides, so they become one again when it moves on. Only for as long as
+  /// the note is open: later the parts may well be meant as they are.
+  final _parted = <String, (String, String)>{};
+
+  (String, String) _around(String text, int before, int after) => (
+    text.substring((before - 24).clamp(0, before), before),
+    text.substring(after, (after + 24).clamp(after, text.length)),
+  );
+
+  bool _wasParted(String id, int at) {
+    final text = quill.document.toPlainText();
+    return AttachmentMoves.standsAlone(text, at) && at > 0 && _parted[id] == _around(text, at - 1, at + 2);
+  }
+
   /// Takes the attachment out of the text (the file stays on the note).
   void removeFromText(String id) {
     final at = _offsetOf(id);
     if (at == null) return;
-    // Remove its line break too, unless it's the document's last one.
-    final len = at + 2 <= quill.document.length - 1 ? 2 : 1;
-    quill.replaceText(at, len, '', TextSelection.collapsed(offset: at));
+    quill.compose(
+      AttachmentMoves.takeOut(quill.document, at, rejoin: _wasParted(id, at)),
+      quill.selection,
+      q.ChangeSource.local,
+    );
+    _parted.remove(id);
     _refreshStats();
   }
 
-  /// Drag and drop: moves an attachment to the start of the line at
-  /// [offset] in the document, or below the last line without one.
-  void moveAttachment(String id, int? offset) {
+  /// Drag and drop: moves an attachment to [to] in the document, the start of
+  /// a line on screen, or below the last line without one.
+  void moveAttachment(String id, int? to) {
     final from = _offsetOf(id);
-    if (offset == null) {
-      if (from != null) removeFromText(id);
-      _insertEmbed(quill.document.length - 1, id);
-      _refreshStats();
-      return;
-    }
-    final line = _lineStart(offset);
-    if (from != null) {
-      if (line == from || line == from + 2) return;
-      removeFromText(id);
-      _insertEmbed(line > from ? line - 2 : line, id);
-    } else {
-      _insertEmbed(line, id);
-    }
+    final change = AttachmentMoves.move(
+      quill.document,
+      q.BlockEmbed(embedType, id),
+      from: from,
+      to: to,
+      rejoin: from != null && _wasParted(id, from),
+    );
+    if (change == null) return;
+    final parts = to != null && _parts(to);
+    quill.compose(change, quill.selection, q.ChangeSource.local);
+    _parted.remove(id);
+    final at = _offsetOf(id);
+    if (parts && at != null && at > 0) _parted[id] = _around(quill.document.toPlainText(), at - 1, at + 2);
     _refreshStats();
   }
 
-  int _lineStart(int offset) {
+  /// Whether [offset] is inside a paragraph that may be parted there.
+  bool _parts(int offset) {
     final text = quill.document.toPlainText();
-    var i = offset.clamp(0, text.length - 1);
-    while (i > 0 && text[i - 1] != '\n') {
-      i--;
+    return offset > 0 &&
+        offset < text.length - 1 &&
+        text[offset - 1] != '\n' &&
+        text[offset] != '\n' &&
+        AttachmentMoves.canPart(AttachmentMoves.lineAttributes(quill.document.toDelta(), offset));
+  }
+
+  /// Whether dropping it at [to] would change nothing.
+  bool isAt(String id, int? to) {
+    final from = _offsetOf(id);
+    if (from == null) return false;
+    final text = quill.document.toPlainText();
+    if (!AttachmentMoves.standsAlone(text, from)) return false;
+    if (to == null) return from + 2 >= text.length - 1;
+    return to >= from && to <= from + 2;
+  }
+
+  // The lines on screen: a long paragraph has several. An offset's caret says
+  // which one it is on, and that only ever goes down as the text goes on,
+  // whatever mix of directions it is written in.
+  double _lineTop(q.RenderEditor e, int offset) => e.getLocalRectForCaret(TextPosition(offset: offset)).top;
+
+  /// The first offset in [from]..[to] whose line starts below [y].
+  int _firstBelow(q.RenderEditor e, double y, int from, int to) {
+    var a = from, b = to;
+    while (a < b) {
+      final m = (a + b) ~/ 2;
+      _lineTop(e, m) > y ? b = m : a = m + 1;
     }
-    return i;
+    return a;
+  }
+
+  /// The gap between two lines on screen that is closest to [finger], as the
+  /// offset of the line after it. Null for the end of the note.
+  int? gapAt(q.RenderEditor e, Offset finger) {
+    final text = quill.document.toPlainText();
+    final y = e.globalToLocal(finger).dy;
+    final p = e.getPositionForOffset(finger);
+    final at = p.offset.clamp(0, text.length - 1);
+    var start = at;
+    while (start > 0 && text[start - 1] != '\n') {
+      start--;
+    }
+    final end = text.indexOf('\n', at);
+    final position = TextPosition(offset: at, affinity: p.affinity);
+    final top = e.getLocalRectForCaret(position).top;
+    final height = e.preferredLineHeight(position);
+    final int to;
+    if (!AttachmentMoves.canPart(AttachmentMoves.lineAttributes(quill.document.toDelta(), at))) {
+      final from = _lineTop(e, start);
+      final until = _lineTop(e, end) + e.preferredLineHeight(TextPosition(offset: end));
+      to = y < (from + until) / 2 ? start : end + 1;
+    } else if (y < top + height / 2) {
+      to = _firstBelow(e, top - height / 2, start, at);
+    } else {
+      final next = _firstBelow(e, top + height / 2, at, end + 1);
+      to = next > end ? end + 1 : next;
+    }
+    return to >= text.length ? null : to;
+  }
+
+  /// Where to draw the gap before the line at [to].
+  double gapY(q.RenderEditor e, int to) {
+    final top = _lineTop(e, to);
+    if (to == 0) return top;
+    final above = TextPosition(offset: to - 1);
+    return (e.getLocalRectForCaret(above).top + e.preferredLineHeight(above) + top) / 2;
   }
 
   Future<void> deleteAttachment(String id) async {
