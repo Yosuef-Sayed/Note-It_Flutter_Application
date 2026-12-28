@@ -43,7 +43,8 @@ class _MainButton extends StatelessWidget {
     final t = context.tokens;
     return FloatingActionButton.extended(
       heroTag: null,
-      tooltip: (open > 0.5 ? 'close' : 'create').tr,
+      // The button already says Create; only the cross needs a name.
+      tooltip: open > 0.5 ? 'close'.tr : null,
       backgroundColor: t.ink,
       foregroundColor: t.paper,
       onPressed: onTap,
