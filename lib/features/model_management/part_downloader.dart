@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:get/get.dart';
@@ -34,6 +36,15 @@ abstract interface class PartDownloader {
   Future<void> cancel(ModelPart part);
   Future<PartRecord> record(ModelPart part);
   Future<double> progressOf(ModelPart part);
+}
+
+/// The file named in the resume data of iOS, a property list in base64.
+String? pausedFileName(String resumeData) {
+  try {
+    return RegExp(r'CFNetworkDownload_\w+\.tmp').stringMatch(latin1.decode(base64.decode(resumeData)));
+  } on FormatException {
+    return null;
+  }
 }
 
 class BackgroundPartDownloader implements PartDownloader {
@@ -151,8 +162,20 @@ class BackgroundPartDownloader implements PartDownloader {
 
   @override
   Future<void> cancel(ModelPart p) async {
+    final half = Platform.isIOS ? await _pausedFile(p) : null;
     await _dl.cancelTaskWithId(_id(p));
     await _dl.database.deleteRecordWithId(_id(p));
+    if (half != null && await half.exists()) await half.delete();
+  }
+
+  /// iOS moves the bytes of a paused download to the app's temporary folder.
+  /// The downloader leaves them there when the download is cancelled, which
+  /// can be gigabytes.
+  Future<File?> _pausedFile(ModelPart p) async {
+    // ignore: invalid_use_of_visible_for_testing_member
+    final data = (await _dl.downloaderForTesting.getResumeData(_id(p)))?.data;
+    final name = data == null ? null : pausedFileName(data);
+    return name == null ? null : File('${Directory.systemTemp.path}/$name');
   }
 
   @override

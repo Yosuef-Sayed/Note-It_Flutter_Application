@@ -515,6 +515,17 @@ void main() {
       expect(await ModelManager.matches('${f.path}2', 3, sha), isFalse);
     });
   });
+
+  test('the half of a paused download on iOS is found by its name', () {
+    const resumeData =
+        'YnBsaXN0MDDUAQIDBAUGBwhfEBdOU1VSTFNlc3Npb25Eb3dubG9hZFVSTF8QH05TVVJMU2Vzc2lvblJlc3VtZUJ5dGVzUmVj'
+        'ZWl2ZWRfECJOU1VSTFNlc3Npb25SZXN1bWVJbmZvVGVtcEZpbGVOYW1lXxAdTlNVUkxTZXNzaW9uUmVzdW1lSW5mb1ZlcnNp'
+        'b25fEBlodHRwczovL2V4YW1wbGUub3JnL2EuYmluEgHEQX5fEBxDRk5ldHdvcmtEb3dubG9hZF9xRDk1ZmoudG1wEAIIEStN'
+        'cpKus9IAAAAAAAABAQAAAAAAAAAJAAAAAAAAAAAAAAAAAAAA1A==';
+    expect(pausedFileName(resumeData), 'CFNetworkDownload_qD95fj.tmp');
+    expect(pausedFileName(''), isNull);
+    expect(pausedFileName('/data/user/0/app/cache/part.tmp'), isNull);
+  });
 }
 
 Future<void> _untilAsync(Future<bool> Function() ok) async {

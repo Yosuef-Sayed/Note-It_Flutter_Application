@@ -68,3 +68,6 @@ third_party/**/pubspec.lock
 # Google service account keys
 /note-it-*.json
 *service-account*.json
+
+# Kotlin compiler sessions
+/android/.kotlin/
