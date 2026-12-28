@@ -33,8 +33,9 @@ Needs an Apple Developer account: a team for the app and the `NautaWidgets` exte
 ## Before a store release
 
 - [ ] Supabase on a paid plan, if a plan with file sync is sold (see its limits in [SUPABASE.md](SUPABASE.md#limits-to-know))
-- [ ] The four secrets in Supabase
-- [ ] Play Console: subscriptions `nauta_smart` and `nauta_genius`, each with a monthly base plan; licence testers; real-time notifications to `play-notifications`
+- [x] The four secrets in Supabase
+- [x] Play Console: subscriptions `nauta_smart` and `nauta_genius` with a monthly base plan and prices per country, as drafts; real-time notifications to `play-notifications`; privacy policy address
+- [ ] Licence testers (Play Console → Settings → License testing), then activate the two base plans and buy one with a tester account
 - [x] Privacy policy and account deletion page at a public address (`store/site`, see [store/README.md](../store/README.md))
 - [ ] Data safety form: email address and the content someone chooses to sync, encrypted on the way, deletable in the app; no ads, no tracking, nothing sold
 - [ ] Reasons for permissions: microphone (voice notes), camera (scanner), notifications, exact alarms and full-screen alarms (the alarm clock), foreground services (recording, downloads)
@@ -44,6 +45,7 @@ The texts, pictures and icon for both stores are in [store](../store/README.md).
 
 ## Known limits
 
+- The first iOS build after an Android build can stop with "To increase your app's minimum platform version". Run it again.
 - iOS can't start recording in the background: shortcuts open the app first. Alarms ring only while the app is alive.
 - When the system stops the app while a recording is being processed, it goes on at the next start.
 - The most accurate scanner and organizer models need about 12 GB of memory and were not measured on such a phone.
