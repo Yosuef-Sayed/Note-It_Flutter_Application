@@ -173,10 +173,12 @@ class NotesView extends StatelessWidget {
                           TagsFilter(
                             tags: org.tags,
                             selected: c.tagIds.toSet(),
-                            countOf: (id) => n.count(
+                            countOf: (id) =>
+                                n.count(folderId: c.folderId.value, favorite: c.favoritesOnly.value, tagIds: [id]),
+                            shown: n.count(
                               folderId: c.folderId.value,
                               favorite: c.favoritesOnly.value,
-                              tagIds: {...c.tagIds, id},
+                              tagIds: c.tagIds,
                             ),
                             onToggle: c.toggleTag,
                             onClear: c.tagIds.clear,
@@ -311,11 +313,7 @@ extension on Widget {
   Widget withFab(BuildContext context, Widget fab) => Stack(
     children: [
       Positioned.fill(child: this),
-      PositionedDirectional(
-        end: Gap.xl,
-        bottom: HomeShell.fabBottom(context),
-        child: AboveToast(child: fab),
-      ),
+      PositionedDirectional(end: Gap.xl, bottom: HomeShell.fabBottom(context), child: fab),
     ],
   );
 }

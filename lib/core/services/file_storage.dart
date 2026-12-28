@@ -39,6 +39,11 @@ class FileStorage {
     await for (final f in (await exportsDir()).list()) {
       if ((await f.stat()).modified.isBefore(before)) await f.delete(recursive: true);
     }
+    // On Android the share sheet hands out copies, which it only removes when
+    // something else is shared.
+    if (_rootOverride != null || !Platform.isAndroid) return;
+    final shared = Directory(p.join((await getTemporaryDirectory()).path, 'share_plus'));
+    if (await shared.exists() && (await shared.stat()).modified.isBefore(before)) await shared.delete(recursive: true);
   }
 
   /// Resolves [relative] under [base] and refuses anything that escapes it

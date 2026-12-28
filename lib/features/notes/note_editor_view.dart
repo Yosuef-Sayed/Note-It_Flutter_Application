@@ -76,7 +76,7 @@ class _NoteEditorViewState extends State<NoteEditorView> {
                     Expanded(
                       child: _Page(controller: c, fontSize: look.fontSize),
                     ),
-                    ToastShelf(child: _EditorToolbar(controller: c)),
+                    _EditorToolbar(controller: c),
                   ],
                 ),
         );

@@ -9,6 +9,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/utils/errand.dart';
 import '../../core/di/injector.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/services/file_storage.dart';
@@ -63,10 +64,10 @@ class _BackupViewState extends State<BackupView> {
   }
 
   Future<void> _share(File f, String mime) =>
-      _ask(() => SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: mime)])));
+      _ask(() => Errand.run(() => SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: mime)]))));
 
   Future<String?> _pickOne() async {
-    final f = await _ask(() => FilePicker.pickFile(dialogTitle: 'import'.tr));
+    final f = await _ask(() => Errand.run(() => FilePicker.pickFile(dialogTitle: 'import'.tr)));
     if (f == null) return null;
     if (f.path != null) return f.path;
     final tmp = await sl<FileStorage>().tempDir();

@@ -7,6 +7,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/utils/errand.dart';
 import '../../core/di/injector.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/services/file_storage.dart';
@@ -27,7 +28,7 @@ class AttachmentStrip extends StatelessWidget {
   /// Picks one or more files with the system picker and copies them into
   /// private storage. Files are never uploaded by this flow.
   static Future<List<Attachment>> pickAndAttach(AttachmentOwner owner, String? ownerId) async {
-    final files = await FilePicker.pickFiles(dialogTitle: 'attach_file'.tr);
+    final files = await Errand.run(() => FilePicker.pickFiles(dialogTitle: 'attach_file'.tr));
     if (files.isEmpty) return const [];
     final repo = sl<AttachmentRepository>();
     final added = <Attachment>[];
@@ -209,17 +210,19 @@ abstract final class AttachmentActions {
   static Future<void> openExternal(Attachment a) async {
     final path = await pathOf(a);
     if (path == null) return;
-    final r = await OpenFilex.open(path, type: a.mimeType);
+    final r = await Errand.run(() => OpenFilex.open(path, type: a.mimeType));
     if (r.type != ResultType.done) Toast.show(r.message.isEmpty ? 'file_no_preview'.tr : r.message);
   }
 
   static Future<void> share(Attachment a) async {
     final path = await pathOf(a);
     if (path == null) return;
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(path, mimeType: a.mimeType, name: a.fileName)],
-        fileNameOverrides: [a.fileName],
+    await Errand.run(
+      () => SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(path, mimeType: a.mimeType, name: a.fileName)],
+          fileNameOverrides: [a.fileName],
+        ),
       ),
     );
   }

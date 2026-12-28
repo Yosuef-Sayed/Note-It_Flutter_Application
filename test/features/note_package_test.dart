@@ -74,7 +74,7 @@ void main() {
     return (await notes.getNote(n.id))!;
   }
 
-  Future<File> export(Note n, NoteExportFormat f) async => NoteExporter.write(
+  Future<File> export(Note n, NoteExportFormat f, {bool separate = false}) async => NoteExporter.write(
     n,
     f,
     files,
@@ -82,7 +82,10 @@ void main() {
       await attachments.watchFor(AttachmentOwner.note, n.id).first,
       attachments.absolutePath,
     ),
+    separate: separate,
   );
+
+  List<String> left() => [for (final f in Directory('${tmp.path}/app/exports').listSync()) f.uri.pathSegments.last];
 
   Future<Note?> import(File zip) => NotePackage.read(zip, notes: notes, attachments: attachments, storage: files);
 
@@ -105,20 +108,101 @@ void main() {
     expect(await attachments.watchFor(AttachmentOwner.note, original.id).first, hasLength(2));
   });
 
-  for (final format in [NoteExportFormat.md, NoteExportFormat.txt, NoteExportFormat.docx]) {
-    test('${format.name}: the document and its files, and nothing else', () async {
-      final names = inside(await export(await noteWithFiles(), format));
-      expect(names, hasLength(3));
-      expect(names, containsAll(['attachments/خريطة.png', 'attachments/خريطة (2).png']));
-      expect(names.any((n) => n.endsWith('.${format.name}')), isTrue);
+  for (final format in NoteExportFormat.values.where((f) => f != NoteExportFormat.package)) {
+    test('${format.name}, separately: the document and the original files, nothing else', () async {
+      final zip = await export(await noteWithFiles(), format, separate: true);
+      expect(zip.path, endsWith('رحلة - Trip.zip'));
+      expect(
+        inside(zip),
+        unorderedEquals(['رحلة - Trip.${format.name}', 'attachments/خريطة.png', 'attachments/خريطة (2).png']),
+      );
+      final archive = ZipDecoder().decodeBytes(zip.readAsBytesSync());
+      expect(archive.findFile('attachments/خريطة.png')!.readBytes(), [1, 2, 3]);
+      expect(archive.findFile('attachments/خريطة (2).png')!.readBytes(), [4, 5]);
+      expect(left(), ['رحلة - Trip.zip'], reason: 'no other files on the way');
+    });
+
+    test('${format.name}, as one file: just that', () async {
+      final f = await export(await noteWithFiles(), format);
+      expect(f.path, endsWith('رحلة - Trip.${format.name}'));
+      expect(left(), ['رحلة - Trip.${format.name}']);
+      if (format == NoteExportFormat.pdf) expect(String.fromCharCodes(f.readAsBytesSync().take(5)), '%PDF-');
+      if (format == NoteExportFormat.md) {
+        expect(f.readAsStringSync(), allOf(contains('*خريطة.png*'), isNot(contains('attachments/'))));
+      }
     });
   }
 
-  test('PDF: one PDF, whatever is attached', () async {
-    final f = await export(await noteWithFiles(), NoteExportFormat.pdf);
-    expect(f.path, endsWith('رحلة - Trip.pdf'));
-    expect(String.fromCharCodes(f.readAsBytesSync().take(5)), '%PDF-');
-    expect(File('${f.parent.path}/رحلة - Trip.zip').existsSync(), isFalse);
+  test('separately, the Markdown points to the files next to it', () async {
+    final zip = await export(await noteWithFiles(), NoteExportFormat.md, separate: true);
+    final md = utf8.decode(ZipDecoder().decodeBytes(zip.readAsBytesSync()).findFile('رحلة - Trip.md')!.readBytes()!);
+    expect(md, contains('](attachments/${Uri.encodeComponent('خريطة.png')})'));
+  });
+
+  test('many kinds of files, awkward names, large and empty ones', () async {
+    final n = await notes.create(title: '../..\\CON: *خطة*?');
+    final names = ['عقد الإيجار (نهائي).pdf', 'a/b:c.txt', 'song.m4a', 'Song.M4A', '.hidden', 'clip.mp4', 'empty.csv'];
+    final big = List.filled(6 * 1024 * 1024, 7);
+    for (final name in names) {
+      final f = File('${tmp.path}/src')
+        ..writeAsBytesSync(switch (name) {
+          'clip.mp4' => big,
+          'empty.csv' => const [],
+          _ => utf8.encode(name),
+        });
+      await attachments.importFile(f.path, fileName: name, owner: AttachmentOwner.note, ownerId: n.id);
+    }
+    final zip = await export(n, NoteExportFormat.pdf, separate: true);
+    final archive = ZipDecoder().decodeBytes(zip.readAsBytesSync());
+    expect(archive.files, hasLength(names.length + 1));
+    expect(archive.files.map((f) => f.name.toLowerCase()).toSet(), hasLength(names.length + 1));
+    for (final f in archive.files) {
+      expect(f.name.split(RegExp(r'[/\\]')), isNot(anyOf(contains('..'), contains(''))));
+      expect('/'.allMatches(f.name).length, f.name.startsWith('attachments/') ? 1 : 0);
+    }
+    expect(archive.findFile('attachments/clip.mp4')!.readBytes(), hasLength(big.length));
+    expect(archive.findFile('attachments/empty.csv')!.size, 0);
+    // Other programs read the names too.
+    if (Platform.isMacOS || Platform.isLinux) {
+      final r = await Process.run('python3', [
+        '-I',
+        '-c',
+        'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; '
+            'sys.stdout.buffer.write("\\n".join(z.namelist()).encode())',
+        zip.path,
+      ], stdoutEncoding: utf8);
+      expect(r.exitCode, 0, reason: '${r.stderr}');
+      expect(r.stdout, contains('attachments/عقد الإيجار (نهائي).pdf'));
+    }
+  });
+
+  test('a file that vanishes on the way: an error, and nothing half written', () async {
+    final n = await noteWithFiles();
+    final list = await ExportFile.prepare(
+      await attachments.watchFor(AttachmentOwner.note, n.id).first,
+      attachments.absolutePath,
+    );
+    list.last.file.deleteSync();
+    await expectLater(
+      NoteExporter.write(n, NoteExportFormat.docx, files, files: list, separate: true),
+      throwsA(anything),
+    );
+    expect(left(), isEmpty);
+  });
+
+  test('a PDF has room for a limited amount', () async {
+    final f = File('${tmp.path}/big.bin')..createSync();
+    f.openSync(mode: FileMode.write)
+      ..truncateSync(NoteExporter.embedLimit + 1)
+      ..closeSync();
+    final n = await notes.create(title: 'Big');
+    await attachments.importFile(f.path, fileName: 'big.bin', owner: AttachmentOwner.note, ownerId: n.id);
+    final list = await ExportFile.prepare(
+      await attachments.watchFor(AttachmentOwner.note, n.id).first,
+      attachments.absolutePath,
+    );
+    expect(NoteExporter.fitsInOne(NoteExportFormat.pdf, list), isFalse);
+    expect(NoteExporter.fitsInOne(NoteExportFormat.docx, list), isTrue);
   });
 
   test('a note without files exports as a plain document', () async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -174,6 +175,42 @@ abstract final class Dialogs {
       ),
     );
     return r ?? false;
+  }
+
+  /// Waits for [work]. If that takes a moment, it says so and keeps touches
+  /// away until it's done.
+  static Future<T> during<T>(Future<T> work, String label) async {
+    var done = false;
+    final result = work.whenComplete(() => done = true);
+    await Future.any([
+      result.then<void>((_) {}, onError: (Object _) {}),
+      Future<void>.delayed(const Duration(milliseconds: 350)),
+    ]);
+    final context = Get.context;
+    if (done || context == null || !context.mounted) return result;
+    final route = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)),
+              const SizedBox(width: Gap.lg),
+              Expanded(child: Text(label)),
+            ],
+          ),
+        ),
+      ),
+    );
+    final navigator = Navigator.of(context, rootNavigator: true);
+    unawaited(navigator.push(route));
+    try {
+      return await result;
+    } finally {
+      if (route.isActive) navigator.removeRoute(route);
+    }
   }
 
   /// Asks for one line of text. Returns null when cancelled; an empty value

@@ -210,7 +210,9 @@ abstract final class NoteExporter {
     return b.toString().trimRight();
   }
 
-  static String toMarkdown(Note note, {List<ExportFile> files = const []}) {
+  /// With [linked], attachments point to the files under `attachments/`.
+  /// Without, there is nothing to point to, so they are named.
+  static String toMarkdown(Note note, {List<ExportFile> files = const [], bool linked = true}) {
     String inline(DocSpan s) {
       if (s.text.trim().isEmpty) return s.text;
       var t = s.text;
@@ -244,6 +246,7 @@ abstract final class NoteExporter {
     String link(ExportFile f) {
       final target = 'attachments/${Uri.encodeComponent(f.name)}';
       final label = f.name.replaceAll('[', '(').replaceAll(']', ')');
+      if (!linked) return '*$label*';
       return f.attachment.isImage ? '![$label]($target)' : '[$label]($target)';
     }
 
@@ -540,44 +543,52 @@ abstract final class NoteExporter {
   static Future<File> writeSource(Note note, FileStorage storage) async =>
       File(p.join((await storage.exportsDir()).path, sourceFileName(note))).writeAsString(note.plainText);
 
-  static Future<List<int>> encode(Note note, NoteExportFormat f, List<ExportFile> files, {bool embed = false}) async =>
-      switch (f) {
-        NoteExportFormat.txt => utf8.encode(toText(note, files: files)),
-        NoteExportFormat.md || NoteExportFormat.package => utf8.encode(toMarkdown(note, files: files)),
-        NoteExportFormat.pdf => await toPdf(note, files: files, embed: embed),
-        NoteExportFormat.docx => toDocx(note, files: files),
-      };
-
-  /// A PDF is built in memory, so bigger files stay next to it instead.
+  /// A PDF is built in memory, so there is a limit to what goes inside it.
   static const embedLimit = 48 * 1024 * 1024;
 
+  /// Whether [files] go into one document of format [f]: a PDF takes any
+  /// file, as long as they aren't too big for it. The other formats show the
+  /// pictures or name the files.
+  static bool fitsInOne(NoteExportFormat f, List<ExportFile> files) =>
+      f != NoteExportFormat.pdf ||
+      files.where((x) => x.image == null).fold(0, (sum, x) => sum + x.file.lengthSync()) <= embedLimit;
+
   /// Writes the export to the app's exports folder and returns the file: the
-  /// document alone whenever it can hold everything. Otherwise a zip with the
-  /// document and the original files under `attachments/`.
+  /// document alone, holding what its format can hold, or with [separate] a
+  /// zip with the document and the original files under `attachments/`.
+  /// Nothing half written stays behind.
   static Future<File> write(
     Note note,
     NoteExportFormat f,
     FileStorage storage, {
     List<ExportFile> files = const [],
+    bool separate = false,
   }) async {
     final dir = await storage.exportsDir();
     final stem = fileStem(note);
-    final loose = [
-      for (final x in files)
-        if (!f.showsPictures || x.image == null) x,
-    ];
-    final embed = f == NoteExportFormat.pdf && loose.fold(0, (sum, x) => sum + x.file.lengthSync()) <= embedLimit;
-    final bytes = await encode(note, f, files, embed: embed);
     final package = f == NoteExportFormat.package;
     final name = '$stem.${package ? NoteExportFormat.md.name : f.name}';
-    if (!package && (loose.isEmpty || embed)) return File(p.join(dir.path, name)).writeAsBytes(bytes);
-    return NotePackage.write(
-      File(p.join(dir.path, '$stem.zip')),
-      note: note,
-      documentName: name,
-      document: bytes,
-      files: package ? files : loose,
-      importable: package,
-    );
+    final zipped = package || (separate && files.isNotEmpty);
+    final out = File(p.join(dir.path, zipped ? '$stem.zip' : name));
+    try {
+      final bytes = switch (f) {
+        NoteExportFormat.txt => utf8.encode(toText(note, files: files)),
+        NoteExportFormat.md || NoteExportFormat.package => utf8.encode(toMarkdown(note, files: files, linked: zipped)),
+        NoteExportFormat.pdf => await toPdf(note, files: files, embed: !zipped),
+        NoteExportFormat.docx => toDocx(note, files: files),
+      };
+      if (!zipped) return await out.writeAsBytes(bytes, flush: true);
+      return await NotePackage.write(
+        out,
+        note: note,
+        documentName: name,
+        document: bytes,
+        files: files,
+        importable: package,
+      );
+    } catch (_) {
+      if (await out.exists()) await out.delete();
+      rethrow;
+    }
   }
 }

@@ -12,6 +12,7 @@ import 'package:re_highlight/styles/atom-one-light.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/utils/errand.dart';
 import '../../../core/di/injector.dart';
 import '../../../core/services/file_storage.dart';
 import '../../../core/services/settings_service.dart';
@@ -228,7 +229,7 @@ class CodeNoteController extends GetxController {
       final id = initial.id;
       _repo.revisions(id).then((r) => r.isEmpty ? _repo.deleteForever(id) : _repo.trash(id));
     } else {
-      save();
+      VaultService.to.finishing(save());
     }
     VaultService.to.beforeLock.remove(save);
     Get.find<SyncService>().noteClosed(initial.id);
@@ -291,7 +292,7 @@ class CodeNoteView extends StatelessWidget {
                 case 'export':
                   await c.save();
                   final f = await c.exportFile();
-                  await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
+                  await Errand.run(() => SharePlus.instance.share(ShareParams(files: [XFile(f.path)])));
                 case 'replace':
                   c.find.replaceMode();
                 case 'more':
@@ -419,7 +420,7 @@ class CodeNoteView extends StatelessWidget {
               ),
             ),
           ),
-          ToastShelf(child: _CodeToolbar(controller: c)),
+          _CodeToolbar(controller: c),
         ],
       ),
     );

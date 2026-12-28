@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/utils/errand.dart';
 import '../../core/di/injector.dart';
+import '../../core/localization/app_translations.dart';
 import '../../core/services/file_storage.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
@@ -225,25 +227,88 @@ Future<void> exportNote(Note note) async {
     ),
   );
   if (f == null) return;
-  await _shareExport(note, (full) async {
-    final repo = sl<AttachmentRepository>();
-    final files = await ExportFile.prepare(
-      await repo.watchFor(AttachmentOwner.note, full.id).first,
-      repo.absolutePath,
-      withImages: f.showsPictures,
-    );
-    return NoteExporter.write(full, f, sl<FileStorage>(), files: files);
-  });
+  final repo = sl<AttachmentRepository>();
+  final attached = await repo.watchFor(AttachmentOwner.note, note.id).first;
+  var files = <ExportFile>[];
+  var separate = false;
+  if (attached.isNotEmpty) {
+    try {
+      files = await Dialogs.during(
+        ExportFile.prepare(attached, repo.absolutePath, withImages: f.showsPictures),
+        'preparing'.tr,
+      );
+    } catch (_) {
+      return Toast.error('export_failed'.tr);
+    }
+    // The app's own format always takes everything.
+    if (files.isNotEmpty && f != NoteExportFormat.package) {
+      final choice = await _howToExport(f, files);
+      if (choice == null) return;
+      separate = choice;
+    }
+  }
+  await _shareExport(
+    note,
+    (full) => NoteExporter.write(full, f, sl<FileStorage>(), files: files, separate: separate),
+    missing: attached.length - files.length,
+  );
 }
 
-Future<void> _shareExport(Note note, Future<File> Function(Note full) write) async {
+/// One document, or the document and the original files in a zip.
+Future<bool?> _howToExport(NoteExportFormat f, List<ExportFile> files) {
+  final one = NoteExporter.fitsInOne(f, files);
+  final name = switch (f) {
+    NoteExportFormat.pdf => 'PDF',
+    NoteExportFormat.docx => 'Word',
+    NoteExportFormat.md => 'Markdown',
+    _ => 'TXT',
+  };
+  return Dialogs.sheet<bool>(
+    Builder(
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: Text('export_files_title'.tr, style: context.text.titleLarge),
+            subtitle: Text('export_files_count'.trWith({'count': files.length})),
+          ),
+          ListTile(
+            enabled: one,
+            leading: const Icon(Icons.insert_drive_file_outlined),
+            title: Text('export_one'.tr),
+            subtitle: Text(one ? 'export_one_${f.name}'.tr : 'export_one_too_big'.tr),
+            onTap: () => Get.back(result: false),
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_zip_outlined),
+            title: Text('export_separate'.tr),
+            subtitle: Text('export_separate_desc'.trWith({'format': name})),
+            onTap: () => Get.back(result: true),
+          ),
+          const SizedBox(height: Gap.md),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<void> _shareExport(Note note, Future<File> Function(Note full) write, {int missing = 0}) async {
+  File? file;
   try {
     // List cards hold only an excerpt; export the complete note.
     final full = await sl<NoteRepository>().getNote(note.id);
     if (full == null) return;
-    final file = await write(full);
-    await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], subject: note.title));
+    file = await Dialogs.during(write(full), 'preparing'.tr);
+    if (missing > 0) Toast.show('export_missing'.trWith({'count': missing}));
+    await Errand.run(() => SharePlus.instance.share(ShareParams(files: [XFile(file!.path)], subject: note.title)));
   } catch (_) {
     Toast.error('export_failed'.tr);
+  } finally {
+    // The share sheet has made its own copy for the app that was chosen.
+    try {
+      await file?.delete();
+    } on FileSystemException {
+      // Already gone.
+    }
   }
 }

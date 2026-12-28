@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
@@ -35,14 +36,42 @@ abstract final class NotePackage {
     required List<ExportFile> files,
     required bool importable,
   }) async {
-    final zip = ZipFileEncoder()..create(out.path);
-    zip.addArchiveFile(ArchiveFile.bytes(documentName, document));
-    for (final f in files) {
-      await zip.addFile(f.file, 'attachments/${f.name}');
-    }
-    if (importable) zip.addArchiveFile(ArchiveFile.string(_manifest, manifest(note, files)));
-    await zip.close();
+    final path = out.path;
+    final about = importable ? manifest(note, files) : null;
+    final originals = [
+      for (final f in files) (path: f.file.path, name: 'attachments/${f.name}', packed: _packed(f.attachment.mimeType)),
+    ];
+    // Videos and recordings can be large: the screen keeps moving meanwhile.
+    await Isolate.run(() => _zip(path, documentName, document, originals, about));
     return out;
+  }
+
+  /// Already compressed: trying again takes long and gains nothing.
+  static bool _packed(String mime) =>
+      (mime.startsWith('image/') && !mime.contains('svg') && !mime.contains('bmp')) ||
+      mime.startsWith('video/') ||
+      (mime.startsWith('audio/') && !mime.contains('wav')) ||
+      mime.contains('zip') ||
+      mime.contains('openxmlformats') ||
+      mime == 'application/pdf';
+
+  static Future<void> _zip(
+    String out,
+    String documentName,
+    List<int> document,
+    List<({String path, String name, bool packed})> files,
+    String? manifest,
+  ) async {
+    final zip = ZipFileEncoder()..create(out);
+    try {
+      zip.addArchiveFile(ArchiveFile.bytes(documentName, document));
+      for (final f in files) {
+        await zip.addFile(File(f.path), f.name, f.packed ? ZipFileEncoder.store : null);
+      }
+      if (manifest != null) zip.addArchiveFile(ArchiveFile.string(_manifest, manifest));
+    } finally {
+      await zip.close();
+    }
   }
 
   static String manifest(Note note, List<ExportFile> files) => const JsonEncoder.withIndent('  ').convert({

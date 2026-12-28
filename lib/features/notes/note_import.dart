@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/utils/errand.dart';
 import '../../core/di/injector.dart';
 import '../../core/localization/app_translations.dart';
 import '../../core/services/file_storage.dart';
@@ -36,7 +37,7 @@ abstract final class NoteImport {
   static Future<int> pickAndImport() async {
     // Android can't filter by uncommon extensions (.dart, .kt…) - pick any
     // file and check the extension here instead.
-    final picked = await FilePicker.pickFiles(dialogTitle: 'import_note_files'.tr);
+    final picked = await Errand.run(() => FilePicker.pickFiles(dialogTitle: 'import_note_files'.tr));
     if (picked.isEmpty) return 0;
     final ok = extensions.toSet();
     final files = picked.where((f) => ok.contains(p.extension(f.name).replaceFirst('.', '').toLowerCase())).toList();
